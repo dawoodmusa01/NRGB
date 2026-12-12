@@ -133,8 +133,11 @@ marker = re.compile(r"\b(TODO|FIXME|XXX|HACK)\b|placeholder", re.I)
 scanned, hits = 0, []
 for base in ("cpp/app", "cpp/src", "cpp/include", "installer",
              "portable", "tools"):
-    for dirpath, _dirs, files in os.walk(os.path.join(ROOT, base)):
+    for dirpath, dirs, files in os.walk(os.path.join(ROOT, base)):
+        dirs[:] = [d for d in dirs if d != "__pycache__"]
         for fn in files:
+            if fn.endswith((".pyc", ".pyo")):
+                continue
             if fn == "audit_release.py":
                 continue
             rel = os.path.relpath(os.path.join(dirpath, fn), ROOT)
