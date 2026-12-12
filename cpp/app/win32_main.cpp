@@ -1011,7 +1011,8 @@ void rebuildRows() {
                 row.subtitle = "Onboard RGB - RGB ON";
                 row.dot = GREEN;
             } else {
-                row.subtitle = "Onboard RGB - Controller detected";
+                row.subtitle =
+                    "Onboard RGB - Partially supported, detected";
                 row.dot = AMBER;
             }
         } else if (r.category == "argb-header") {
@@ -1937,7 +1938,7 @@ void paintAbout(HDC dc) {
     drawTextLine(dc, "N/RGB", 384, 146, 40, FW_BOLD, TEXT);
     drawTextLine(dc, "Universal RGB Ecosystem Controller", 386, 196, 18,
                  FW_NORMAL, MUTED);
-    drawTextLine(dc, "Version 0.10.0", 300, 262, 17, FW_NORMAL, MUTED);
+    drawTextLine(dc, "Version 0.11.0", 300, 262, 17, FW_NORMAL, MUTED);
     drawTextLine(dc, "Owner: Dawood Musa", 300, 306, 20, FW_BOLD, TEXT);
     drawTextLine(dc, "Copyright (C) 2026 Dawood Musa", 300, 342, 17,
                  FW_NORMAL, TEXT);
@@ -2028,7 +2029,7 @@ void paint(HDC dc) {
     drawTextLine(dc, runningWord(), 46, DH - 100, 15, FW_NORMAL, MUTED);
     drawTextLine(dc, "Offline - No account", 28, DH - 72, 13, FW_NORMAL,
                  MUTED);
-    drawTextLine(dc, "Version 0.10.0", 28, DH - 48, 13, FW_NORMAL, MUTED);
+    drawTextLine(dc, "Version 0.11.0", 28, DH - 48, 13, FW_NORMAL, MUTED);
     if (g_page == 0) paintHome(dc);
     else if (g_page == 1) paintSettings(dc);
     else paintAbout(dc);
@@ -2117,6 +2118,44 @@ bool applyCurrent() {
         rebuildRows();
         invalidate();
         return false;
+    }
+    // Conflict re-check on every apply (ASUS universal phase): a
+    // vendor RGB app (Armoury Crate/Aura, MSI Center, ...) that
+    // started AFTER the last scan must not be fought over the same
+    // controller. A vendor app that was already running at scan
+    // time is not by itself a conflict; a newly appeared one pauses
+    // control into safe behaviour until the user presses Check
+    // again and re-ticks. N/RGB never closes the other program.
+    {
+        ProcessScan scan = enumerateProcessNames();
+        if (scan.complete) {
+            OwnershipProbeInputs inputs;
+            inputs.processScanComplete = true;
+            inputs.runningProcesses = scan.names;
+            inputs.identityProbeResponded = g_probeOk;
+            inputs.probeComplete = g_probeOk;
+            OwnershipProbeAssessment assessed =
+                assessOwnershipProbe(inputs);
+            if (!assessed.primaryApplication.empty() &&
+                assessed.primaryApplication != g_vendorAppRunning) {
+                g_vendorAppRunning = assessed.primaryApplication;
+                g_selectedChannels.clear();
+                g_appliedChannels.clear();
+                g_controlActive = false;
+                g_lastAppliedSig.clear();
+                core().aura->setSelectedChannels({});
+                g_status = assessed.primaryApplication +
+                           " started after the last check, so N/RGB "
+                           "paused control instead of fighting over "
+                           "the controller. Close it or press Check "
+                           "again, then tick a device yourself. "
+                           "Nothing was sent.";
+                addLog("WARN", g_status);
+                rebuildRows();
+                invalidate();
+                return false;
+            }
+        }
     }
     std::string sig = applySignature();
     if (sig == g_lastAppliedSig && g_controlActive) return true;

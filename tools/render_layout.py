@@ -128,7 +128,7 @@ def sidebar(c,active):
     c.ellipse([29,H-109,45,H-93],outline=(112,227,165,70),width=int(2*S))
     c.text((52,H-110),"Running",font(14,med=True),fill=(201,205,234))
     c.text((32,H-82),"Offline - No account",font(12),fill=MUTED)
-    c.text((32,H-56),"Version 0.10.0",font(12),fill=MUTED)
+    c.text((32,H-56),"Version 0.11.0",font(12),fill=MUTED)
 
 def window_chrome(c):
     for i,g in enumerate(("min","max","close")):
@@ -440,7 +440,7 @@ c.save("06-logs.png")
 c=C(); sidebar(c,"About"); window_chrome(c)
 logo(c,698,118,110)
 c.text((753,252),"N/RGB",font(40,bold=True),anchor="ma")
-c.text((753,306),"Version 0.10.0",font(15),fill=MUTED,anchor="ma")
+c.text((753,306),"Version 0.11.0",font(15),fill=MUTED,anchor="ma")
 c.text((753,356),"Lightweight RGB control for Windows. Fully offline \u2014",font(15.5),fill=MUTED,anchor="ma")
 c.text((753,382),"no account, no telemetry, no advertisements.",font(15.5),fill=MUTED,anchor="ma")
 card(c,[448,438,1058,756])

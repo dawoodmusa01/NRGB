@@ -81,6 +81,7 @@ add_library(urgb_core
     cpp/src/tray.cpp
     cpp/src/backend_registry.cpp
     cpp/src/security.cpp
+    cpp/src/asus_backend.cpp
 )
 target_include_directories(urgb_core PUBLIC cpp/include)
 nrgb_apply_warnings(urgb_core)
@@ -203,6 +204,7 @@ if(NRGB_BUILD_TESTS)
     nrgb_add_test(nrgb_simulation_tests cpp/tests/test_simulation.cpp)
     nrgb_add_test(nrgb_optimization_tests cpp/tests/test_optimization.cpp)
     nrgb_add_test(nrgb_phase3_tests cpp/tests/test_phase3.cpp)
+    nrgb_add_test(nrgb_asus_tests cpp/tests/test_asus.cpp)
 endif()
 
 # ---------------------------------------------------------------------------

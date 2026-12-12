@@ -1,6 +1,6 @@
 # N/RGB — Backends, SDK licensing and security (Phase 3)
 
-Last updated: 2026-12-12 · Version 0.10.0 · Owner: Musa01
+Last updated: 2026-12-12 · Version 0.11.0 · Owner: Musa01
 
 Copyright © 2026 Dawood Musa. All rights reserved.
 

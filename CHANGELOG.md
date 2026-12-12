@@ -6,6 +6,23 @@ compatibility.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-12
+- ASUS universal ARGB support: model/series/platform detection
+  layer (ROG, ROG Strix, TUF Gaming, Prime, ProArt, WS; Intel and
+  AMD), controller-family classification by exact VID/PID, ASUS
+  compatibility database (37 families: 1 VERIFIED probe-only,
+  21 COMPATIBLE, 4 DETECTED ONLY, 11 UNSUPPORTED) and matrix.
+  Command gate unchanged: only the verified AURA 0B05:19AF may
+  receive commands; 5V ARGB and 12V RGB kept separate with
+  mismatch refusal; effects exposed only for the verified
+  controller. Conflict re-check added to every apply (a vendor
+  RGB app starting after the last scan pauses control, nothing
+  sent, no auto-resume, vendor never terminated). Aura SDK
+  licensing audited: no redistribution licence verified, SDK not
+  bundled, no runtime dependency. 176 new ASUS checks; full
+  suite ctest 13/13. No PC test, no colour command; physical
+  verification still pending. Not a 100% ASUS support claim.
+
 ## [0.10.0] - 2026-12-12
 - Autonomous full-project execution (Phase 4, 2026-12-12): complete
   audit of code, UI, docs, installer, portable package, tests,
