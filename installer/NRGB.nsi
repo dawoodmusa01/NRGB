@@ -6,6 +6,8 @@ InstallDir "$PROGRAMFILES64\NRGB"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
 
+LicenseData "..\LICENSE"
+Page license
 Page directory
 Page instfiles
 UninstPage uninstConfirm
@@ -21,6 +23,8 @@ Section "N/RGB" SecMain
   SetOutPath "$INSTDIR"
   File "..\docs\USER-MANUAL.md"
   File "..\docs\KNOWN-LIMITATIONS.md"
+  File "..\docs\RELEASE-NOTES-v0.9.0.md"
+  File "..\LICENSE"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateDirectory "$SMPROGRAMS\N-RGB"
   CreateShortcut "$SMPROGRAMS\N-RGB\N-RGB.lnk" "$INSTDIR\NRGB.exe"
@@ -28,7 +32,7 @@ Section "N/RGB" SecMain
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\NRGB" "DisplayName" "N/RGB"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\NRGB" "UninstallString" "$INSTDIR\Uninstall.exe"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\NRGB" "DisplayVersion" "0.9.0-test"
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\NRGB" "Publisher" "Dawood"
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\NRGB" "Publisher" "Dawood Musa"
 SectionEnd
 
 Section "Uninstall"
@@ -39,6 +43,8 @@ Section "Uninstall"
   Delete "$INSTDIR\NRGB-core.exe"
   Delete "$INSTDIR\USER-MANUAL.md"
   Delete "$INSTDIR\KNOWN-LIMITATIONS.md"
+  Delete "$INSTDIR\RELEASE-NOTES-v0.9.0.md"
+  Delete "$INSTDIR\LICENSE"
   Delete "$INSTDIR\data\device-database.json"
   Delete "$INSTDIR\data\research-catalog.json"
   RMDir "$INSTDIR\data"

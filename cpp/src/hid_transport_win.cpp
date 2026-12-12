@@ -9,8 +9,10 @@
 #endif
 #include <windows.h>
 #include <setupapi.h>
+extern "C" {
 #include <hidsdi.h>
 #include <hidpi.h>
+}
 
 namespace urgb {
 namespace {

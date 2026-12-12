@@ -58,6 +58,10 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         SendMessageA(b, WM_SETFONT, (WPARAM)g_fontBold, TRUE);
         g_status = label(h, "Ye pehla test EXE hai. Hardware rang test PC par hoga.",
                          190, 320, 640, 28, g_font);
+        label(h, "Copyright (C) 2026 Dawood Musa", 24, 356, 400, 24, g_fontBold);
+        label(h, "Licensed under GPL-3.0. Credit Dawood Musa; modified versions must "
+                 "stay open under GPL-3.0. See LICENSE file. No warranty.",
+              24, 382, 830, 24, g_font);
         return 0;
     }
     case WM_COMMAND:
@@ -83,7 +87,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int show) {
     wc.hCursor = LoadCursorA(nullptr, IDC_ARROW);
     RegisterClassA(&wc);
     HWND h = CreateWindowA("NRGBWindow", "N/RGB", WS_OVERLAPPEDWINDOW,
-                           CW_USEDEFAULT, CW_USEDEFAULT, 900, 430,
+                           CW_USEDEFAULT, CW_USEDEFAULT, 900, 470,
                            nullptr, nullptr, hi, nullptr);
     ShowWindow(h, show);
     MSG msg;

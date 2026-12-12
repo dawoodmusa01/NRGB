@@ -544,8 +544,18 @@ int main(int argc, char** argv) {
                      [](AppSettings& s) { return &s.backgroundMode; });
     settingsLayout->addStretch();
     pages->addWidget(settingsPage);
-    auto* aboutPage = new QLabel("N/RGB\nVersion 0.9.0\n\nLightweight RGB control for Windows. "
-                                 "Fully offline — no account, no telemetry, no advertisements.");
+    auto* aboutPage = new QLabel(
+        "N/RGB\nVersion 0.9.0\n\n"
+        "Lightweight RGB control for Windows. "
+        "Fully offline — no account, no telemetry, no advertisements.\n\n"
+        "Copyright (C) 2026 Dawood Musa\n\n"
+        "Licensed under the GNU General Public License v3.0 (GPL-3.0).\n"
+        "You may use, copy and modify this software, but you must keep\n"
+        "the copyright notice, credit Dawood Musa, and share any\n"
+        "modified version under this same GPL-3.0 license with its\n"
+        "source code available. See the LICENSE file for full terms.\n\n"
+        "This program comes with ABSOLUTELY NO WARRANTY.");
+    aboutPage->setWordWrap(true);
     aboutPage->setAlignment(Qt::AlignCenter);
     pages->addWidget(aboutPage);
     rootLayout->addWidget(pages, 1);
