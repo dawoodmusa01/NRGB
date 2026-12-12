@@ -1,0 +1,128 @@
+{
+  "schemaVersion": 1,
+  "note": "Verified records only. Status decides command permission. RAM record is DETECTED ONLY by Dawood's order: no RAM test until he says so. Research entries for other manufacturers live in research-catalog.json with UNKNOWN status and never receive commands.",
+  "devices": [
+    {
+      "id": "asus-aura-0b05-19af",
+      "manufacturer": "ASUS",
+      "model": "TUF GAMING B850M-E WIFI AURA LED Controller",
+      "revision": "firmware AULA3-AR32-0309 (probe verified)",
+      "category": "motherboard",
+      "connection": "usb-hid",
+      "vid": "0x0B05",
+      "pid": "0x19AF",
+      "effects": [
+        "off",
+        "static",
+        "breathing",
+        "flashing",
+        "spectrum-cycle",
+        "rainbow",
+        "spectrum-breathing",
+        "chase-fade",
+        "spectrum-chase-fade",
+        "chase",
+        "spectrum-chase",
+        "wave",
+        "chase-rainbow",
+        "random-flicker",
+        "music"
+      ],
+      "ledCount": -1,
+      "zoneCount": 4,
+      "brightnessSupport": true,
+      "speedSupport": true,
+      "saveRestoreSupport": true,
+      "firmwareLimitations": "3 ARGB channels per probe; header occupancy cannot be detected electrically; visual colour test pending (power outage), effects test baaki",
+      "knownIssues": "Header occupancy cannot be detected electrically",
+      "driverVersion": "stage2-1",
+      "status": "PARTIALLY SUPPORTED",
+      "zones": [
+        {
+          "id": "onboard",
+          "label": "Motherboard onboard RGB",
+          "ledCount": -1,
+          "detectNote": "config table se LED ginati mile to laga hua hai, warna pata nahi chal saka"
+        },
+        {
+          "id": "argb1",
+          "label": "ARGB Header 1 (fans)",
+          "ledCount": -1,
+          "detectNote": "detect nahi ho saka"
+        },
+        {
+          "id": "argb2",
+          "label": "ARGB Header 2 (fans)",
+          "ledCount": -1,
+          "detectNote": "detect nahi ho saka"
+        },
+        {
+          "id": "argb3",
+          "label": "ARGB Header 3 (fans)",
+          "ledCount": -1,
+          "detectNote": "detect nahi ho saka"
+        }
+      ]
+    },
+    {
+      "id": "glorious-model-o-258a-0036",
+      "manufacturer": "Glorious",
+      "model": "Model O (wired)",
+      "revision": "",
+      "category": "mouse",
+      "connection": "usb-hid",
+      "vid": "0x258A",
+      "pid": "0x0036",
+      "effects": [],
+      "ledCount": -1,
+      "zoneCount": -1,
+      "brightnessSupport": false,
+      "speedSupport": false,
+      "saveRestoreSupport": false,
+      "firmwareLimitations": "Config read verified; writing writes EEPROM, disabled until tested with Dawood",
+      "knownIssues": "Write disabled (EEPROM), test baaki; read verified only",
+      "driverVersion": "stage2-1 (read-only)",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "id": "bloody-ms68-1956-ba11",
+      "manufacturer": "Bloody",
+      "model": "MS68",
+      "revision": "",
+      "category": "keyboard",
+      "connection": "usb-hid",
+      "vid": "0x1956",
+      "pid": "0xBA11",
+      "effects": [],
+      "ledCount": -1,
+      "zoneCount": -1,
+      "brightnessSupport": false,
+      "speedSupport": false,
+      "saveRestoreSupport": false,
+      "firmwareLimitations": "Protocol undocumented; KeyDominator capture research pending",
+      "knownIssues": "Protocol undocumented; KeyDominator capture plan in docs/keyboard-ms68-capture-plan.md",
+      "driverVersion": "none (unsupported)",
+      "status": "UNSUPPORTED"
+    },
+    {
+      "id": "gskill-trident-z5-neo",
+      "manufacturer": "G.Skill",
+      "model": "Trident Z5 Neo RGB DDR5 2x16GB 6000MHz",
+      "revision": "F5-6000J3636F16G",
+      "category": "ram",
+      "connection": "smbus",
+      "vid": "0x0000",
+      "pid": "0x0000",
+      "effects": [],
+      "ledCount": -1,
+      "zoneCount": -1,
+      "brightnessSupport": false,
+      "speedSupport": false,
+      "saveRestoreSupport": false,
+      "firmwareLimitations": "Dawood's order: no RAM test, no SMBus write, no PawnIO, no admin service until he says so",
+      "knownIssues": "",
+      "driverVersion": "",
+      "status": "DETECTED ONLY"
+    }
+  ]
+}

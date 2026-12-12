@@ -1,0 +1,443 @@
+// Stage 4+5+9 unit tests: effects engine, vendor conflict manager, safety.
+// Pure logic only — koi hardware write nahi, RAM test nahi, vendor app ko
+// haath lagane wala koi function hai hi nahi (yeh bhi jaancha gaya hai
+// ke catalogue sirf pehchan hai aur running-only conflict nahi banta).
+#include "urgb/conflict.hpp"
+#include "urgb/effects_engine.hpp"
+#include "urgb/safety.hpp"
+#include <cstdio>
+#include <cstring>
+
+static int failures = 0, passes = 0;
+#define CHECK(cond, name) do { \
+    if (cond) { std::printf("PASS %s\n", name); ++passes; } \
+    else { std::printf("FAIL %s\n", name); ++failures; } \
+} while (0)
+
+using namespace urgb;
+
+static bool eq(RgbColor a, RgbColor b) { return a.r == b.r && a.g == b.g && a.b == b.b; }
+static bool black(RgbColor a) { return eq(a, {0, 0, 0}); }
+static int sum(RgbColor a) { return a.r + a.g + a.b; }
+
+static EffectParams params(EffectKind k) {
+    EffectParams p;
+    p.kind = k;
+    p.colors = {{255, 0, 0}};
+    p.brightness = 100;
+    p.speed = 50;
+    return p;
+}
+
+int main() {
+    EffectsEngine engine;
+
+    // --- Stage 4: catalogue ---
+    CHECK(effectDescriptors().size() == 15, "14 effects + off catalogue mein");
+    bool allNamed = true;
+    for (const char* n : {"static", "rainbow", "breathing", "wave", "color-cycle",
+                          "gradient", "flash", "strobe", "pulse", "meteor",
+                          "reactive", "temperature", "music", "custom"})
+        if (!findEffectDescriptor(n)) allNamed = false;
+    CHECK(allNamed, "saare 14 effect naam maujood");
+    CHECK(findEffectDescriptor("static")->hardwarePreferred &&
+          findEffectDescriptor("rainbow")->hardwarePreferred,
+          "static/rainbow hardware-side preferred");
+    CHECK(!findEffectDescriptor("meteor")->hardwarePreferred &&
+          findEffectDescriptor("music")->needsStreaming &&
+          findEffectDescriptor("reactive")->needsStreaming,
+          "meteor/music/reactive software streaming");
+    EffectKind k;
+    CHECK(effectKindFromName("color-cycle", k) && k == EffectKind::ColorCycle &&
+          !effectKindFromName("disco", k), "effect naam se kind, ghalat naam refuse");
+
+    // --- Rang parse/format ---
+    RgbColor c;
+    CHECK(parseHexColorExt("#FF8000", c) && eq(c, {255, 128, 0}), "HEX #RRGGBB parse");
+    CHECK(parseHexColorExt("0f0", c) && eq(c, {0, 255, 0}), "HEX #RGB short parse");
+    CHECK(parseHexColorExt("0x0000FF", c) && eq(c, {0, 0, 255}), "HEX 0x parse");
+    CHECK(!parseHexColorExt("#GGGGGG", c) && !parseHexColorExt("#12345", c),
+          "ghalat HEX refuse");
+    CHECK(formatHexColor({255, 128, 0}) == "#FF8000", "HEX format");
+    CHECK(parseRgbColor("rgb(10, 20, 30)", c) && eq(c, {10, 20, 30}), "RGB parse");
+    CHECK(parseRgbColor("1,2,3", c) && eq(c, {1, 2, 3}), "RGB comma parse");
+    CHECK(!parseRgbColor("256,0,0", c) && !parseRgbColor("1,2", c),
+          "RGB had se bahar / adhoora refuse");
+    CHECK(formatRgbColor({1, 2, 3}) == "rgb(1,2,3)", "RGB format");
+    CHECK(parseColor("#00FF00", c) && eq(c, {0, 255, 0}) &&
+          parseColor("0,0,255", c) && eq(c, {0, 0, 255}), "parseColor dono pehchanta hai");
+    CHECK(eq(hsvToRgb(0, 1, 1), {255, 0, 0}) && eq(hsvToRgb(120, 1, 1), {0, 255, 0}),
+          "HSV se RGB");
+    CHECK(eq(lerpColor({0, 0, 0}, {255, 255, 255}, 0.5), {128, 128, 128}), "lerp darmiyan");
+    RgbColor cold = temperatureColor(30, 30, 90), hot = temperatureColor(90, 30, 90);
+    CHECK(cold.b > cold.r && hot.r > hot.b, "temperature rang: thanda neela, garam laal");
+    CHECK(eq(temperatureColor(5, 30, 90), cold) && eq(temperatureColor(200, 30, 90), hot),
+          "temperature range se bahar clamp");
+
+    // --- Stage 4: frames ---
+    {
+        auto f = engine.render(params(EffectKind::Static), 4, 0);
+        CHECK(f.size() == 4 && eq(f[0], {255, 0, 0}) && eq(f[3], {255, 0, 0}),
+              "static: saari LEDs ek rang");
+        auto p = params(EffectKind::Static); p.brightness = 50;
+        f = engine.render(p, 2, 0);
+        CHECK(f[0].r == 128, "brightness 50% par rang aadha");
+        p.brightness = 0;
+        CHECK(black(engine.render(p, 2, 0)[0]), "brightness 0 = kaala");
+        CHECK(engine.render(params(EffectKind::Static), 0, 0).empty(),
+              "ledCount 0 = khaali frame");
+        CHECK(black(engine.render(params(EffectKind::Off), 3, 100)[1]), "off = kaala");
+    }
+    {
+        auto f = engine.render(params(EffectKind::Rainbow), 8, 0);
+        CHECK(!eq(f[0], f[4]), "rainbow: LEDs par rang alag");
+        auto p = params(EffectKind::Rainbow);
+        auto fwd = engine.render(p, 8, 500);
+        RgbColor fwd0 = fwd[0];
+        p.direction = EffectDirection::Reverse;
+        auto rev = engine.render(p, 8, 500);
+        CHECK(!eq(fwd0, rev[0]), "reverse direction frame badal deta hai");
+        p.direction = EffectDirection::Alternate;
+        RgbColor a0 = engine.render(p, 8, 0)[0];
+        RgbColor a1 = engine.render(p, 8, 4000)[0];
+        CHECK(eq(a0, a1), "alternate ping-pong wapas aata hai");
+    }
+    {
+        CHECK(black(engine.render(params(EffectKind::Breathing), 2, 0)[0]),
+              "breathing shuru mein andhera");
+        CHECK(engine.render(params(EffectKind::Breathing), 2, 1000)[0].r == 255,
+              "breathing aadhe cycle par poori roshni");
+        auto p = params(EffectKind::Breathing); p.speed = 0;
+        CHECK(eq(engine.render(p, 2, 0)[0], engine.render(p, 2, 5000)[0]),
+              "speed 0 = frame ruka hua");
+        CHECK(black(engine.render(params(EffectKind::Pulse), 2, 0)[0]) &&
+              engine.render(params(EffectKind::Pulse), 2, 1000)[0].r == 255,
+              "pulse ubhaar");
+    }
+    {
+        auto f = engine.render(params(EffectKind::Wave), 10, 0);
+        bool varies = false;
+        for (size_t i = 1; i < f.size(); ++i) if (!eq(f[i], f[0])) varies = true;
+        CHECK(varies, "wave: roshni LEDs par badalti hai");
+        auto p = params(EffectKind::Gradient);
+        p.colors = {{255, 0, 0}, {0, 0, 255}};
+        f = engine.render(p, 10, 0);
+        CHECK(f[0].r > f[0].b && f[5].b > f[5].r, "gradient spatial rang");
+        p = params(EffectKind::ColorCycle);
+        p.colors = {{255, 0, 0}, {0, 0, 255}};
+        CHECK(eq(engine.render(p, 3, 0)[0], {255, 0, 0}) &&
+              eq(engine.render(p, 3, 1000)[0], {0, 0, 255}),
+              "color-cycle sequence badalta hai");
+    }
+    {
+        CHECK(engine.render(params(EffectKind::Flash), 2, 0)[0].r == 255 &&
+              black(engine.render(params(EffectKind::Flash), 2, 500)[0]),
+              "flash on/off");
+        CHECK(engine.render(params(EffectKind::Strobe), 2, 0)[0].r == 255 &&
+              black(engine.render(params(EffectKind::Strobe), 2, 100)[0]),
+              "strobe chhoti chamak");
+        auto f = engine.render(params(EffectKind::Meteor), 10, 0);
+        CHECK(sum(f[0]) > sum(f[5]), "meteor sar roshan, dum ghulti hai");
+    }
+    {
+        EffectsEngine e2;
+        auto p = params(EffectKind::Reactive);
+        p.reactiveBase = {10, 10, 10};
+        CHECK(eq(e2.render(p, 4, 0)[0], {10, 10, 10}), "reactive trigger se pehle base");
+        e2.reactiveTrigger(-1, 0);
+        int at0 = sum(e2.render(p, 4, 0)[0]);
+        int at600 = sum(e2.render(p, 4, 600)[0]);
+        int at3000 = sum(e2.render(p, 4, 3000)[0]);
+        CHECK(at0 > at600 && at600 > at3000, "reactive chamak decay hoti hai");
+        e2.clearReactive();
+        CHECK(eq(e2.render(p, 4, 0)[0], {10, 10, 10}), "reactive clear ke baad base");
+        e2.reactiveTrigger(2, 0);
+        auto f = e2.render(p, 4, 0);
+        CHECK(sum(f[2]) > sum(f[0]), "reactive sirf trigger wali LED");
+    }
+    {
+        auto p = params(EffectKind::Temperature);
+        p.temperatureC = 30;
+        RgbColor lo = engine.render(p, 2, 0)[0];
+        p.temperatureC = 90;
+        RgbColor hi = engine.render(p, 2, 0)[0];
+        CHECK(lo.b > lo.r && hi.r > hi.b, "temperature effect rang badalta hai");
+        p = params(EffectKind::Music);
+        p.musicLevel = 0.0;
+        CHECK(black(engine.render(p, 10, 0)[0]), "music level 0 = khamoshi, andhera");
+        p.musicLevel = 0.5;
+        auto f = engine.render(p, 10, 0);
+        CHECK(!black(f[0]) && black(f[9]), "music VU: aadhi LEDs roshan");
+        EffectsEngine e3;
+        e3.smoothMusicLevel(0.0, 0);
+        double spiked = e3.smoothMusicLevel(1.0, 16);
+        CHECK(spiked > 0.0 && spiked < 1.0, "music smoothing uchhaal naram karta hai");
+    }
+    {
+        auto p = params(EffectKind::Custom);
+        CHECK(black(engine.render(p, 2, 0)[0]), "custom keyframe na ho to andhera");
+        p.keyframes = {{0, {255, 0, 0}, 100}, {2000, {0, 0, 255}, 100}};
+        p.customLoopMs = 4000;
+        CHECK(eq(engine.render(p, 2, 0)[0], {255, 0, 0}), "custom pehla keyframe");
+        RgbColor mid = engine.render(p, 2, 1000)[0];
+        CHECK(mid.r > 100 && mid.b > 100, "custom darmiyan interpolate");
+        CHECK(eq(engine.render(p, 2, 2000)[0], {0, 0, 255}), "custom doosra keyframe");
+        CHECK(eq(engine.render(p, 2, 4000)[0], {255, 0, 0}), "custom loop wapas");
+    }
+    {
+        auto p = params(EffectKind::Static);
+        p.zones = {{2, 2, true, 0.0}};
+        auto f = engine.render(p, 6, 0);
+        CHECK(black(f[0]) && eq(f[2], {255, 0, 0}) && black(f[4]),
+              "zone ke bahar andhera, andar roshni");
+        p.zones = {{0, 6, false, 0.0}};
+        CHECK(black(engine.render(p, 6, 0)[3]), "disabled zone kaala");
+        p.zones = {{4, 99, true, 0.0}};  // had se bahar clamp
+        f = engine.render(p, 6, 0);
+        CHECK(black(f[0]) && eq(f[5], {255, 0, 0}), "zone frame ke andar clamp");
+    }
+    {
+        // Buffer reuse: capacity na badle to per-frame allocation nahi.
+        engine.render(params(EffectKind::Rainbow), 64, 0);
+        size_t cap = engine.bufferCapacity();
+        engine.render(params(EffectKind::Rainbow), 32, 16);
+        engine.render(params(EffectKind::Rainbow), 64, 32);
+        CHECK(engine.bufferCapacity() == cap, "frame buffer reuse, capacity wahi");
+        RgbColor external[3];
+        engine.renderInto(params(EffectKind::Static), external, 0);
+        CHECK(eq(external[2], {255, 0, 0}), "renderInto caller ke buffer mein");
+    }
+
+    // --- Stage 5: conflict ---
+    CHECK(vendorAppCatalogue().size() == 16,
+          "vendor catalogue 14 RGB apps + Afterburner/RTSS companion");
+    bool allApps = true;
+    for (const char* n : {"MSI Center", "Mystic Light", "Armoury Crate",
+                          "ASUS Aura Services", "Gigabyte Control Center",
+                          "RGB Fusion", "ASRock Polychrome", "iCUE", "G HUB",
+                          "Synapse", "SteelSeries GG", "MasterPlus+", "NZXT CAM",
+                          "Windows Dynamic Lighting"})
+        if (!findVendorAppByName(n)) allApps = false;
+    CHECK(allApps, "saare vendor app naam catalogue mein");
+    const auto* msi = findVendorAppByProcess("MSI Center.exe");
+    CHECK(msi && msi->name == "MSI Center", "process naam se pehchan (.exe samet)");
+    CHECK(findVendorAppByProcess("lightingservice") &&
+          findVendorAppByProcess("lightingservice")->name == "ASUS Aura Services",
+          "service naam se pehchan, case-insensitive");
+    CHECK(!findVendorAppByProcess("notepad.exe"), "anjaan process pehchana nahi jata");
+    {
+        ConflictManager cm;
+        ConflictObservation obs;
+        obs.application = "MSI Center";
+        obs.processOrService = "MSI Center";
+        obs.deviceId = "motherboard-1";
+        obs.evidence = OwnershipEvidence::VendorAppRunningOnly;
+        CHECK(cm.observe(obs) == ConflictVerdict::RunningOnlyNotConflict &&
+              !cm.hasConflict("motherboard-1") && cm.mayWrite("motherboard-1"),
+              "sirf MSI Center chal raha = conflict NAHI");
+        obs.evidence = OwnershipEvidence::VerifiedVendorOwned;
+        CHECK(cm.observe(obs) == ConflictVerdict::ConflictReadOnly &&
+              cm.isReadOnly("motherboard-1") && !cm.mayWrite("motherboard-1"),
+              "verified vendor-owned = device read-only");
+        CHECK(cm.mayWrite("fan-1"), "conflict sirf usi device par, baaki chalte hain");
+        const auto* rec = cm.record("motherboard-1");
+        CHECK(rec && rec->application == "MSI Center" &&
+              rec->currentOwner == "vendor" && !rec->reason.empty() &&
+              !rec->resolution.empty() && rec->safeRecovery.size() >= 3,
+              "conflict record: app/device/reason/owner/resolution/safe recovery");
+        CHECK(rec->resolution.find("release") != std::string::npos,
+              "resolution safe raasta hai (release ya read-only)");
+        auto info = ConflictManager::toConflictInfo(*rec);
+        CHECK(info.application == "MSI Center" && info.deviceId == "motherboard-1",
+              "ConflictInfo adapter ownership manager ke liye");
+        obs.evidence = OwnershipEvidence::VerifiedFree;
+        CHECK(cm.observe(obs) == ConflictVerdict::NoConflict &&
+              !cm.hasConflict("motherboard-1"),
+              "verified free par record saaf (ownership khud nahi liya)");
+        obs.evidence = OwnershipEvidence::UnknownOwnership;
+        obs.deviceId = "gpu-1";
+        CHECK(cm.observe(obs) == ConflictVerdict::UnknownOwnershipReadOnly &&
+              cm.isReadOnly("gpu-1") && cm.record("gpu-1")->currentOwner == "unknown",
+              "unknown ownership = ehtiyaatan read-only");
+        obs.evidence = OwnershipEvidence::ExclusiveAccessConflict;
+        obs.deviceId = "gpu-2";
+        obs.application = "";
+        obs.processOrService = "iCUE.exe";
+        CHECK(cm.observe(obs) == ConflictVerdict::ConflictReadOnly &&
+              cm.record("gpu-2")->application == "iCUE",
+              "exclusive-access conflict, app process se pehchana");
+        CHECK(cm.records().size() == 2, "records ginati device-level");
+        cm.clear("gpu-1");
+        CHECK(!cm.hasConflict("gpu-1") && cm.hasConflict("gpu-2"), "clear sirf ek device");
+        cm.clearAll();
+        CHECK(cm.records().empty(), "clearAll");
+    }
+
+    // --- Stage 9: safety ---
+    CHECK(identifyVoltage("5V ARGB header") == InterfaceVoltage::V5Addressable,
+          "5V ARGB pehchan");
+    CHECK(identifyVoltage("3-pin addressable") == InterfaceVoltage::V5Addressable,
+          "3-pin addressable pehchan");
+    CHECK(identifyVoltage("12V RGB 4-pin") == InterfaceVoltage::V12AnalogRgb,
+          "12V analog pehchan");
+    CHECK(identifyVoltage("RGB header") == InterfaceVoltage::Unknown,
+          "sirf RGB likha ho to pehchan nahi, guess nahi");
+    CHECK(identifyVoltage("5V 12V combo") == InterfaceVoltage::Unknown,
+          "dono nishaniyan = unknown");
+    {
+        std::string err;
+        CHECK(voltageCompatible(InterfaceVoltage::V5Addressable,
+                                InterfaceVoltage::V5Addressable, err),
+              "5V header + 5V device theek");
+        CHECK(!voltageCompatible(InterfaceVoltage::V5Addressable,
+                                 InterfaceVoltage::V12AnalogRgb, err) &&
+              err.find("mismatch") != std::string::npos,
+              "5V/12V mismatch refuse");
+        CHECK(!voltageCompatible(InterfaceVoltage::Unknown,
+                                 InterfaceVoltage::V5Addressable, err),
+              "unknown voltage refuse");
+    }
+    auto validReq = [] {
+        CommandRequest r;
+        r.deviceId = "asus-aura-0b05-19af";
+        r.status = CompatibilityStatus::PartiallySupported;
+        r.category = "motherboard";
+        r.transport = TransportKind::UsbHid;
+        r.ownershipGranted = true;
+        r.identityVerified = true;  // pehchan pakki, warna refuse
+        r.devicePresent = true;
+        r.settings.effect = "static";
+        r.verifiedEffects = {"static", "rainbow"};
+        r.ledCount = 30;
+        r.payloadBytes = 65;
+        return r;
+    };
+    CHECK(validateCommand(validReq()).allowed, "sahi command allowed");
+    {
+        auto r = validReq(); r.category = "ram";
+        r.status = CompatibilityStatus::FullySupported;
+        auto v = validateCommand(r);
+        CHECK(!v.allowed && v.error == SafetyError::RamGate,
+              "RAM gate status badalne par bhi band");
+        r = validReq(); r.transport = TransportKind::Smbus;
+        v = validateCommand(r);
+        CHECK(!v.allowed && v.error == SafetyError::BlindSmbus,
+              "blind SMBus refuse");
+        r.smbusVerifiedRecord = true; r.smbusAddressKnown = true;
+        CHECK(validateCommand(r).allowed,
+              "verified record + address ke saath SMBus (RAM ke ilawa) allowed");
+        r = validReq(); r.status = CompatibilityStatus::UnknownHardware;
+        CHECK(!validateCommand(r).allowed, "unknown hardware command refuse");
+        r = validReq(); r.status = CompatibilityStatus::DetectedOnly;
+        CHECK(!validateCommand(r).allowed, "detected-only command refuse");
+        r = validReq(); r.ownershipGranted = false;
+        CHECK(validateCommand(r).error == SafetyError::OwnershipNotGranted,
+              "ownership ke baghair refuse");
+        r = validReq(); r.conflictReadOnly = true;
+        CHECK(validateCommand(r).error == SafetyError::ConflictReadOnly,
+              "conflict read-only par refuse");
+        r = validReq(); r.voltageCheck = true;
+        r.headerVoltage = InterfaceVoltage::V5Addressable;
+        r.deviceVoltage = InterfaceVoltage::V12AnalogRgb;
+        CHECK(validateCommand(r).error == SafetyError::VoltageMismatch,
+              "voltage mismatch command refuse");
+        r.deviceVoltage = InterfaceVoltage::Unknown;
+        CHECK(validateCommand(r).error == SafetyError::VoltageUnknown,
+              "voltage unknown command refuse");
+        r.deviceVoltage = InterfaceVoltage::V5Addressable;
+        CHECK(validateCommand(r).allowed, "voltage mil jaye to allowed");
+        r = validReq(); r.settings.effect = "disco";
+        CHECK(validateCommand(r).error == SafetyError::UnknownEffect,
+              "catalogue se bahar effect refuse");
+        r = validReq(); r.settings.effect = "meteor";
+        CHECK(validateCommand(r).error == SafetyError::EffectNotVerified,
+              "device ke liye unverified effect refuse");
+        r = validReq(); r.settings.brightness = 150;
+        CHECK(validateCommand(r).error == SafetyError::BrightnessOutOfRange,
+              "brightness had se bahar refuse");
+        r = validReq(); r.settings.speed = -1;
+        CHECK(validateCommand(r).error == SafetyError::SpeedOutOfRange,
+              "speed had se bahar refuse");
+        r = validReq(); r.settings.direction = "sideways";
+        CHECK(validateCommand(r).error == SafetyError::InvalidDirection,
+              "ghalat direction refuse");
+        r = validReq(); r.ledCount = 99999;
+        CHECK(validateCommand(r).error == SafetyError::LedCountInvalid,
+              "LED count had se bahar refuse");
+        r = validReq(); r.payloadBytes = 99999;
+        CHECK(validateCommand(r).error == SafetyError::PayloadTooLarge,
+              "payload had se bada refuse");
+        r = validReq(); r.deviceId = "";
+        CHECK(validateCommand(r).error == SafetyError::UnknownDevice,
+              "khaali device id refuse");
+    }
+    {
+        RetryPolicy rp;  // 2 retries, 50ms base, x2, cap 1000
+        CHECK(rp.delayForAttempt(0) == 50 && rp.delayForAttempt(1) == 100 &&
+              rp.delayForAttempt(2) == 200, "backoff dugna hota hai");
+        CHECK(rp.delayForAttempt(10) == 1000, "backoff cap par rukta hai");
+        CHECK(rp.totalBudgetMs() == 150, "retry budget majmua");
+        CHECK(rp.shouldRetry(FailureKind::TransientTimeout, 0) &&
+              rp.shouldRetry(FailureKind::DeviceBusy, 1) &&
+              !rp.shouldRetry(FailureKind::TransientTimeout, 2),
+              "aarzi masle par bounded retry");
+        CHECK(!rp.shouldRetry(FailureKind::Validation, 0) &&
+              !rp.shouldRetry(FailureKind::Conflict, 0) &&
+              !rp.shouldRetry(FailureKind::Permission, 0),
+              "validation/conflict/permission par retry nahi");
+        rp.maxRetries = 99;
+        CHECK(rp.clampedRetries() == 5, "retries ki sakht had 5");
+        rp.maxRetries = -3;
+        CHECK(rp.clampedRetries() == 0 && !rp.shouldRetry(FailureKind::DeviceBusy, 0),
+              "retries band bhi ho sakti hain");
+    }
+    {
+        TimeoutPolicy tp{0, 999999, 500};
+        auto cl = tp.clamped();
+        CHECK(cl.probeMs == 10 && cl.writeMs == 10000 && cl.restoreMs == 500,
+              "timeout values clamp");
+        CHECK(tp.deadlineMs(1000, 250) == 1250 && !tp.expired(1000, 250, 1249) &&
+              tp.expired(1000, 250, 1250), "deadline/expiry hisaab");
+    }
+    {
+        RollbackJournal journal(2);
+        JournalEntry e;
+        e.deviceId = "dev-1";
+        e.previous.effect = "rainbow";
+        e.previous.brightness = 80;
+        e.restoreSupported = true;
+        e.recordedAtMs = 100;
+        journal.record(e);
+        auto plan = journal.plan("dev-1");
+        CHECK(plan && plan->supported && plan->settings.effect == "rainbow" &&
+              plan->settings.brightness == 80 && plan->steps.size() >= 3,
+              "rollback plan pichli setting ke saath");
+        CHECK(!journal.plan("anjaan"), "journal mein na ho to plan nahi");
+        e.deviceId = "dev-2"; e.restoreSupported = false;
+        journal.record(e);
+        plan = journal.plan("dev-2");
+        CHECK(plan && !plan->supported &&
+              plan->steps[0].find("supported nahi") != std::string::npos,
+              "restore unsupported par saaf plan, jhooti kamyabi nahi");
+        e.deviceId = "dev-3"; journal.record(e);  // had 2: sab se purani niklegi
+        CHECK(journal.size() == 2 && !journal.has("dev-1") && journal.has("dev-3"),
+              "journal bounded, purani entry nikli");
+        journal.markRestored("dev-3");
+        CHECK(!journal.has("dev-3"), "markRestored entry hata deta hai");
+    }
+    {
+        ErrorLog log(3);
+        for (int i = 0; i < 5; ++i)
+            log.add({i * 10, "safety", SafetyError::BlindSmbus, "dev-1", "refuse"});
+        CHECK(log.entries().size() == 3, "error log bounded");
+        CHECK(log.countByCode(SafetyError::BlindSmbus) == 3 &&
+              log.countByCode(SafetyError::RamGate) == 0, "error ginati code ke hisaab se");
+        std::string line = log.format(log.entries().back());
+        CHECK(line.find("blind-smbus") != std::string::npos &&
+              line.find("dev-1") != std::string::npos, "error log line saaf");
+    }
+
+    std::printf("\n%d passed, %d failed\n", passes, failures);
+    std::printf(failures ? "STAGE 4+5+9 TESTS FAILED\n" : "ALL STAGE 4+5+9 TESTS PASSED\n");
+    return failures ? 1 : 0;
+}

@@ -1,0 +1,354 @@
+#include "urgb/effects_engine.hpp"
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstdio>
+
+namespace urgb {
+namespace {
+
+constexpr double kPi = 3.14159265358979323846;
+
+double clamp01(double v) { return std::clamp(v, 0.0, 1.0); }
+double frac(double v) { return v - std::floor(v); }
+uint8_t toByte(double v) {
+    return (uint8_t)std::lround(std::clamp(v, 0.0, 255.0));
+}
+
+// speed 0..100 -> cycles/sec. 0 = ruka hua, 50 = 0.5, 100 = 2.
+double cyclesPerSec(int speed) {
+    double s = std::clamp(speed, 0, 100) / 100.0;
+    return s * s * 2.0;
+}
+
+RgbColor sampleSequence(const std::vector<RgbColor>& colors, double t, bool cyclic) {
+    if (colors.empty()) return {255, 255, 255};
+    if (colors.size() == 1) return colors[0];
+    double pos = cyclic ? frac(t) * (double)colors.size()
+                        : clamp01(t) * (double)(colors.size() - 1);
+    size_t i = (size_t)std::floor(pos);
+    double f = pos - (double)i;
+    size_t j = cyclic ? (i + 1) % colors.size()
+                      : std::min(i + 1, colors.size() - 1);
+    return lerpColor(colors[i % colors.size()], colors[j], f);
+}
+
+} // namespace
+
+const std::vector<EffectDescriptor>& effectDescriptors() {
+    static const std::vector<EffectDescriptor> d = {
+        {EffectKind::Static, "static", true, false, false, "Ek rang, musalsal"},
+        {EffectKind::Rainbow, "rainbow", true, false, false, "Hue ghoomta hua"},
+        {EffectKind::Breathing, "breathing", true, false, true, "Dheere roshni barhti/ghatti"},
+        {EffectKind::Wave, "wave", true, false, true, "Leher LEDs par chalti hai"},
+        {EffectKind::ColorCycle, "color-cycle", true, false, true, "Rang sequence badalti hai"},
+        {EffectKind::Gradient, "gradient", false, true, true, "Spatial gradient, scroll hota hai"},
+        {EffectKind::Flash, "flash", true, false, true, "On/off barabar waqfa"},
+        {EffectKind::Strobe, "strobe", true, false, true, "Tez chhoti chamak"},
+        {EffectKind::Pulse, "pulse", true, false, true, "Tez ubhaar, dheere ghulna"},
+        {EffectKind::Meteor, "meteor", false, true, true, "Sar + dum wali roshni chalti hai"},
+        {EffectKind::Reactive, "reactive", false, true, true, "Trigger par chamak, phir decay"},
+        {EffectKind::Temperature, "temperature", false, true, true, "Temperature se rang"},
+        {EffectKind::Music, "music", false, true, true, "Audio level se VU roshni"},
+        {EffectKind::Custom, "custom", false, true, false, "Keyframe sequence"},
+        {EffectKind::Off, "off", true, false, false, "Roshni band"},
+    };
+    return d;
+}
+
+const EffectDescriptor* findEffectDescriptor(const std::string& name) {
+    for (const auto& d : effectDescriptors())
+        if (name == d.name) return &d;
+    return nullptr;
+}
+bool effectKindFromName(const std::string& name, EffectKind& out) {
+    const auto* d = findEffectDescriptor(name);
+    if (!d) return false;
+    out = d->kind;
+    return true;
+}
+const char* toString(EffectKind kind) {
+    for (const auto& d : effectDescriptors())
+        if (d.kind == kind) return d.name;
+    return "static";
+}
+bool directionFromString(const std::string& text, EffectDirection& out) {
+    if (text == "forward") out = EffectDirection::Forward;
+    else if (text == "reverse") out = EffectDirection::Reverse;
+    else if (text == "alternate") out = EffectDirection::Alternate;
+    else return false;
+    return true;
+}
+const char* toString(EffectDirection d) {
+    switch (d) {
+        case EffectDirection::Forward: return "forward";
+        case EffectDirection::Reverse: return "reverse";
+        case EffectDirection::Alternate: return "alternate";
+    }
+    return "forward";
+}
+
+// --- Rang helpers ---
+bool parseHexColorExt(const std::string& text, RgbColor& out) {
+    std::string h = text;
+    if (h.rfind("0x", 0) == 0 || h.rfind("0X", 0) == 0) h = h.substr(2);
+    if (!h.empty() && h[0] == '#') h.erase(h.begin());
+    for (char c : h) if (!std::isxdigit((unsigned char)c)) return false;
+    auto nib = [](char c) {
+        return c <= '9' ? c - '0' : (std::tolower((unsigned char)c) - 'a' + 10);
+    };
+    if (h.size() == 3) {
+        out = {(uint8_t)(nib(h[0]) * 17), (uint8_t)(nib(h[1]) * 17),
+               (uint8_t)(nib(h[2]) * 17)};
+        return true;
+    }
+    if (h.size() != 6) return false;
+    out = {(uint8_t)(nib(h[0]) * 16 + nib(h[1])),
+           (uint8_t)(nib(h[2]) * 16 + nib(h[3])),
+           (uint8_t)(nib(h[4]) * 16 + nib(h[5]))};
+    return true;
+}
+std::string formatHexColor(RgbColor c, bool withHash) {
+    char buf[16];
+    std::snprintf(buf, sizeof(buf), "%s%02X%02X%02X", withHash ? "#" : "",
+                  c.r, c.g, c.b);
+    return buf;
+}
+bool parseRgbColor(const std::string& text, RgbColor& out) {
+    std::string s = text;
+    // "rgb(...)" wrapper hatao
+    size_t open = s.find('('), close = s.rfind(')');
+    if (open != std::string::npos && close != std::string::npos && close > open)
+        s = s.substr(open + 1, close - open - 1);
+    int vals[3], count = 0;
+    size_t pos = 0;
+    while (pos <= s.size() && count < 4) {
+        size_t comma = s.find(',', pos);
+        std::string part = s.substr(pos, comma == std::string::npos
+                                             ? std::string::npos : comma - pos);
+        size_t b = part.find_first_not_of(" \t");
+        size_t e = part.find_last_not_of(" \t");
+        if (b == std::string::npos) return false;
+        part = part.substr(b, e - b + 1);
+        for (char c : part) if (!std::isdigit((unsigned char)c)) return false;
+        if (count >= 3) return false;
+        vals[count++] = std::stoi(part);
+        if (vals[count - 1] > 255) return false;
+        if (comma == std::string::npos) break;
+        pos = comma + 1;
+    }
+    if (count != 3) return false;
+    out = {(uint8_t)vals[0], (uint8_t)vals[1], (uint8_t)vals[2]};
+    return true;
+}
+std::string formatRgbColor(RgbColor c) {
+    char buf[32];
+    std::snprintf(buf, sizeof(buf), "rgb(%u,%u,%u)", c.r, c.g, c.b);
+    return buf;
+}
+bool parseColor(const std::string& text, RgbColor& out) {
+    if (text.find(',') != std::string::npos || text.find('(') != std::string::npos)
+        return parseRgbColor(text, out);
+    return parseHexColorExt(text, out);
+}
+
+RgbColor hsvToRgb(double hDeg, double s, double v) {
+    hDeg = std::fmod(std::fmod(hDeg, 360.0) + 360.0, 360.0);
+    s = clamp01(s); v = clamp01(v);
+    double c = v * s, x = c * (1.0 - std::fabs(std::fmod(hDeg / 60.0, 2.0) - 1.0));
+    double m = v - c, r = 0, g = 0, b = 0;
+    if (hDeg < 60) { r = c; g = x; }
+    else if (hDeg < 120) { r = x; g = c; }
+    else if (hDeg < 180) { g = c; b = x; }
+    else if (hDeg < 240) { g = x; b = c; }
+    else if (hDeg < 300) { r = x; b = c; }
+    else { r = c; b = x; }
+    return {toByte((r + m) * 255), toByte((g + m) * 255), toByte((b + m) * 255)};
+}
+RgbColor lerpColor(RgbColor a, RgbColor b, double t) {
+    t = clamp01(t);
+    return {toByte(a.r + (b.r - a.r) * t), toByte(a.g + (b.g - a.g) * t),
+            toByte(a.b + (b.b - a.b) * t)};
+}
+RgbColor scaleColor(RgbColor c, double factor) {
+    factor = clamp01(factor);
+    return {toByte(c.r * factor), toByte(c.g * factor), toByte(c.b * factor)};
+}
+RgbColor temperatureColor(double tempC, double minC, double maxC) {
+    if (maxC <= minC) maxC = minC + 1.0;
+    double t = clamp01((tempC - minC) / (maxC - minC));
+    static const RgbColor stops[] = {
+        {0, 64, 255}, {0, 200, 255}, {0, 220, 80}, {255, 200, 0}, {255, 32, 0}};
+    double pos = t * 4.0;
+    size_t i = std::min<size_t>((size_t)std::floor(pos), 3);
+    return lerpColor(stops[i], stops[i + 1], pos - (double)i);
+}
+
+// --- Engine ---
+void EffectsEngine::reactiveTrigger(int ledIndex, int64_t timeMs) {
+    if (ledIndex < 0) {
+        for (auto& t : reactiveAt_) t = timeMs;
+        reactiveAllAt_ = timeMs;  // buffer abhi chhota ho to bhi yaad rahe
+    } else {
+        if ((size_t)ledIndex >= reactiveAt_.size())
+            reactiveAt_.resize((size_t)ledIndex + 1, -1);
+        reactiveAt_[(size_t)ledIndex] = timeMs;
+    }
+}
+void EffectsEngine::clearReactive() {
+    std::fill(reactiveAt_.begin(), reactiveAt_.end(), -1);
+    reactiveAllAt_ = -1;
+}
+double EffectsEngine::smoothMusicLevel(double rawLevel, int64_t timeMs) {
+    rawLevel = clamp01(rawLevel);
+    if (musicLastMs_ < 0) {
+        musicSmoothed_ = rawLevel;
+    } else if (rawLevel >= musicSmoothed_) {
+        musicSmoothed_ += (rawLevel - musicSmoothed_) * 0.7;  // tez attack
+    } else {
+        double dt = (double)std::max<int64_t>(timeMs - musicLastMs_, 0);
+        musicSmoothed_ = std::max(rawLevel, musicSmoothed_ * std::exp(-dt / 250.0));
+    }
+    musicLastMs_ = timeMs;
+    return musicSmoothed_;
+}
+
+std::span<const RgbColor> EffectsEngine::render(const EffectParams& params,
+                                                int ledCount, int64_t timeMs) {
+    if (ledCount <= 0) { buffer_.clear(); return {}; }
+    buffer_.resize((size_t)ledCount);  // capacity reuse, growth par hi alloc
+    renderInto(params, std::span<RgbColor>(buffer_), timeMs);
+    return buffer_;
+}
+
+void EffectsEngine::renderInto(const EffectParams& params,
+                               std::span<RgbColor> out, int64_t timeMs) {
+    const int n = (int)out.size();
+    std::fill(out.begin(), out.end(), RgbColor{0, 0, 0});
+    if (n == 0 || params.kind == EffectKind::Off) return;
+    if (reactiveAt_.size() < out.size()) reactiveAt_.resize(out.size(), -1);
+
+    const double bright = std::clamp(params.brightness, 0, 100) / 100.0;
+    double phase = (timeMs / 1000.0) * cyclesPerSec(params.speed);  // cycles
+    double dirSign = 1.0;
+    if (params.direction == EffectDirection::Reverse) { phase = -phase; dirSign = -1.0; }
+    if (params.direction == EffectDirection::Alternate) {
+        double f = frac(phase / 2.0) * 2.0;         // 0..2
+        phase = f <= 1.0 ? f : 2.0 - f;            // ping-pong 0..1..0
+    }
+
+    // Zones: khaali ho to poora frame ek zone (stack par, alloc nahi).
+    ZoneSpan whole{0, n, true, 0.0};
+    const ZoneSpan* zones = params.zones.empty() ? &whole : params.zones.data();
+    const size_t zoneCount = params.zones.empty() ? 1 : params.zones.size();
+
+    for (size_t z = 0; z < zoneCount; ++z) {
+        const ZoneSpan& zone = zones[z];
+        if (!zone.enabled) continue;
+        int start = std::clamp(zone.offset, 0, n);
+        int count = zone.count <= 0 ? n - start
+                                    : std::min(zone.count, n - start);
+        if (count <= 0) continue;
+        const double zphase = phase + zone.phaseOffset;
+
+        for (int i = 0; i < count; ++i) {
+            const int idx = start + i;
+            const double x = count > 1 ? (double)i / (double)(count - 1) : 0.0;
+            RgbColor c{0, 0, 0};
+            double env = 1.0;
+            switch (params.kind) {
+                case EffectKind::Static:
+                    c = sampleSequence(params.colors, 0.0, false); break;
+                case EffectKind::Rainbow:
+                    c = hsvToRgb(x * 360.0 + zphase * 360.0, 1.0, 1.0); break;
+                case EffectKind::Breathing:
+                    c = sampleSequence(params.colors, zphase, true);
+                    env = 0.5 - 0.5 * std::cos(2.0 * kPi * zphase); break;
+                case EffectKind::Wave:
+                    c = sampleSequence(params.colors, x, true);
+                    env = 0.15 + 0.85 * (0.5 + 0.5 * std::sin(
+                              2.0 * kPi * (x - zphase))); break;
+                case EffectKind::ColorCycle:
+                    c = sampleSequence(params.colors, zphase, true); break;
+                case EffectKind::Gradient:
+                    c = sampleSequence(params.colors, x - zphase * 0.5, true); break;
+                case EffectKind::Flash:
+                    c = sampleSequence(params.colors, 0.0, false);
+                    env = frac(zphase * 2.0) < 0.5 ? 1.0 : 0.0; break;
+                case EffectKind::Strobe:
+                    c = sampleSequence(params.colors, 0.0, false);
+                    env = frac(zphase * 8.0) < 0.125 ? 1.0 : 0.0; break;
+                case EffectKind::Pulse: {
+                    c = sampleSequence(params.colors, zphase, true);
+                    double s = 0.5 + 0.5 * std::sin(2.0 * kPi * zphase - kPi / 2.0);
+                    env = s * s * s; break;
+                }
+                case EffectKind::Meteor: {
+                    c = sampleSequence(params.colors, x, true);
+                    double head = frac(zphase);
+                    double behind = frac((head - x) * dirSign);
+                    env = behind < 0.6 ? std::exp(-behind * 6.0) : 0.0; break;
+                }
+                case EffectKind::Reactive: {
+                    c = params.reactiveBase;
+                    int64_t trig = reactiveAt_[(size_t)idx];
+                    if (reactiveAllAt_ > trig) trig = reactiveAllAt_;
+                    if (trig >= 0 && timeMs >= trig) {
+                        double decay = std::max(params.reactiveDecayMs, 1);
+                        double k = std::exp(-(double)(timeMs - trig) / decay);
+                        RgbColor hit = sampleSequence(params.colors, 0.0, false);
+                        c = {toByte(std::min(255.0, c.r + hit.r * k)),
+                             toByte(std::min(255.0, c.g + hit.g * k)),
+                             toByte(std::min(255.0, c.b + hit.b * k))};
+                    }
+                    break;
+                }
+                case EffectKind::Temperature: {
+                    double lo = params.tempMinC, hi = params.tempMaxC;
+                    if (params.colors.size() >= 2) {
+                        double t = hi > lo ? (params.temperatureC - lo) / (hi - lo) : 0.0;
+                        c = sampleSequence(params.colors, t, false);
+                    } else {
+                        c = temperatureColor(params.temperatureC, lo, hi);
+                    }
+                    break;
+                }
+                case EffectKind::Music: {
+                    double level = clamp01(params.musicLevel);
+                    double pos = dirSign > 0 ? x : 1.0 - x;
+                    if (pos <= level && level > 0.0) {
+                        c = params.colors.size() >= 2
+                                ? sampleSequence(params.colors, pos, false)
+                                : temperatureColor(pos, 0.0, 1.0);
+                        env = 0.35 + 0.65 * level;
+                    }
+                    break;
+                }
+                case EffectKind::Custom: {
+                    const auto& kf = params.keyframes;
+                    if (kf.empty()) break;  // keyframe nahi to roshni nahi
+                    int64_t loop = params.customLoopMs > 0
+                                       ? params.customLoopMs
+                                       : std::max<int64_t>(kf.back().timeMs, 1);
+                    double scaled = timeMs * (std::clamp(params.speed, 0, 100) / 50.0);
+                    double t = std::fmod(std::fmod(scaled, (double)loop) + loop, loop);
+                    // keyframes waqt ke hisaab se sorted maane jate hain
+                    size_t a = kf.size() - 1;
+                    for (size_t k = 0; k < kf.size(); ++k)
+                        if ((double)kf[k].timeMs <= t) a = k;
+                    size_t b = (a + 1) % kf.size();
+                    double t0 = (double)kf[a].timeMs;
+                    double t1 = b == 0 ? (double)loop : (double)kf[b].timeMs;
+                    double f = t1 > t0 ? clamp01((t - t0) / (t1 - t0)) : 0.0;
+                    c = lerpColor(kf[a].color, kf[b].color, f);
+                    env = (kf[a].brightness + (kf[b].brightness - kf[a].brightness) * f) / 100.0;
+                    break;
+                }
+                case EffectKind::Off: break;
+            }
+            out[(size_t)idx] = scaleColor(c, env * bright);
+        }
+    }
+}
+
+} // namespace urgb
