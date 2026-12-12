@@ -1,0 +1,6 @@
+# N/RGB v0.10.0 SHA-256 checksums (2026-12-12)
+# Verify before installing: the installer is unsigned, SmartScreen may warn.
+d6deaba69182ba521a6be4ee91f2864cb373f8453d899768d83691cca5c540ac  argb-app/dist/NRGB-Setup.exe
+6d1ab3992ad2422e981cf28071d60cc253cf6064682b6ce884229d05b3b14297  argb-app/dist/windows/NRGB.exe
+d447e7a302eaccd74c81dcf79935f06c19036e54e880b3cad4baf88119a13adc  argb-app/dist/windows/NRGB-core.exe
+782fc049d01e6d2353c698532de4f00986c6986d8f063f7e342cd3b8154b3ad4  your_files/NRGB-portable.zip

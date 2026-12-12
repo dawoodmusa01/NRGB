@@ -1937,7 +1937,7 @@ void paintAbout(HDC dc) {
     drawTextLine(dc, "N/RGB", 384, 146, 40, FW_BOLD, TEXT);
     drawTextLine(dc, "Universal RGB Ecosystem Controller", 386, 196, 18,
                  FW_NORMAL, MUTED);
-    drawTextLine(dc, "Version 0.9.0", 300, 262, 17, FW_NORMAL, MUTED);
+    drawTextLine(dc, "Version 0.10.0", 300, 262, 17, FW_NORMAL, MUTED);
     drawTextLine(dc, "Owner: Dawood Musa", 300, 306, 20, FW_BOLD, TEXT);
     drawTextLine(dc, "Copyright (C) 2026 Dawood Musa", 300, 342, 17,
                  FW_NORMAL, TEXT);
@@ -2028,7 +2028,7 @@ void paint(HDC dc) {
     drawTextLine(dc, runningWord(), 46, DH - 100, 15, FW_NORMAL, MUTED);
     drawTextLine(dc, "Offline - No account", 28, DH - 72, 13, FW_NORMAL,
                  MUTED);
-    drawTextLine(dc, "Version 0.9.0", 28, DH - 48, 13, FW_NORMAL, MUTED);
+    drawTextLine(dc, "Version 0.10.0", 28, DH - 48, 13, FW_NORMAL, MUTED);
     if (g_page == 0) paintHome(dc);
     else if (g_page == 1) paintSettings(dc);
     else paintAbout(dc);
@@ -3440,7 +3440,7 @@ LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             return 0;
         }
         return DefWindowProcA(h, m, w, l);
-    case WM_KEYDOWN:
+    case WM_KEYDOWN: {
         if (w == VK_ESCAPE && (g_effectOpen || g_profileOpen)) {
             g_effectOpen = false;
             if (g_profileEdit) g_profileEdit = 0;
@@ -3448,7 +3448,34 @@ LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             invalidate();
             return 0;
         }
+        // Keyboard access (Phase 4): the custom-drawn UI has no native
+        // tab stops, so the main actions get explicit shortcuts.
+        // Ctrl+1/2/3 switch page, F5 runs Check Again (read-only
+        // detection; it never sends a colour and never auto-resumes
+        // control), Ctrl+Q closes through the normal WM_CLOSE path so
+        // background-mode/tray rules still apply. Shortcuts are inert
+        // while a profile name is being typed.
+        if (!g_profileEdit) {
+            const bool ctrl =
+                (GetKeyState(VK_CONTROL) & 0x8000) != 0;
+            if (ctrl && w >= '1' && w <= '3') {
+                g_page = (int)(w - '1');
+                g_effectOpen = false;
+                g_profileOpen = false;
+                invalidate();
+                return 0;
+            }
+            if (w == VK_F5 && !g_checking && !g_quitting) {
+                checkAgain();
+                return 0;
+            }
+            if (ctrl && w == 'Q') {
+                PostMessageA(h, WM_CLOSE, 0, 0);
+                return 0;
+            }
+        }
         return DefWindowProcA(h, m, w, l);
+    }
     case WM_MOUSEWHEEL: {
         if (g_page == 0 && maxRowScroll() > 0) {
             int delta = GET_WHEEL_DELTA_WPARAM(w);

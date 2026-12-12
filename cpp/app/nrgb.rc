@@ -1,7 +1,7 @@
 101 ICON "../../assets/nrgb.ico"
 1 VERSIONINFO
-FILEVERSION 0,9,0,0
-PRODUCTVERSION 0,9,0,0
+FILEVERSION 0,10,0,0
+PRODUCTVERSION 0,10,0,0
 BEGIN
   BLOCK "StringFileInfo"
   BEGIN
@@ -9,12 +9,12 @@ BEGIN
     BEGIN
       VALUE "CompanyName", "Musa01"
       VALUE "FileDescription", "N/RGB - Universal RGB Ecosystem Controller"
-      VALUE "FileVersion", "0.9.0"
+      VALUE "FileVersion", "0.10.0"
       VALUE "InternalName", "NRGB"
       VALUE "LegalCopyright", "Copyright (C) 2026 Dawood Musa. Licensed under GPL-3.0."
       VALUE "OriginalFilename", "NRGB.exe"
       VALUE "ProductName", "N/RGB"
-      VALUE "ProductVersion", "0.9.0"
+      VALUE "ProductVersion", "0.10.0"
     END
   END
   BLOCK "VarFileInfo"

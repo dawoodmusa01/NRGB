@@ -1,5 +1,26 @@
-"""Safe AURA test: fans+mainboard static red for 3s, then restore rainbow."""
+"""LEGACY research script (2026-12-12 probe era) - NOT shipped, NOT
+part of the N/RGB app, and NOT covered by the app's safety gates.
+
+WARNING: this script sends REAL colour commands to the AURA
+controller (0B05:19AF) and also sends EC3F 0x55 (save-to-board),
+which the current app deliberately never sends on an ordinary apply.
+It has no ownership/conflict check, no safe mode and no validation.
+
+It refuses to run unless invoked with the explicit flag
+--owner-present-i-understand, and it must only ever be run by the
+hardware owner, physically present, as a deliberate experiment.
+See src/README.md.
+"""
+import sys
 import time
+
+if "--owner-present-i-understand" not in sys.argv:
+    print("Refusing to run: this legacy script sends real colour")
+    print("commands and a save-to-board packet, with no safety gates.")
+    print("Re-run with --owner-present-i-understand only if you are")
+    print("the hardware owner, physically present, and deliberate.")
+    sys.exit(2)
+
 import hidwin
 
 def pkt(*b):

@@ -1,6 +1,6 @@
 # N/RGB — Known Limitations
 
-Version 0.9.0 · 2026-12-12 · Owner: Musa01
+Version 0.10.0 · 2026-12-12 · Owner: Musa01
 
 This file states everything N/RGB does **not** do yet, or that has
 not been verified yet. An item is removed from here only after a
@@ -110,10 +110,11 @@ records are none of these: a recognised VID/PID is not support.
 
 ## Software limitations
 
-- The profile system foundation exists (selection save/restore,
-  Default profile, recovery from the previous valid copy if the
-  file is corrupt), but the full UI for creating, renaming,
-  importing and exporting profiles is not built yet.
+- The profile system (selection save/restore, Default profile,
+  recovery from the previous valid copy if the file is corrupt) and
+  the profile panel (create/rename/delete/import/export/default)
+  are implemented and software-tested; applying a profile on real
+  hardware is part of the pending visual test.
 - Startup and tray behaviour are optional and off by default; the
   installer options for the desktop shortcut and "Start with
   Windows" are also off by default.
@@ -156,3 +157,43 @@ records are none of these: a recognised VID/PID is not support.
   app directory and System32.
 - Physical hardware verification is still PENDING for every claim
   above; Phase 3 did no PC test and sent no colour command.
+
+## Phase 4 release pass and exact blockers (2026-12-12)
+
+Phase 4 audited the whole project and fixed everything fixable
+without a PC/hardware test (see `CHANGELOG.md` [0.10.0]). The
+remaining blockers are exact and external; none is hidden behind a
+placeholder or a fake feature:
+
+1. **Windows runtime** — this exact v0.10.0 build has not been run
+   on Windows yet (cross-compiled with MinGW-w64; MSVC compile and
+   a Defender scan are also pending).
+2. **Physical RGB** — colour/effect/LED-count/restore/conflict
+   behaviour on the real motherboard and fans is UNVERIFIED and
+   PENDING with the owner present
+   (`verification/HARDWARE-ACCEPTANCE-CHECKLIST.md`). No PC test and
+   no colour command were done in Phase 4.
+3. **GitHub binary assets** — the repository push carries text
+   files; binary assets (icons, installer bitmaps, EXEs) could not
+   be pushed through the available connector and remain local /
+   in the release packages only.
+4. **Qt compile** — the optional Qt 6 UI is implemented but its
+   compile is UNVERIFIED here (no Qt in the build environment); the
+   shipped Win32 UI does not depend on it.
+5. **Inno Setup binary** — `installer/NRGB.iss` is maintained and
+   audited, but no Inno compiler is available here, so only the
+   NSIS installer binary is built. Ship one installer, not both.
+6. **Code signing / SmartScreen** — builds are unsigned; SmartScreen
+   may warn about an unknown publisher. Verify `SHA256SUMS.txt`.
+7. **SDK licences** — no vendor SDK redistribution licence verified;
+   no vendor DLL is bundled and the bundling gate stays closed.
+8. **Colorful / Biostar identification** — UNKNOWN research slots;
+   no verified controller identification exists yet, so they can
+   never receive commands.
+
+Accessibility limits, stated plainly: the custom-drawn Win32 UI has
+keyboard shortcuts (Ctrl+1/2/3 pages, F5 Check Again, Ctrl+Q close,
+Esc closes pickers) and responsive auto-scaling with per-monitor
+DPI, but it has no native tab stops, no screen-reader (MSAA/UIA)
+support and no Windows high-contrast theme yet. Those need a
+Windows runtime to implement and verify honestly.

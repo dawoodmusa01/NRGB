@@ -125,7 +125,7 @@ if(WIN32)
     endif()
 
     # Version resource for the console core too, so Windows
-    # Properties shows 0.9.0 / Musa01 like the app and the Setup.
+    # Properties shows the VERSION-file version / Musa01 like the app.
     target_sources(urgb_foundation PRIVATE cpp/app/nrgb-core.rc)
     set_target_properties(urgb_foundation PROPERTIES
         OUTPUT_NAME "NRGB-core"

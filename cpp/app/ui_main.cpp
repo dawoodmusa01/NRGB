@@ -689,7 +689,7 @@ int main(int argc, char** argv) {
     sideLayout->addStretch();
     auto* sideStatus = new QLabel(
         "<font color=\"#70e3a5\">●</font> Running<br>"
-        "<font color=\"#8994b3\">Offline · No account<br>Version 0.9.0</font>");
+        "<font color=\"#8994b3\">Offline · No account<br>Version 0.10.0</font>");
     sideStatus->setContentsMargins(16, 12, 16, 16);
     sideLayout->addWidget(sideStatus);
     rootLayout->addWidget(sidebar);
@@ -944,7 +944,7 @@ int main(int argc, char** argv) {
     settingsLayout->addWidget(logList, 1);
     pages->addWidget(settingsPage);
     auto* aboutPage = new QLabel(
-        "N/RGB\nVersion 0.9.0\n\nOwner: Dawood Musa\n\n"
+        "N/RGB\nVersion 0.10.0\n\nOwner: Dawood Musa\n\n"
         "Lightweight RGB control for Windows. "
         "Fully offline — no account, no telemetry, no advertisements.\n\n"
         "Copyright (C) 2026 Dawood Musa\n\n"
@@ -1223,7 +1223,7 @@ int main(int argc, char** argv) {
         sideStatus->setText(
             QString("<font color=\"%1\">●</font> %2<br>"
                     "<font color=\"#8994b3\">Offline · No account<br>"
-                    "Version 0.9.0</font>").arg(runColour, runWord));
+                    "Version 0.10.0</font>").arg(runColour, runWord));
         if (d.devices.empty()) {
             auto* empty = new QLabel(
                 "No lighting controller detected.\nOnly devices found "

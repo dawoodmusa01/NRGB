@@ -4,11 +4,32 @@ Every version states the truth: what has been verified, and what is
 still pending. Mock/unit tests are not proof of hardware
 compatibility.
 
-<!-- Space for the parent: add Stage 4+ entries here, at the top, with
-     the new version number. The entries below cover Stages 1-3 plus
-     the N/RGB UI (2026-12-12). -->
-
 ## [Unreleased]
+
+## [0.10.0] - 2026-12-12
+- Autonomous full-project execution (Phase 4, 2026-12-12): complete
+  audit of code, UI, docs, installer, portable package, tests,
+  security, performance and accessibility, fixing everything fixable
+  without a PC/hardware test. Version bumped 0.9.0 -> 0.10.0 with
+  every literal copy consistent (VERSION file, resource files, Inno
+  script, About text, render previews, current-version doc lines)
+  and new docs/RELEASE-NOTES-v0.10.0.md; the v0.9.0 notes remain as
+  history. Defects fixed: NSIS uninstall never deleted
+  BACKENDS-AND-SDK.md / HARDWARE-MATRIX.md (leftover docs folder);
+  the legacy src/aura_test.py colour script (which also sends
+  save-to-board) now refuses to run without an explicit
+  owner-present flag and src/README.md labels every legacy script;
+  render previews are labelled design renders, not screenshots.
+  Accessibility: Win32 keyboard shortcuts (Ctrl+1/2/3 pages, F5
+  Check Again read-only, Ctrl+Q normal close path, Esc pickers).
+  New tools/audit_release.py (version/installer/data/link checks),
+  .gitignore, .gitattributes, SECURITY.md, CONTRIBUTING.md and a
+  final hardware acceptance checklist. Builds rebuilt (MinGW
+  standalone EXEs, NSIS Setup, portable, project zip) with
+  SHA256SUMS.txt; dashboard/compatibility renders regenerated and
+  read back. No PC test, no colour command; physical hardware
+  acceptance remains PENDING/UNVERIFIED, and the exact blocker list
+  is in docs/KNOWN-LIMITATIONS.md.
 - Universal modular backends (Phase 3, 2026-12-12): one backend
   registry for ASUS, MSI, Gigabyte, ASRock, Colorful, Biostar, NZXT
   and every existing database family (43 backends: 0 SUPPORTED,

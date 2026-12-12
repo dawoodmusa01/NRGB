@@ -1,6 +1,6 @@
 # N/RGB — Developer Documentation
 
-Version 0.9.0 · 2026-12-12 · C++20, standalone Win32 UI (optional Qt 6 Widgets UI) · Windows 10/11
+Version 0.10.0 · 2026-12-12 · C++20, standalone Win32 UI (optional Qt 6 Widgets UI) · Windows 10/11
 
 Owner: Musa01.
 
@@ -129,11 +129,11 @@ native build. Copy the two cross-built EXEs into `dist/windows/`
 with `data/`, `docs/`, `LICENSE`, `VERSION` and `CHANGELOG.md`
 (the layout the .bat stages) before compiling an installer.
 
-Status honesty: v0.9.0 is the first test build. Colour/effect
+Status honesty: v0.10.0 is a test build. Colour/effect
 sending to the verified AURA controller is implemented and
 simulation-tested — not disabled — but visual confirmation on
 real hardware is still pending and no PC hardware test has been
-done for this build (see `docs/RELEASE-NOTES-v0.9.0.md` and
+done for this build (see `docs/RELEASE-NOTES-v0.10.0.md` and
 `docs/KNOWN-LIMITATIONS.md`). Implemented, software-tested and
 hardware-verified are separate claims; never blur them in code
 comments, docs or release text. Still to verify on the Windows
@@ -156,7 +156,7 @@ the same binary passed from the source directory. Stage 2/3 tests
 also receive the database path as an argument. If you run a test
 binary by hand, run it from the project root.
 
-There are currently 10 CTest suites (the simulation suite was added after an independent review on 2026-12-12 recorded ctest 9/9 with GNU C++ 14.2; see `NRGB-UI-REPORT.md`). Run `ctest` for the current result instead of trusting a count in a doc. The stage-specific check counts below describe their original runs, not the aggregate current count.
+There are currently 12 CTest suites (972 checks at the Phase 3 baseline; the simulation, optimization and Phase 3 backend suites were added after earlier reviews recorded fewer). Release consistency is checked separately by `python3 tools/audit_release.py` (version copies, installer rules, data integrity, doc links). Run `ctest` for the current result instead of trusting a count in a doc. The stage-specific check counts below describe their original runs, not the aggregate current count.
 
 - `urgb_tests` — Stage 1 foundation: 28/28 (JSON, profile
   save/load/backup/corruption recovery, ownership gate, driver
@@ -264,7 +264,7 @@ Protocol knowledge from public documentation is re-implemented in
 original code, as was done for the AURA and mouse drivers.
 
 N/RGB itself is licensed under GPL-3.0; see the `LICENSE` file and
-`docs/RELEASE-NOTES-v0.9.0.md` for the copyright and credit terms.
+`docs/RELEASE-NOTES-v0.10.0.md` for the copyright and credit terms.
 
 ## Packaging
 

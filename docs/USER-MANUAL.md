@@ -1,6 +1,6 @@
 # N/RGB — User Manual
 
-Version 0.9.0 (first test build) · 2026-12-12 · by Musa01
+Version 0.10.0 (test build) · 2026-12-12 · by Musa01
 
 This manual uses plain language. Anything that has not been tested
 yet is stated clearly — there are no false claims.
@@ -105,6 +105,19 @@ standalone build runs from a folder without installing, with no
 Qt or extra DLLs. Settings are saved beside the EXE as
 `nrgb-settings.json`, so keep the folder somewhere you can write
 to (not Program Files).
+
+## Keyboard shortcuts
+
+- **Ctrl+1 / Ctrl+2 / Ctrl+3** — Home / Settings / About page.
+- **F5** — Check Again: re-detects devices (read-only; it never
+  sends a colour and never resumes control by itself — after a
+  conflict you still select the device again yourself).
+- **Ctrl+Q** — close the window (the same as the X button, so
+  background mode / minimize-to-tray settings still apply).
+- **Esc** — close an open effect or profile picker.
+
+The window auto-scales: drag any edge or corner and the whole UI
+scales with it, keeping its proportions, on any display scaling.
 
 ## First run
 
@@ -249,7 +262,7 @@ The app never silently takes control back.
 
 ## Final word
 
-This is version 0.9.0, the first test build — the foundation,
+This is version 0.10.0, a test build — the foundation,
 device detection, select/deselect and the UI are implemented, and
 the unit and simulation tests pass, but the visual test of
 changing colours on real hardware has not been done yet; it will

@@ -1,0 +1,18 @@
+# VERSION must stay LF-terminated: the NSIS installer parses it with
+# !searchparse looking for the newline.
+VERSION text eol=lf
+*.cpp text eol=lf
+*.hpp text eol=lf
+*.md text eol=lf
+*.txt text eol=lf
+*.json text eol=lf
+*.py text eol=lf
+*.nsi text eol=crlf
+*.iss text eol=crlf
+*.bat text eol=crlf
+*.rc text eol=crlf
+*.png binary
+*.ico binary
+*.bmp binary
+*.exe binary
+*.zip binary
