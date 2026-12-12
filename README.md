@@ -82,3 +82,19 @@ Dawood ke photo walay layout par dashboard transfer ho gaya hai: sidebar
 Home/Settings/About, top status bar, Devices card, Lighting Control card.
 Naam har jagah N/RGB hai. Tafseel: `docs/nrgb-ui-safe-mode.md`,
 report: `NRGB-UI-REPORT.md`, plan: `NRGB-UI-PLAN.md`.
+
+
+## License
+
+Copyright (C) 2026 Dawood Musa.
+
+N/RGB is licensed under the **GNU General Public License v3.0**
+(GPL-3.0). See the [LICENSE](LICENSE) file for the full text.
+
+- You may use, study, share and modify this code.
+- If you use or redistribute this code, you **must keep the copyright
+  notice and give credit to Dawood Musa** — you may not present this
+  work as your own.
+- If you distribute a modified version, it **must stay open source
+  under this same GPL-3.0 license**, with its source code available.
+- This software comes with no warranty.
