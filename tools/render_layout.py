@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""N/RGB layout previews — polished icons, clean wording."""
+"""N/RGB layout previews - mirrors the shipped Win32 UI (win32_main.cpp):
+soft dark-navy gradient, card shadows, animated-toggle look, LED steppers,
+selected-colour preview, dark effect picker. English only, no RAM row."""
 import colorsys, math, os
 from PIL import Image, ImageDraw, ImageFont
 
 S = 3
-W, H = 1280, 800
+W, H = 1280, 820
 OUT = os.path.expanduser("~/workspace/your_files/nrgb-layout")
 os.makedirs(OUT, exist_ok=True)
 
@@ -20,6 +22,9 @@ def font(size,bold=False,semi=False,med=False):
 class C:
     def __init__(self):
         self.img=Image.new("RGB",(W*S,H*S),BG); self.d=ImageDraw.Draw(self.img,"RGBA")
+        for i in range(48):
+            t=i/47; col=tuple(int((11,16,34)[k]+((7,10,22)[k]-(11,16,34)[k])*t) for k in range(3))
+            self.rect([0,H*i/48,W,H*(i+1)/48],fill=col)
     def rr(self,box,r,**kw): self.d.rounded_rectangle([v*S for v in box],radius=r*S,**kw)
     def rect(self,box,**kw): self.d.rectangle([v*S for v in box],**kw)
     def line(self,pts,fill,w=2): self.d.line([(x*S,y*S) for x,y in pts],fill=fill,width=max(1,int(w*S)),joint="curve")
@@ -96,20 +101,27 @@ def logo(c,x,y,size):
         c.ellipse([bx-lw/2,bl[1]-lw/2,bx+lw/2,bl[1]+lw/2],fill=col)
 
 def sidebar(c,active):
-    c.rect([0,0,216,H],fill=SIDE); c.line([(216,0),(216,H)],BORDER,1)
-    logo(c,30,34,46)
-    c.text((88,40),"N",font(27,bold=True))
-    c.text((88+c.tw("N",font(27,bold=True)),40),"/RGB",font(27,bold=True),fill=PURPLE2)
-    y=138
+    for i in range(48):
+        t=i/47; col=tuple(int((14,20,40)[k]+((9,13,27)[k]-(14,20,40)[k])*t) for k in range(3))
+        c.rect([0,H*i/48,218,H*(i+1)/48],fill=col)
+    c.line([(218,0),(218,H)],BORDER,1)
+    logo(c,28,34,44)
+    c.text((86,40),"N/",font(27,bold=True))
+    c.text((86+c.tw("N/",font(27,bold=True)),40),"RGB",font(27,bold=True),fill=PURPLE)
+    y=128
     for name,fn in [("Home",icon_home),("Settings",icon_gear),("About",icon_info)]:
         if name==active:
-            c.rr([12,y,204,y+52],12,fill=(32,35,69),outline=(52,54,109),width=int(1*S))
-            fn(c,44,y+26,25,(255,255,255)); c.text((68,y+14),name,font(16.5,bold=True))
+            c.rr([12,y,206,y+54],12,fill=(32,35,69),outline=(52,54,109),width=int(1*S))
+            fn(c,46,y+27,25,(255,255,255)); c.text((74,y+16),name,font(16.5,bold=True))
         else:
-            fn(c,44,y+26,25,(201,205,234))
-            c.text((68,y+15),name,font(16.5,med=True),fill=(201,205,234))
-        y+=64
-    c.text((30,H-44),"Version 0.9.0",font(12),fill=FAINT)
+            fn(c,46,y+27,25,MUTED)
+            c.text((74,y+17),name,font(16.5,med=True),fill=MUTED)
+        y+=68
+    c.line([(28,H-118),(190,H-118)],BORDER,1)
+    c.ellipse([28,H-96,38,H-86],fill=GREEN)
+    c.text((46,H-100),"Running",font(14),fill=MUTED)
+    c.text((28,H-72),"Offline - No account",font(12),fill=MUTED)
+    c.text((28,H-48),"Version 0.9.0",font(12),fill=MUTED)
 
 def window_chrome(c):
     for i,g in enumerate(("min","max","close")):
@@ -129,7 +141,10 @@ def toggle(c,x,y,on,enabled=True):
     c.rr([x,y,x+52,y+28],14,fill=PURPLE if(on and enabled) else TRACK)
     kx=x+38 if on else x+14
     c.ellipse([kx-10,y+4,kx+10,y+24],fill=(255,255,255) if enabled else (170,178,205))
-def card(c,box): c.rr(box,16,fill=CARD,outline=BORDER,width=int(1*S))
+def card(c,box):
+    c.rr([box[0]+2,box[1]+7,box[2]+2,box[3]+7],16,fill=(5,7,16))
+    c.rr([box[0]+1,box[1]+4,box[2]+1,box[3]+4],16,fill=(7,10,21))
+    c.rr(box,16,fill=CARD,outline=BORDER,width=int(1*S))
 def title_block(c,title,sub):
     c.text((248,36),title,font(30,bold=True)); c.text((248,78),sub,font(14),fill=MUTED)
 def rainbow_bar(c,x,y,w,h=30,pos=0.86):
@@ -145,65 +160,83 @@ def slider(c,x,y,w,frac):
     kx=x+frac*w; c.ellipse([kx-10,y-6,kx+10,y+14],fill=(217,200,255))
 
 DEVICES=[
- ("Motherboard","Onboard RGB",icon_chip,"PARTIALLY SUPPORTED",AMBER,True,True,"Hardware test pending"),
- ("ARGB Header 1","ARGB",icon_header,"TEST PENDING",AMBER,True,True,"Connected fan or strip can't be detected"),
- ("ARGB Header 2","ARGB",icon_header,"TEST PENDING",AMBER,True,True,"Connected fan or strip can't be detected"),
- ("ARGB Header 3","ARGB",icon_header,"TEST PENDING",AMBER,True,True,"Connected fan or strip can't be detected"),
- ("Keyboard","USB",icon_keyboard,"UNSUPPORTED",RED,False,False,"No commands are sent to this device"),
- ("Mouse","USB",icon_mouse,"DETECTED ONLY",AMBER,False,False,"Lighting test pending"),
+ ("Motherboard","Onboard RGB - Controller detected",icon_chip,AMBER,True,True,False),
+ ("ARGB Header 1","ARGB - Fan or strip unknown",icon_header,AMBER,True,True,True),
+ ("ARGB Header 2","ARGB - Fan or strip unknown",icon_header,AMBER,True,True,True),
+ ("ARGB Header 3","ARGB - Fan or strip unknown",icon_header,AMBER,True,True,True),
+ ("Keyboard","USB - Unsupported, no commands are sent",icon_keyboard,RED,False,False,False),
+ ("Mouse","USB - Detected only, lighting test pending",icon_mouse,AMBER,False,False,False),
 ]
 
-# 1 Home
+# 1 Home - same geometry as paintHome() in win32_main.cpp
 c=C(); sidebar(c,"Home")
-c.text((248,16),"Control Center",font(24,bold=True))
-c.text((248,48),"Manage your connected lighting devices",font(13),fill=MUTED)
-c.rr([1116,18,1232,52],17,fill=(20,43,41),outline=(36,80,68),width=int(1*S))
-c.ellipse([1132,30,1142,40],fill=GREEN); c.text((1150,26),"Running",font(14,bold=True),fill=GREEN)
-card(c,[248,72,1248,176])
-c.rr([276,96,324,144],14,fill=(24,61,54)); icon_check(c,300,120,34,GREEN)
-c.text((348,96),"Ready — hardware test pending",font(21,bold=True))
-c.text((348,128),"Controller detected. Lighting is not verified yet.",font(14),fill=MUTED)
-c.line([(838,94),(838,154)],BORDER,1)
-c.text((862,92),"Selected devices",font(13.5),fill=MUTED)
-c.text((862,116),"4 / 6",font(28,bold=True))
-c.line([(1010,94),(1010,154)],BORDER,1)
-c.text((1034,92),"Profile",font(13.5),fill=MUTED)
-c.rr([1034,118,1224,160],10,fill=CARD2,outline=BORDER,width=int(1*S))
-c.text((1050,128),"Default",font(15,med=True)); icon_chev(c,1200,139)
-card(c,[248,196,796,776])
-c.text((276,216),"Devices",font(20,bold=True))
-c.text((664,222),"Select all",font(14),fill=MUTED)
-c.rr([736,218,760,242],6,fill=PURPLE); icon_check(c,748,230,18,(255,255,255),w=3)
-y=266
-for name,sub,fn,status,col,on,enabled,note in DEVICES:
-    c.rr([266,y-8,766,y+58],11,fill=CARD2,outline=BORDER,width=int(1*S))
-    c.rr([276,y,324,y+48],12,fill=CARD)
-    fn(c,300,y+24,30,LILAC if enabled else FAINT)
-    c.text((340,y+1),name,font(16.5,semi=True),fill=TEXT if enabled else MUTED)
-    c.ellipse([340,y+34,348,y+42],fill=col)
-    c.text((356,y+28),sub+" \u00b7 "+note,font(12),fill=MUTED)
-    toggle(c,706,y+10,on,enabled)
+c.text((246,16),"Control Center",font(22,bold=True))
+c.text((246,44),"Manage your connected lighting devices",font(12.5),fill=MUTED)
+c.rr([1136,18,1252,52],17,fill=(20,43,41),outline=(36,80,68),width=int(1*S))
+c.ellipse([1152,30,1162,40],fill=GREEN); c.text((1170,26),"Running",font(13.5,bold=True),fill=GREEN)
+card(c,[246,64,1252,160])
+c.rr([276,88,324,136],14,fill=(24,61,54)); icon_check(c,300,112,34,GREEN)
+c.text((348,86),"Controller detected",font(20,bold=True))
+c.text((348,118),"Select a device, then choose an effect. Lighting is not verified yet.",font(13),fill=MUTED)
+c.line([(852,84),(852,140)],BORDER,1)
+c.text((876,84),"Selected devices",font(13),fill=MUTED)
+c.text((876,106),"4 / 6",font(26,bold=True))
+c.line([(1010,84),(1010,140)],BORDER,1)
+c.text((1034,84),"Profile",font(13),fill=MUTED)
+c.rr([1034,106,1224,146],10,fill=CARD2,outline=BORDER,width=int(1*S))
+c.text((1050,116),"Default",font(15,med=True)); icon_chev(c,1196,126)
+card(c,[246,176,786,788])
+c.text((274,196),"Devices",font(19.5,bold=True))
+c.text((636,200),"Select all",font(13),fill=MUTED)
+c.rr([712,196,738,222],7,fill=PURPLE); icon_check(c,725,209,18,(255,255,255),w=3)
+c.line([(274,236),(758,236)],BORDER,1)
+y=248
+for name,sub,fn,col,on,enabled,is_header in DEVICES:
+    c.rr([266,y,766,y+68],11,fill=CARD2,outline=BORDER,width=int(1*S))
+    cy=y+34
+    c.rr([274,cy-24,322,cy+24],12,fill=CARD)
+    fn(c,298,cy,30,LILAC if enabled else FAINT)
+    c.text((338,cy-20),name,font(16.5,semi=True),fill=TEXT if enabled else MUTED)
+    c.ellipse([338,cy+9,346,cy+17],fill=col)
+    c.text((354,cy+3),sub,font(12),fill=MUTED)
+    if is_header:
+        c.text((552,cy-8),"LEDs",font(11),fill=MUTED)
+        for bx,label in [(596,"-"),(660,"+")]:
+            c.rr([bx,cy-14,bx+26,cy+14],7,fill=CARD,outline=BORDER,width=int(1*S))
+            c.text((bx+13,cy-9),label,font(14,bold=True),anchor="ma")
+        c.text((641,cy-9),"60",font(13,bold=True),anchor="ma")
+    toggle(c,706,cy-14,on,enabled)
     y+=80
-c.text((276,734),"Only detected devices are shown.",font(12),fill=FAINT)
-c.text((276,752),"Headers shown = headers detected.",font(12),fill=FAINT)
-card(c,[816,196,1248,776])
-c.text((844,216),"Lighting control",font(20,bold=True))
-c.text((844,246),"Changes apply only to selected devices",font(12.5),fill=MUTED)
-c.rr([844,272,1220,324],12,fill=CARD2,outline=BORDER,width=int(1*S))
+c.line([(274,722),(758,722)],BORDER,1)
+c.text((274,736),"Only detected devices are shown.",font(12),fill=MUTED)
+c.text((274,756),"Headers detected: 3. Fan/strip occupancy can't be detected.",font(12),fill=MUTED)
+card(c,[802,176,1252,788])
+c.text((834,196),"Lighting control",font(19.5,bold=True))
+c.text((834,224),"Changes apply only to selected devices",font(12.5),fill=MUTED)
+c.rr([834,250,1220,306],12,fill=CARD2,outline=BORDER,width=int(1*S))
 for a in range(0,360,4):
     r,g,b=colorsys.hsv_to_rgb(a/360,1,1)
-    x1=876+13*math.cos(math.radians(a)); y1=298+13*math.sin(math.radians(a))
+    x1=866+12*math.cos(math.radians(a)); y1=278+12*math.sin(math.radians(a))
     c.ellipse([x1-3.4,y1-3.4,x1+3.4,y1+3.4],fill=(int(r*255),int(g*255),int(b*255)))
-c.text((904,285),"Rainbow",font(16,med=True)); icon_chev(c,1194,298)
-rainbow_bar(c,844,352,376)
-c.text((844,420),"Brightness",font(15,med=True)); c.text((1220,420),"100%",font(15),anchor="ra")
-slider(c,844,454,376,1.0)
-c.text((844,502),"Speed",font(15,med=True)); c.text((1220,502),"50%",font(15),anchor="ra")
-slider(c,844,536,376,0.5)
-c.text((844,592),"Applies only to selected devices.",font(13.5),fill=MUTED)
-c.text((844,616),"\u201cRGB ON\u201d appears only after real",font(13.5),fill=MUTED)
-c.text((844,640),"hardware control is confirmed.",font(13.5),fill=MUTED)
-c.ellipse([844,700,852,708],fill=AMBER); c.text((860,694),"Hardware test pending. No commands are sent yet.",font(12),fill=MUTED)
+c.text((896,266),"Rainbow",font(16,med=True)); icon_chev(c,1194,278)
+rainbow_bar(c,834,330,332)
+c.ellipse([1178,330,1210,360],fill=(245,246,255),outline=BORDER,width=int(1*S))
+c.text((834,386),"Brightness",font(15,med=True)); c.text((1220,386),"100%",font(14),fill=MUTED,anchor="ra")
+slider(c,834,418,386,1.0)
+c.text((834,466),"Speed",font(15,med=True)); c.text((1220,466),"50%",font(14),fill=MUTED,anchor="ra")
+slider(c,834,498,386,0.5)
+# selected-colour preview panel
+c.rr([834,532,1220,596],12,fill=CARD2,outline=BORDER,width=int(1*S))
+r,g,b=colorsys.hsv_to_rgb(0.75,1,1)
+c.ellipse([852,546,888,582],fill=(int(r*255),int(g*255),int(b*255)),outline=(90,100,140),width=int(1*S))
+c.text((902,544),"Selected colour",font(14.5,semi=True))
+c.text((902,568),"#8000FF  -  Rainbow  -  100%",font(12.5),fill=MUTED)
+c.line([(834,616),(1220,616)],BORDER,1)
+c.text((834,626),"This effect uses the controller's own colours.",font(12.5),fill=MUTED)
+c.text((834,646),"Speed is set by the controller for firmware effects.",font(12.5),fill=MUTED)
+c.ellipse([834,678,842,686],fill=AMBER)
+c.text((850,672),"Controller detected with 3 ARGB headers.",font(12.5),fill=MUTED)
+c.text((850,692),"Tick a device, then choose an effect.",font(12.5),fill=MUTED)
 c.save("01-home-dashboard.png")
 
 # 2 Effects
@@ -258,10 +291,10 @@ c.line([(276,186),(1220,186)],BORDER,1)
 reasons=["Hardware test pending","Connected fan or strip can't be detected",
  "Connected fan or strip can't be detected","No commands are sent to this device","Lighting test pending"]
 y=206
-for (name,sub,fn,status,col,on,enabled,note),reason in zip(DEVICES,reasons):
+for (name,sub,fn,col,on,enabled,is_header),reason in zip(DEVICES,reasons):
     fn(c,296,y+22,28,LILAC if enabled else FAINT)
     c.text((328,y+10),name,font(16,semi=True))
-    badge(c,560,y+10,status,col)
+    badge(c,560,y+10,"UNSUPPORTED" if name=="Keyboard" else "DETECTED ONLY" if name=="Mouse" else "TEST PENDING",col)
     c.text((842,y+10),"Yes" if enabled else "No",font(15,med=True))
     c.text((968,y+10),reason,font(12.5),fill=MUTED)
     y+=88; c.line([(276,y-16),(1220,y-16)],(28,35,70),1)

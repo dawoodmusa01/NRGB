@@ -9,6 +9,19 @@ compatibility.
      the N/RGB UI (2026-12-12). -->
 
 ## [Unreleased]
+- Smoother UI (2026-12-12, after Musa01 tested the EXE and found it
+  neither better nor smooth): the design canvas now scales uniformly
+  (never stretched) and is supersampled 2x then downscaled, so edges
+  and text are anti-aliased; per-monitor DPI awareness; hover states
+  on navigation, device rows, toggles, sliders and buttons; animated
+  toggle knobs; a dark in-window effect picker instead of the white
+  native menu; soft card shadows and a gentle dark-navy gradient;
+  gradient N logo; selected-colour preview with hex value; an honest
+  empty-state panel when few or no devices are detected (for example
+  in Windows Sandbox) instead of a blank card; cached fonts, brushes
+  and pens so dragging sliders no longer repaints slowly. English
+  only, RAM never shown, dynamic headers, About owner/license kept.
+  No PC testing, no colour command, by the owner's order.
 - Complete software build (2026-12-12): the shipped Win32 app is now
   wired to the real driver core (it was a static screen before).
   Dynamic header detection, per-header select/deselect, LED count

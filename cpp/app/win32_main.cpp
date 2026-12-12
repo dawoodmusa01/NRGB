@@ -27,7 +27,11 @@
 //   opens. Minimize/close go to the tray only when ticked.
 // - Screen text is English only. Layout is the approved redesign:
 //   dark navy, sidebar Home/Settings/About, Control Center, cards,
-//   purple toggles; the 1280x820 design canvas scales with the window.
+//   purple toggles; the 1280x820 design canvas scales uniformly
+//   (never stretched) and is supersampled 2x then downscaled, so
+//   edges and text stay smooth at any window size. Hover states,
+//   animated toggle knobs and a dark in-window effect picker keep
+//   interaction feeling like one app, not native popups.
 //
 // Honest limits kept from the core: header occupancy (fan/strip
 // plugged in) cannot be detected electrically; firmware effects use
@@ -90,6 +94,7 @@ const int DW = 1280, DH = 820;   // design canvas, scaled to window
 const UINT WM_TRAY = WM_APP + 1;
 const int TIMER_APPLY = 1;
 const int TIMER_STEPPER = 2;
+const int TIMER_ANIM = 3;
 
 // ---- core wiring (same shape as the Qt app's App struct) ----
 struct Core {
@@ -140,6 +145,11 @@ int g_stepperDir = 0;
 NOTIFYICONDATAA g_tray{};
 bool g_trayAvailable = false;
 bool g_quitting = false;
+bool g_effectOpen = false;              // dark in-window effect picker
+POINT g_hover{-1000, -1000};            // design-space mouse position
+bool g_trackingMouse = false;
+std::map<std::string, double> g_toggleAnim;  // knob position 0..1
+bool g_animTimerRunning = false;
 UINT g_taskbarCreatedMsg = 0;
 HANDLE g_singleInstanceMutex = nullptr;
 
@@ -570,7 +580,7 @@ void rebuildRows() {
                 // Occupancy cannot be detected electrically; the
                 // footer spells this out, the row stays short enough
                 // to never run under the LED stepper.
-                row.subtitle = "ARGB - occupancy unknown";
+                row.subtitle = "ARGB - Fan or strip unknown";
                 row.dot = AMBER;
             }
         } else if (r.category == "keyboard") {
@@ -609,51 +619,85 @@ void rebuildRows() {
 }
 
 // ---- drawing helpers ----
+// Fonts, brushes and pens are cached for the life of the process:
+// recreating them on every paint (hundreds of brushes for the colour
+// bar alone) was the main source of repaint lag while dragging.
 HFONT makeFont(int px, int weight) {
-    return CreateFontA(-px, 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET,
-                       0, 0, CLEARTYPE_QUALITY, 0, "Segoe UI");
+    static std::map<std::pair<int, int>, HFONT> cache;
+    auto key = std::make_pair(px, weight);
+    auto it = cache.find(key);
+    if (it != cache.end()) return it->second;
+    HFONT f = CreateFontA(-px, 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET,
+                          0, 0, CLEARTYPE_QUALITY, 0, "Segoe UI");
+    cache[key] = f;
+    return f;
 }
-void fillRectC(HDC dc, RECT r, COLORREF c) {
+HBRUSH brushFor(COLORREF c) {
+    static std::map<COLORREF, HBRUSH> cache;
+    auto it = cache.find(c);
+    if (it != cache.end()) return it->second;
     HBRUSH b = CreateSolidBrush(c);
-    FillRect(dc, &r, b);
-    DeleteObject(b);
+    cache[c] = b;
+    return b;
 }
+HPEN penFor(COLORREF c, int w) {
+    static std::map<std::pair<COLORREF, int>, HPEN> cache;
+    auto key = std::make_pair(c, w);
+    auto it = cache.find(key);
+    if (it != cache.end()) return it->second;
+    HPEN pen = CreatePen(PS_SOLID, w, c);
+    cache[key] = pen;
+    return pen;
+}
+COLORREF blend(COLORREF a, COLORREF b, double t) {
+    t = std::clamp(t, 0.0, 1.0);
+    return RGB((int)std::lround(GetRValue(a) + (GetRValue(b) - GetRValue(a)) * t),
+               (int)std::lround(GetGValue(a) + (GetGValue(b) - GetGValue(a)) * t),
+               (int)std::lround(GetBValue(a) + (GetBValue(b) - GetBValue(a)) * t));
+}
+void fillRectC(HDC dc, RECT r, COLORREF c) { FillRect(dc, &r, brushFor(c)); }
 void rrect(HDC dc, int x, int y, int w, int h, int rad, COLORREF fillC,
            COLORREF lineC) {
-    HBRUSH b = CreateSolidBrush(fillC);
-    HPEN p = CreatePen(PS_SOLID, 1, lineC);
-    HGDIOBJ ob = SelectObject(dc, b), op = SelectObject(dc, p);
+    HGDIOBJ ob = SelectObject(dc, brushFor(fillC));
+    HGDIOBJ op = SelectObject(dc, penFor(lineC, 1));
     RoundRect(dc, x, y, x + w, y + h, rad * 2, rad * 2);
     SelectObject(dc, ob);
     SelectObject(dc, op);
-    DeleteObject(b);
-    DeleteObject(p);
+}
+void rrectOutline(HDC dc, int x, int y, int w, int h, int rad, COLORREF lineC,
+                  int lw) {
+    HGDIOBJ ob = SelectObject(dc, GetStockObject(NULL_BRUSH));
+    HGDIOBJ op = SelectObject(dc, penFor(lineC, lw));
+    RoundRect(dc, x, y, x + w, y + h, rad * 2, rad * 2);
+    SelectObject(dc, ob);
+    SelectObject(dc, op);
+}
+// Soft drop shadow under a card: two offset rounded rects, darkest
+// first. With 2x supersampling the steps read as a gentle shadow.
+void cardShadow(HDC dc, int x, int y, int w, int h, int rad) {
+    rrect(dc, x + 2, y + 7, w, h, rad, RGB(5, 7, 16), RGB(5, 7, 16));
+    rrect(dc, x + 1, y + 4, w, h, rad, RGB(7, 10, 21), RGB(7, 10, 21));
 }
 void drawTextLine(HDC dc, const std::string& s, int x, int y, int px,
                   int weight, COLORREF c) {
-    HFONT f = makeFont(px, weight);
-    HGDIOBJ of = SelectObject(dc, f);
+    HGDIOBJ of = SelectObject(dc, makeFont(px, weight));
     SetBkMode(dc, TRANSPARENT);
     SetTextColor(dc, c);
     TextOutA(dc, x, y, s.c_str(), (int)s.size());
     SelectObject(dc, of);
-    DeleteObject(f);
 }
 int textWidth(HDC dc, const std::string& s, int px, int weight) {
-    HFONT f = makeFont(px, weight);
-    HGDIOBJ of = SelectObject(dc, f);
+    HGDIOBJ of = SelectObject(dc, makeFont(px, weight));
     SIZE sz{};
     GetTextExtentPoint32A(dc, s.c_str(), (int)s.size(), &sz);
     SelectObject(dc, of);
-    DeleteObject(f);
     return sz.cx;
 }
 // Wrapped or ellipsised text inside a rect; keeps long English status
 // lines from ever overlapping neighbouring controls.
 void drawTextRect(HDC dc, const std::string& s, RECT r, int px, int weight,
                   COLORREF c, bool wrap) {
-    HFONT f = makeFont(px, weight);
-    HGDIOBJ of = SelectObject(dc, f);
+    HGDIOBJ of = SelectObject(dc, makeFont(px, weight));
     SetBkMode(dc, TRANSPARENT);
     SetTextColor(dc, c);
     UINT flags = DT_LEFT | DT_TOP | DT_NOPREFIX |
@@ -661,46 +705,63 @@ void drawTextRect(HDC dc, const std::string& s, RECT r, int px, int weight,
                        : (DT_SINGLELINE | DT_END_ELLIPSIS));
     DrawTextA(dc, s.c_str(), (int)s.size(), &r, flags);
     SelectObject(dc, of);
-    DeleteObject(f);
 }
 void line(HDC dc, int x1, int y1, int x2, int y2, COLORREF c, int w) {
-    HPEN p = CreatePen(PS_SOLID, w, c);
-    HGDIOBJ op = SelectObject(dc, p);
+    HGDIOBJ op = SelectObject(dc, penFor(c, w));
     MoveToEx(dc, x1, y1, nullptr);
     LineTo(dc, x2, y2);
     SelectObject(dc, op);
-    DeleteObject(p);
 }
 void poly(HDC dc, POINT* pts, int n, COLORREF fillC, COLORREF lineC, int w) {
-    HBRUSH b = CreateSolidBrush(fillC);
-    HPEN p = CreatePen(PS_SOLID, w, lineC);
-    HGDIOBJ ob = SelectObject(dc, b), op = SelectObject(dc, p);
+    HGDIOBJ ob = SelectObject(dc, brushFor(fillC));
+    HGDIOBJ op = SelectObject(dc, penFor(lineC, w));
     Polygon(dc, pts, n);
     SelectObject(dc, ob);
     SelectObject(dc, op);
-    DeleteObject(b);
-    DeleteObject(p);
 }
 void ellipse(HDC dc, int x, int y, int w, int h, COLORREF fillC,
              COLORREF lineC, int lw) {
-    HBRUSH b = CreateSolidBrush(fillC);
-    HPEN p = CreatePen(PS_SOLID, lw, lineC);
-    HGDIOBJ ob = SelectObject(dc, b), op = SelectObject(dc, p);
+    HGDIOBJ ob = SelectObject(dc, brushFor(fillC));
+    HGDIOBJ op = SelectObject(dc, penFor(lineC, lw));
     Ellipse(dc, x, y, x + w, y + h);
     SelectObject(dc, ob);
     SelectObject(dc, op);
-    DeleteObject(b);
-    DeleteObject(p);
+}
+bool hoverIn(RECT r) {
+    return g_hover.x >= r.left && g_hover.x < r.right &&
+           g_hover.y >= r.top && g_hover.y < r.bottom;
+}
+void chevron(HDC dc, int cx, int cy, COLORREF c, bool up) {
+    int d = up ? -1 : 1;
+    line(dc, cx - 6, cy - 3 * d, cx, cy + 3 * d, c, 2);
+    line(dc, cx, cy + 3 * d, cx + 6, cy - 3 * d, c, 2);
 }
 
 // ---- icons (drawn, one consistent style) ----
 void iconLogo(HDC dc, int x, int y, int s) {
-    POINT outer[3] = {{x + s / 2, y}, {x + s, y + s}, {x, y + s}};
-    poly(dc, outer, 3, PURPLE, PURPLE, 2);
-    POINT inner[3] = {{x + s / 2, y + s * 2 / 5}, {x + s * 3 / 4, y + s - 4},
-                      {x + s / 4, y + s - 4}};
-    poly(dc, inner, 3, SIDEBAR, SIDEBAR, 1);
-    line(dc, x + s / 2, y, x + s, y + s, RGB(56, 189, 248), 3);
+    // N logo: triangle outline, cyan at the base blending to violet
+    // at the top, drawn as short segments so the colour flows.
+    int lw = std::max(3, s / 8);
+    POINT top{x + s / 2, y + lw / 2};
+    POINT bl{x + lw / 2, y + s - lw / 2};
+    POINT br{x + s - lw / 2, y + s - lw / 2};
+    const COLORREF cyan = RGB(56, 189, 248);
+    const COLORREF violet = RGB(139, 92, 255);
+    const int steps = 28;
+    for (int i = 0; i < steps; i++) {
+        double t0 = (double)i / steps, t1 = (double)(i + 1) / steps;
+        COLORREF c = blend(cyan, violet, (t0 + t1) / 2);
+        auto lerp = [](POINT a, POINT b, double t) {
+            return POINT{(int)std::lround(a.x + (b.x - a.x) * t),
+                         (int)std::lround(a.y + (b.y - a.y) * t)};
+        };
+        POINT l0 = lerp(bl, top, t0), l1 = lerp(bl, top, t1);
+        POINT r0 = lerp(br, top, t0), r1 = lerp(br, top, t1);
+        line(dc, l0.x, l0.y, l1.x, l1.y, c, lw);
+        line(dc, r0.x, r0.y, r1.x, r1.y, c, lw);
+        POINT b0 = lerp(bl, br, t0), b1 = lerp(bl, br, t1);
+        line(dc, b0.x, b0.y, b1.x, b1.y, blend(cyan, violet, t0 * 0.55), lw);
+    }
 }
 void iconHome(HDC dc, int cx, int cy, COLORREF c) {
     POINT roof[3] = {{cx - 11, cy - 1}, {cx, cy - 12}, {cx + 11, cy - 1}};
@@ -753,33 +814,56 @@ void iconDev(HDC dc, int kind, int cx, int cy) {
         fillRectC(dc, {cx - 1, cy - 10, cx + 2, cy - 5}, c);
     }
 }
-void toggleSwitch(HDC dc, int x, int y, bool on, bool enabled) {
-    COLORREF track = !enabled ? GREY : (on ? PURPLE : GREY);
+// Animated toggle: the knob eases to its new side over ~150 ms and
+// the track colour blends with it, instead of snapping. The first
+// time a key is seen it starts already in place (no startup motion).
+void toggleSwitch(HDC dc, int x, int y, bool on, bool enabled,
+                  const std::string& key) {
+    auto it = g_toggleAnim.find(key);
+    double pos;
+    if (it == g_toggleAnim.end()) {
+        pos = on ? 1.0 : 0.0;
+        g_toggleAnim[key] = pos;
+    } else {
+        pos = it->second;
+    }
+    double target = on ? 1.0 : 0.0;
+    if (std::fabs(pos - target) > 0.001 && g_hwnd && !g_animTimerRunning) {
+        SetTimer(g_hwnd, TIMER_ANIM, 16, nullptr);
+        g_animTimerRunning = true;
+    }
+    COLORREF track = enabled ? blend(GREY, PURPLE, pos) : GREY;
+    if (enabled && hoverIn({x - 4, y - 4, x + 56, y + 32}))
+        track = blend(track, TEXT, 0.12);
     rrect(dc, x, y, 52, 28, 14, track, track);
-    int kx = on ? x + 27 : x + 3;
-    ellipse(dc, kx, y + 3, 22, 22, enabled ? TEXT : MUTED,
+    int kx = x + 3 + (int)std::lround(24 * pos);
+    ellipse(dc, kx, y + 4, 20, 20, enabled ? TEXT : MUTED,
             enabled ? TEXT : MUTED, 1);
 }
 void rainbowBar(HDC dc, int x, int y, int w, int h) {
     static const COLORREF stops[] = {RGB(255, 0, 0), RGB(255, 165, 0),
         RGB(255, 235, 0), RGB(0, 220, 80), RGB(0, 190, 255),
         RGB(90, 80, 255), RGB(255, 0, 200), RGB(255, 0, 60)};
-    for (int i = 0; i < w; i++) {
+    // 2px columns: half the fills, no visible banding after the
+    // supersampled downscale. Corners are trimmed to a rounded bar.
+    for (int i = 0; i < w; i += 2) {
         double t = (double)i / w * 7;
         int k = (int)t;
         double f = t - k;
         if (k > 6) { k = 6; f = 1; }
-        COLORREF a = stops[k], b = stops[k + 1];
-        COLORREF c = RGB(
-            (int)(GetRValue(a) + (GetRValue(b) - GetRValue(a)) * f),
-            (int)(GetGValue(a) + (GetGValue(b) - GetGValue(a)) * f),
-            (int)(GetBValue(a) + (GetBValue(b) - GetBValue(a)) * f));
-        fillRectC(dc, {x + i, y, x + i + 1, y + h}, c);
+        COLORREF c = blend(stops[k], stops[k + 1], f);
+        int inset = 0;
+        int edge = std::min(i, w - i);
+        if (edge < 12) inset = (12 - edge) * (12 - edge) / 24;
+        fillRectC(dc, {x + i, y + inset, x + i + 2, y + h - inset}, c);
     }
+    rrectOutline(dc, x, y, w, h, 12, blend(BORDER, TEXT, 0.08), 1);
     if (!g_colorIsWhite) {
         RgbColor col = currentColor();
         int px = x + (int)(g_hue * w);
-        px = std::clamp(px, x + 13, x + w - 13);
+        px = std::clamp(px, x + 14, x + w - 14);
+        ellipse(dc, px - 13, y + h / 2 - 11, 26, 26, RGB(5, 7, 16),
+                RGB(5, 7, 16), 1);  // soft shadow under the knob
         ellipse(dc, px - 13, y + h / 2 - 13, 26, 26,
                 RGB(col.r, col.g, col.b), TEXT, 3);
     }
@@ -787,8 +871,22 @@ void rainbowBar(HDC dc, int x, int y, int w, int h) {
 void slider(HDC dc, int x, int y, int w, int pct) {
     rrect(dc, x, y, w, 8, 4, GREY, GREY);
     int fw = w * pct / 100;
-    if (fw > 8) rrect(dc, x, y, fw, 8, 4, PURPLE, PURPLE);
-    ellipse(dc, x + fw - 11, y - 7, 22, 22, RGB(243, 242, 255), PURPLE, 2);
+    if (fw > 8) {
+        // Violet gradient fill, light at the knob end.
+        for (int i = 0; i < fw; i += 3) {
+            COLORREF c = blend(RGB(104, 92, 230), RGB(177, 140, 255),
+                               (double)i / std::max(1, w));
+            int inset = (i < 6 || fw - i < 6) ? 1 : 0;
+            fillRectC(dc, {x + i, y + inset, x + std::min(fw, i + 3),
+                           y + 8 - inset}, c);
+        }
+    }
+    bool hot = hoverIn({x, y - 12, x + w, y + 20});
+    int kr = hot ? 12 : 11;
+    ellipse(dc, x + fw - kr, y + 4 - kr + 2, kr * 2, kr * 2,
+            RGB(5, 7, 16), RGB(5, 7, 16), 1);
+    ellipse(dc, x + fw - kr, y + 4 - kr, kr * 2, kr * 2,
+            RGB(243, 242, 255), PURPLE, 2);
 }
 
 // ---- layout geometry (shared by paint and hit-testing) ----
@@ -818,6 +916,14 @@ RECT stepperPlusRect(int i) {
 }
 RECT selectAllRect() { return {630, 190, 758, 230}; }
 RECT effectRect() { return {834, 250, 1220, 306}; }
+// Dark in-window effect picker: two columns under the effect box,
+// drawn in the app's own style instead of a white native menu.
+RECT effectPanelRect() { return {834, 314, 1220, 314 + 8 * 40 + 16}; }
+RECT effectItemRect(int i) {
+    int col = i % 2, row = i / 2;
+    return {842 + col * 190, 322 + row * 40, 842 + col * 190 + 182,
+            322 + row * 40 + 36};
+}
 RECT colourBarRect() { return {834, 330, 1166, 360}; }
 RECT whiteSwatchRect() { return {1178, 330, 1210, 360}; }
 RECT sliderHitRect(int which) {
@@ -888,6 +994,7 @@ void paintHome(HDC dc) {
     drawTextLine(dc, runningWord(), 1170, 26, 14, FW_BOLD, runningColor());
 
     // status card
+    cardShadow(dc, 246, 64, 1006, 96, 16);
     rrect(dc, 246, 64, 1006, 96, 16, CARD, BORDER);
     bool bad = halted() || safeMode();
     bool warn = !g_controllerPresent || !g_probeOk || !g_effectsEnabled;
@@ -917,8 +1024,10 @@ void paintHome(HDC dc) {
     drawTextLine(dc, "Profile", 1034, 84, 14, FW_NORMAL, MUTED);
     rrect(dc, 1034, 106, 190, 40, 10, CARD2, BORDER);
     drawTextLine(dc, "Default", 1050, 116, 16, FW_NORMAL, TEXT);
+    chevron(dc, 1196, 126, MUTED, false);
 
     // devices card: dynamic rows, only detected devices
+    cardShadow(dc, 246, 176, 540, 612, 16);
     rrect(dc, 246, 176, 540, 612, 16, CARD, BORDER);
     drawTextLine(dc, "Devices", 274, 196, 21, FW_BOLD, TEXT);
     int selectable = 0, selectedSelectable = 0;
@@ -932,9 +1041,10 @@ void paintHome(HDC dc) {
     bool someOn = selectedSelectable > 0 && !allOn;
     drawTextLine(dc, "Select all", 636, 200, 14, FW_NORMAL,
                  selectable ? MUTED : GREY);
+    bool selectHot = selectable > 0 && hoverIn(selectAllRect());
     rrect(dc, 712, 196, 26, 26, 7,
           (allOn || someOn) ? PURPLE : CARD2,
-          (allOn || someOn) ? PURPLE : BORDER);
+          selectHot ? PURPLE : (allOn || someOn) ? PURPLE : BORDER);
     if (allOn) {
         line(dc, 718, 209, 724, 215, TEXT, 3);
         line(dc, 724, 215, 733, 202, TEXT, 3);
@@ -946,8 +1056,10 @@ void paintHome(HDC dc) {
         const Row& row = g_rows[i];
         RECT rr = rowRect(i);
         int cy = (rr.top + rr.bottom) / 2;
+        bool rowHot = hoverIn(rr);
         rrect(dc, rr.left, rr.top, rr.right - rr.left, rr.bottom - rr.top,
-              11, CARD2, BORDER);
+              11, rowHot ? blend(CARD2, PURPLE, 0.07) : CARD2,
+              rowHot ? blend(BORDER, PURPLE, 0.45) : BORDER);
         rrect(dc, 274, cy - 24, 48, 48, 12, CARD, CARD);
         iconDev(dc, row.icon, 298, cy);
         drawTextLine(dc, row.name, 338, cy - 20, 18, FW_BOLD,
@@ -961,7 +1073,10 @@ void paintHome(HDC dc) {
             drawTextLine(dc, "LEDs", 552, cy - 8, 12, FW_NORMAL, MUTED);
             RECT minus = stepperMinusRect(i);
             RECT plus = stepperPlusRect(i);
-            COLORREF btnLine = row.toggleEnabled ? BORDER : GREY;
+            COLORREF btnLine = row.toggleEnabled
+                                   ? (hoverIn(minus) || hoverIn(plus)
+                                          ? PURPLE : BORDER)
+                                   : GREY;
             COLORREF btnText = row.toggleEnabled ? TEXT : MUTED;
             rrect(dc, minus.left, minus.top, 26, 28, 7, CARD, btnLine);
             rrect(dc, plus.left, plus.top, 26, 28, 7, CARD, btnLine);
@@ -975,7 +1090,32 @@ void paintHome(HDC dc) {
                          row.toggleEnabled ? TEXT : MUTED);
         }
         RECT tr = rowToggleRect(i);
-        toggleSwitch(dc, tr.left, tr.top, row.toggleOn, row.toggleEnabled);
+        toggleSwitch(dc, tr.left, tr.top, row.toggleOn, row.toggleEnabled,
+                     "row:" + row.key);
+    }
+    if ((int)g_rows.size() < 4) {
+        // Honest empty state instead of a big blank card (for example
+        // in Windows Sandbox, where no controller exists at all).
+        int py = 248 + (int)g_rows.size() * rowPitch() + 6;
+        int ph = 706 - py;
+        if (ph > 90) {
+            rrect(dc, 266, py, 500, ph, 12, blend(CARD2, BG, 0.45), BORDER);
+            int mid = py + ph / 2;
+            iconDev(dc, 0, 516, mid - 58);
+            const char* head = g_controllerPresent
+                                   ? "No more devices detected"
+                                   : "No lighting controller detected";
+            int hw = textWidth(dc, head, 17, FW_BOLD);
+            drawTextLine(dc, head, 516 - hw / 2, mid - 26, 17, FW_BOLD, TEXT);
+            const char* lines[2] = {
+                "Only devices found on this PC are shown.",
+                "Connect a supported device, then restart N/RGB."};
+            for (int i = 0; i < 2; i++) {
+                int lw = textWidth(dc, lines[i], 13, FW_NORMAL);
+                drawTextLine(dc, lines[i], 516 - lw / 2, mid + 4 + i * 20,
+                             13, FW_NORMAL, MUTED);
+            }
+        }
     }
     line(dc, 274, 722, 758, 722, BORDER, 1);
     drawTextRect(dc, "Only detected devices are shown.",
@@ -990,11 +1130,16 @@ void paintHome(HDC dc) {
                  false);
 
     // lighting card
+    cardShadow(dc, 802, 176, 450, 612, 16);
     rrect(dc, 802, 176, 450, 612, 16, CARD, BORDER);
     drawTextLine(dc, "Lighting control", 834, 196, 21, FW_BOLD, TEXT);
     drawTextLine(dc, "Changes apply only to selected devices", 834, 224, 13,
                  FW_NORMAL, MUTED);
-    rrect(dc, 834, 250, 386, 56, 12, CARD2, BORDER);
+    rrect(dc, 834, 250, 386, 56, 12,
+          hoverIn(effectRect()) || g_effectOpen
+              ? blend(CARD2, PURPLE, 0.08) : CARD2,
+          g_effectOpen ? PURPLE : hoverIn(effectRect())
+                                      ? blend(BORDER, PURPLE, 0.5) : BORDER);
     for (int a = 0; a < 360; a += 6) {
         double r = a * 3.14159265 / 180;
         int px = 866 + (int)(12 * cos(r)), py = 278 + (int)(12 * sin(r));
@@ -1006,7 +1151,7 @@ void paintHome(HDC dc) {
     ellipse(dc, 860, 272, 12, 12, CARD2, CARD2, 1);
     drawTextRect(dc, effectLabel(g_effect), {896, 266, 1170, 292}, 18,
                  FW_NORMAL, TEXT, false);
-    drawTextLine(dc, "v", 1188, 268, 14, FW_BOLD, MUTED);
+    chevron(dc, 1194, 278, MUTED, g_effectOpen);
     RECT bar = colourBarRect();
     rainbowBar(dc, bar.left, bar.top, bar.right - bar.left, 30);
     RECT sw = whiteSwatchRect();
@@ -1025,7 +1170,24 @@ void paintHome(HDC dc) {
     drawTextLine(dc, sval, 1220 - textWidth(dc, sval, 15, FW_NORMAL), 466,
                  15, FW_NORMAL, MUTED);
     slider(dc, 834, 498, 386, g_speed);
-    line(dc, 834, 556, 1220, 556, BORDER, 1);
+    // Selected-colour preview: fills the card with something useful
+    // and shows exactly what will be sent, hex included.
+    {
+        RgbColor col = currentColor();
+        COLORREF swatch = g_colorIsWhite ? RGB(245, 246, 255)
+                                         : RGB(col.r, col.g, col.b);
+        rrect(dc, 834, 532, 386, 64, 12, CARD2, BORDER);
+        ellipse(dc, 852, 546, 36, 36, swatch, blend(BORDER, TEXT, 0.15), 1);
+        char hex[16];
+        std::snprintf(hex, sizeof(hex), "#%02X%02X%02X", col.r, col.g, col.b);
+        drawTextLine(dc, g_colorIsWhite ? "Selected colour - White"
+                                        : "Selected colour",
+                     902, 544, 15, FW_BOLD, TEXT);
+        drawTextLine(dc, std::string(hex) + "  -  " + effectLabel(g_effect) +
+                             "  -  " + std::to_string(g_brightness) + "%",
+                     902, 568, 13, FW_NORMAL, MUTED);
+    }
+    line(dc, 834, 616, 1220, 616, BORDER, 1);
     const AuraEffect* eff = findAuraEffect(g_effect);
     std::string note;
     if (direct)
@@ -1037,19 +1199,54 @@ void paintHome(HDC dc) {
     else
         note = "This effect uses the controller's own colours. "
                "Speed is set by the controller for firmware effects.";
-    drawTextRect(dc, note, {834, 568, 1220, 622}, 13, FW_NORMAL, MUTED,
+    drawTextRect(dc, note, {834, 626, 1220, 664}, 13, FW_NORMAL, MUTED,
                  true);
-    ellipse(dc, 834, 634, 8, 8, bad ? REDC : warn ? AMBER : GREEN,
+    ellipse(dc, 834, 678, 8, 8, bad ? REDC : warn ? AMBER : GREEN,
             bad ? REDC : warn ? AMBER : GREEN, 1);
     int statusBottom = resetVisible() ? 716 : 776;
-    drawTextRect(dc, g_status, {850, 628, 1220, statusBottom}, 13,
+    drawTextRect(dc, g_status, {850, 672, 1220, statusBottom}, 13,
                  FW_NORMAL, MUTED, true);
     if (resetVisible()) {
         RECT rb = resetButtonRect();
         rrect(dc, rb.left, rb.top, rb.right - rb.left, rb.bottom - rb.top,
-              10, PURPLE2, PURPLE);
+              10, hoverIn(rb) ? blend(PURPLE2, PURPLE, 0.35) : PURPLE2,
+              PURPLE);
         drawTextLine(dc, "Reset control", rb.left + 18, rb.top + 8, 15,
                      FW_BOLD, TEXT);
+    }
+    if (g_effectOpen) {
+        // Effect picker overlay, drawn last so it sits above the card.
+        RECT panel = effectPanelRect();
+        cardShadow(dc, panel.left, panel.top, panel.right - panel.left,
+                   panel.bottom - panel.top, 14);
+        rrect(dc, panel.left, panel.top, panel.right - panel.left,
+              panel.bottom - panel.top, 14, RGB(19, 27, 49),
+              blend(BORDER, PURPLE, 0.35));
+        int shown = 0;
+        for (const auto& name : effectOrder()) {
+            if (!findAuraEffect(name)) continue;  // driver truth only
+            RECT item = effectItemRect(shown++);
+            bool current = name == g_effect;
+            if (current || hoverIn(item))
+                rrect(dc, item.left, item.top, item.right - item.left,
+                      item.bottom - item.top, 9,
+                      current ? PURPLE2 : blend(CARD2, PURPLE, 0.10),
+                      current ? blend(PURPLE2, PURPLE, 0.4) : CARD2);
+            if (current) {
+                line(dc, item.left + 12, item.top + 19, item.left + 17,
+                     item.top + 24, GREEN, 3);
+                line(dc, item.left + 17, item.top + 24, item.left + 26,
+                     item.top + 12, GREEN, 3);
+            }
+            std::string label = effectLabel(name);
+            if (name == "direct") label += " (per-LED)";
+            if (name == "off") label += " (lights off)";
+            drawTextRect(dc, label,
+                         {item.left + 34, item.top + 9, item.right - 6,
+                          item.top + 29},
+                         14, current ? FW_BOLD : FW_NORMAL,
+                         current ? TEXT : MUTED, false);
+        }
     }
 }
 
@@ -1059,6 +1256,7 @@ void paintSettings(HDC dc) {
                  "Everything is optional - nothing turns on by itself "
                  "after install.",
                  246, 136, 16, FW_NORMAL, MUTED);
+    cardShadow(dc, 246, 180, 1006, 420, 16);
     rrect(dc, 246, 180, 1006, 420, 16, CARD, BORDER);
     static const char* rows[4] = {"Start with Windows", "Start minimized",
                                   "Minimize to tray", "Background mode"};
@@ -1074,11 +1272,15 @@ void paintSettings(HDC dc) {
     for (int i = 0; i < 4; i++) {
         int y = 226 + i * 96;
         if (i) line(dc, 278, y - 24, 1220, y - 24, BORDER, 1);
+        if (hoverIn({262, y - 14, 1236, y + 62}))
+            rrect(dc, 262, y - 14, 974, 76, 12, blend(CARD, PURPLE, 0.05),
+                  blend(CARD, PURPLE, 0.05));
         drawTextLine(dc, rows[i], 278, y, 20, FW_BOLD, TEXT);
         drawTextRect(dc, subs[i], {278, y + 30, 1130, y + 52}, 15,
                      FW_NORMAL, MUTED, false);
         RECT tr = settingsToggleRect(i);
-        toggleSwitch(dc, tr.left, tr.top, values[i], true);
+        toggleSwitch(dc, tr.left, tr.top, values[i], true,
+                     "setting:" + std::to_string(i));
     }
     drawTextRect(dc, g_settingsStatus, {246, 620, 1252, 664}, 15, FW_NORMAL,
                  MUTED, true);
@@ -1093,6 +1295,7 @@ void paintSettings(HDC dc) {
 }
 
 void paintAbout(HDC dc) {
+    cardShadow(dc, 246, 64, 1006, 724, 16);
     rrect(dc, 246, 64, 1006, 724, 16, CARD, BORDER);
     iconLogo(dc, 300, 140, 64);
     drawTextLine(dc, "N/RGB", 384, 146, 40, FW_BOLD, TEXT);
@@ -1127,8 +1330,14 @@ void paintAbout(HDC dc) {
 
 void paint(HDC dc) {
     rebuildRows();
-    fillRectC(dc, {0, 0, DW, DH}, BG);
-    fillRectC(dc, {0, 0, SW, DH}, SIDEBAR);
+    // Gentle vertical gradient instead of flat black-navy.
+    for (int i = 0; i < 48; i++) {
+        int y0 = DH * i / 48, y1 = DH * (i + 1) / 48;
+        fillRectC(dc, {0, y0, DW, y1},
+                  blend(RGB(11, 16, 34), RGB(7, 10, 22), (double)i / 47));
+        fillRectC(dc, {0, y0, SW, y1},
+                  blend(RGB(14, 20, 40), RGB(9, 13, 27), (double)i / 47));
+    }
     line(dc, SW, 0, SW, DH, BORDER, 1);
     iconLogo(dc, 28, 34, 44);
     drawTextLine(dc, "N/", 86, 40, 30, FW_BOLD, TEXT);
@@ -1139,6 +1348,9 @@ void paint(HDC dc) {
         int y = 128 + i * 68;
         if (g_page == i)
             rrect(dc, 12, y, SW - 24, 54, 12, PURPLE2, RGB(52, 54, 109));
+        else if (hoverIn({12, y, SW - 12, y + 54}))
+            rrect(dc, 12, y, SW - 24, 54, 12, blend(SIDEBAR, PURPLE, 0.10),
+                  blend(SIDEBAR, PURPLE, 0.10));
         COLORREF c = g_page == i ? TEXT : MUTED;
         if (i == 0) iconHome(dc, 46, y + 27, c);
         else if (i == 1) iconGear(dc, 46, y + 27, c);
@@ -1603,61 +1815,51 @@ void trayMenu(HWND h) {
     }
 }
 
-void effectMenu(HWND h) {
-    RECT client;
-    GetClientRect(h, &client);
-    POINT pt{client.right ? effectRect().left * client.right / DW : 0,
-             client.bottom ? effectRect().bottom * client.bottom / DH : 0};
-    ClientToScreen(h, &pt);
-    HMENU menu = CreatePopupMenu();
-    std::vector<std::string> shown;
-    for (const auto& name : effectOrder()) {
-        if (!findAuraEffect(name)) continue;  // driver truth only
-        if (name == "direct")
-            AppendMenuA(menu, MF_SEPARATOR, 0, nullptr);
-        UINT flags = MF_STRING | (name == g_effect ? MF_CHECKED : 0);
-        std::string label = effectLabel(name);
-        if (name == "direct") label += " - per-LED frame";
-        if (name == "off") label += " - lights off";
-        AppendMenuA(menu, flags, 1000 + (UINT)shown.size(), label.c_str());
-        shown.push_back(name);
+void pickEffect(const std::string& picked) {
+    g_effectOpen = false;
+    if (picked == g_effect) {
+        invalidate();
+        return;
     }
-    SetForegroundWindow(h);
-    UINT cmd = TrackPopupMenu(menu, TPM_LEFTALIGN | TPM_RETURNCMD, pt.x,
-                              pt.y, 0, h, nullptr);
-    PostMessageA(h, WM_NULL, 0, 0);
-    DestroyMenu(menu);
-    if (cmd >= 1000 && cmd - 1000 < shown.size()) {
-        std::string picked = shown[cmd - 1000];
-        if (picked != g_effect) {
-            g_effect = picked;
-            if (!g_selectedChannels.empty() && g_effectsEnabled)
-                applyCurrent();
-            else {
-                g_status = "Effect: " + effectLabel(g_effect) +
-                           (g_selectedChannels.empty()
-                                ? ". Tick a device to apply it."
-                                : ". Effects are paused, so nothing was sent.");
-                rebuildRows();
-                invalidate();
-            }
-        }
+    g_effect = picked;
+    if (!g_selectedChannels.empty() && g_effectsEnabled)
+        applyCurrent();
+    else {
+        g_status = "Effect: " + effectLabel(g_effect) +
+                   (g_selectedChannels.empty()
+                        ? ". Tick a device to apply it."
+                        : ". Effects are paused, so nothing was sent.");
+        rebuildRows();
+        invalidate();
     }
 }
 
 // ---- window procedure ----
+// Uniform view transform: the design canvas is scaled by one factor
+// and centred, never stretched. Any leftover window space is plain
+// background, so text and toggles keep their true proportions.
+struct View { double scale; int ox, oy, w, h; };
+View viewFor(RECT rc) {
+    double scale = std::min((double)rc.right / DW, (double)rc.bottom / DH);
+    if (scale <= 0) scale = 1;
+    int w = (int)std::lround(DW * scale);
+    int h = (int)std::lround(DH * scale);
+    return {scale, (rc.right - w) / 2, (rc.bottom - h) / 2, w, h};
+}
 POINT designPoint(HWND h, LPARAM l) {
     RECT rc;
     GetClientRect(h, &rc);
+    View v = viewFor(rc);
     int x = (short)LOWORD(l), y = (short)HIWORD(l);
-    return {rc.right ? x * DW / rc.right : x,
-            rc.bottom ? y * DH / rc.bottom : y};
+    return {(int)std::lround((x - v.ox) / v.scale),
+            (int)std::lround((y - v.oy) / v.scale)};
 }
 bool isClickable(POINT p) {
     for (int i = 0; i < 3; i++)
         if (inRect(p, {12, 128 + i * 68, SW - 12, 182 + i * 68}))
             return true;
     if (g_page == 0) {
+        if (g_effectOpen && inRect(p, effectPanelRect())) return true;
         if (inRect(p, selectAllRect()) || inRect(p, effectRect()) ||
             inRect(p, colourBarRect()) || inRect(p, whiteSwatchRect()) ||
             inRect(p, sliderHitRect(1)) || inRect(p, sliderHitRect(2)))
@@ -1709,17 +1911,33 @@ LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         RECT rc;
         GetClientRect(h, &rc);
         if (rc.right > 0 && rc.bottom > 0) {
-            HDC mem = CreateCompatibleDC(dc);
-            HBITMAP bmp = CreateCompatibleBitmap(dc, rc.right, rc.bottom);
+            View v = viewFor(rc);
+            // Supersample 2x, then downscale with HALFTONE: GDI shapes
+            // have no anti-aliasing, this is what makes rounded
+            // corners, icons and text look smooth instead of jagged.
+            const int SS = 2;
+            static HDC mem = nullptr;
+            static HBITMAP bmp = nullptr;
+            static int bmpW = 0, bmpH = 0;
+            int needW = v.w * SS, needH = v.h * SS;
+            if (!mem) mem = CreateCompatibleDC(dc);
+            if (!bmp || bmpW != needW || bmpH != needH) {
+                if (bmp) DeleteObject(bmp);
+                bmp = CreateCompatibleBitmap(dc, needW, needH);
+                bmpW = needW;
+                bmpH = needH;
+            }
             HGDIOBJ ob = SelectObject(mem, bmp);
             SetMapMode(mem, MM_ANISOTROPIC);
             SetWindowExtEx(mem, DW, DH, nullptr);
-            SetViewportExtEx(mem, rc.right, rc.bottom, nullptr);
+            SetViewportExtEx(mem, needW, needH, nullptr);
             paint(mem);
-            BitBlt(dc, 0, 0, rc.right, rc.bottom, mem, 0, 0, SRCCOPY);
+            fillRectC(dc, rc, BG);
+            SetStretchBltMode(dc, HALFTONE);
+            SetBrushOrgEx(dc, 0, 0, nullptr);
+            StretchBlt(dc, v.ox, v.oy, v.w, v.h, mem, 0, 0, needW, needH,
+                       SRCCOPY);
             SelectObject(mem, ob);
-            DeleteObject(bmp);
-            DeleteDC(mem);
         }
         EndPaint(h, &ps);
         return 0;
@@ -1741,8 +1959,9 @@ LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             ScreenToClient(h, &pt);
             RECT rc;
             GetClientRect(h, &rc);
-            POINT p{rc.right ? pt.x * DW / rc.right : pt.x,
-                    rc.bottom ? pt.y * DH / rc.bottom : pt.y};
+            View v = viewFor(rc);
+            POINT p{(int)std::lround((pt.x - v.ox) / v.scale),
+                    (int)std::lround((pt.y - v.oy) / v.scale)};
             SetCursor(LoadCursorA(nullptr,
                                   isClickable(p) ? IDC_HAND : IDC_ARROW));
             return TRUE;
@@ -1754,6 +1973,7 @@ LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         for (int i = 0; i < 3; i++)
             if (inRect(p, {12, 128 + i * 68, SW - 12, 182 + i * 68})) {
                 g_page = i;
+                g_effectOpen = false;
                 invalidate();
                 return 0;
             }
@@ -1786,8 +2006,24 @@ LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     return 0;
                 }
             }
+            if (g_effectOpen) {
+                int shown = 0;
+                for (const auto& name : effectOrder()) {
+                    if (!findAuraEffect(name)) continue;
+                    if (inRect(p, effectItemRect(shown++))) {
+                        pickEffect(name);
+                        return 0;
+                    }
+                }
+                if (!inRect(p, effectRect())) {
+                    g_effectOpen = false;  // click outside closes it
+                    invalidate();
+                    return 0;
+                }
+            }
             if (inRect(p, effectRect())) {
-                effectMenu(h);
+                g_effectOpen = !g_effectOpen;
+                invalidate();
                 return 0;
             }
             if (inRect(p, whiteSwatchRect())) {
@@ -1831,13 +2067,39 @@ LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         }
         return 0;
     }
-    case WM_MOUSEMOVE:
+    case WM_MOUSEMOVE: {
+        POINT p = designPoint(h, l);
+        if (!g_trackingMouse) {
+            TRACKMOUSEEVENT tme{sizeof(tme), TME_LEAVE, h, 0};
+            TrackMouseEvent(&tme);
+            g_trackingMouse = true;
+        }
+        // Repaint for hover only when the pointer crosses into a
+        // different 4px cell, so moving the mouse stays cheap.
+        bool moved = std::abs(p.x - g_hover.x) > 3 ||
+                     std::abs(p.y - g_hover.y) > 3;
+        g_hover = p;
         if (g_drag == 1 || g_drag == 2) {
-            setSliderFromPoint(g_drag, designPoint(h, l));
+            setSliderFromPoint(g_drag, p);
         } else if (g_drag == 3) {
-            setColourFromPoint(designPoint(h, l));
+            setColourFromPoint(p);
+        } else if (moved) {
+            invalidate();
         }
         return 0;
+    }
+    case WM_MOUSELEAVE:
+        g_trackingMouse = false;
+        g_hover = {-1000, -1000};
+        invalidate();
+        return 0;
+    case WM_KEYDOWN:
+        if (w == VK_ESCAPE && g_effectOpen) {
+            g_effectOpen = false;
+            invalidate();
+            return 0;
+        }
+        return DefWindowProcA(h, m, w, l);
     case WM_LBUTTONUP:
         if (g_stepperDir != 0) {
             g_stepperDir = 0;
@@ -1869,6 +2131,35 @@ LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     break;
                 }
             SetTimer(h, TIMER_STEPPER, 70, nullptr);  // hold to repeat
+        } else if (w == TIMER_ANIM) {
+            // Ease every toggle knob toward its target; stop when all
+            // have arrived so the app idles at zero CPU again.
+            rebuildRows();
+            std::map<std::string, bool> targets;
+            for (const auto& row : g_rows)
+                targets["row:" + row.key] = row.toggleOn;
+            bool settingValues[4] = {g_settings.startWithWindows,
+                                     g_settings.startMinimized,
+                                     g_settings.minimizeToTray,
+                                     g_settings.backgroundMode};
+            for (int i = 0; i < 4; i++)
+                targets["setting:" + std::to_string(i)] = settingValues[i];
+            bool busy = false;
+            for (auto& [key, pos] : g_toggleAnim) {
+                auto it = targets.find(key);
+                if (it == targets.end()) continue;
+                double target = it->second ? 1.0 : 0.0;
+                if (std::fabs(pos - target) > 0.001) {
+                    pos += (target - pos) * 0.38;
+                    if (std::fabs(pos - target) < 0.02) pos = target;
+                    else busy = true;
+                }
+            }
+            invalidate();
+            if (!busy) {
+                KillTimer(h, TIMER_ANIM);
+                g_animTimerRunning = false;
+            }
         }
         return 0;
     case WM_TRAY:
@@ -1898,6 +2189,7 @@ LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_DESTROY:
         KillTimer(h, TIMER_APPLY);
         KillTimer(h, TIMER_STEPPER);
+        KillTimer(h, TIMER_ANIM);
         trayRemove();
         PostQuitMessage(0);
         return 0;
@@ -1908,7 +2200,21 @@ LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
 }  // namespace
 
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmdLine, int show) {
-    SetProcessDPIAware();
+    // Per-monitor DPI awareness where available, so the window is
+    // sharp instead of bitmap-stretched on scaled displays.
+    using SetDpiContextFn = BOOL(WINAPI*)(HANDLE);
+    if (HMODULE user32 = GetModuleHandleA("user32.dll")) {
+        SetDpiContextFn setContext = nullptr;
+        FARPROC proc = GetProcAddress(user32,
+                                      "SetProcessDpiAwarenessContext");
+        static_assert(sizeof(setContext) == sizeof(proc));
+        std::memcpy(&setContext, &proc, sizeof(setContext));
+        if (!setContext ||
+            !setContext(reinterpret_cast<HANDLE>(-4)))  // per-monitor v2
+            SetProcessDPIAware();
+    } else {
+        SetProcessDPIAware();
+    }
     // One instance only: two copies writing to the same controller
     // would fight each other. A second launch just opens the first.
     g_singleInstanceMutex =
