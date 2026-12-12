@@ -1540,7 +1540,8 @@ COLORREF runningColor() {
 void paintTooltip(HDC dc);
 void paintHome(HDC dc) {
     drawTextLine(dc, "Control Center", 246, 16, 24, FW_BOLD, TEXT);
-    drawTextLine(dc, "Manage your connected lighting devices", 246, 44, 13,
+    drawTextLine(dc, "ASUS motherboards only for now - other motherboards "
+                 "coming soon", 246, 44, 13,
                  FW_NORMAL, MUTED);
     {
         RECT pill = runningPillRect();
@@ -2057,6 +2058,10 @@ void paintAbout(HDC dc) {
     drawTextLine(dc, "N/RGB", 384, 146, 40, FW_BOLD, TEXT);
     drawTextLine(dc, "Universal RGB Ecosystem Controller", 386, 196, 18,
                  FW_NORMAL, MUTED);
+    drawTextLine(dc,
+                 "Currently works with ASUS motherboards only. Support "
+                 "for other motherboards is coming soon.",
+                 300, 222, 15, FW_BOLD, AMBER);
     drawTextLine(dc, "Version 0.12.0", 300, 262, 17, FW_NORMAL, MUTED);
     drawTextLine(dc, "Owner: Dawood Musa", 300, 306, 20, FW_BOLD, TEXT);
     drawTextLine(dc, "Copyright (C) 2026 Dawood Musa", 300, 342, 17,

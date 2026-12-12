@@ -200,7 +200,7 @@ DEVICES=[
 # segmented selected count, applies-to chips, honest status lines.
 c=C(); sidebar(c,"Home")
 c.text((246,16),"Control Center",font(22,bold=True))
-c.text((246,46),"Manage your connected lighting devices",font(12.5),fill=MUTED)
+c.text((246,46),"ASUS motherboards only for now - other motherboards coming soon",font(12.5),fill=MUTED)
 c.rr([1092,18,1252,52],17,fill=(20,43,41),outline=(36,80,68),width=int(1*S))
 c.ellipse([1108,30,1118,40],fill=GREEN); c.text((1126,26),"App Running",font(13.5,bold=True),fill=GREEN)
 

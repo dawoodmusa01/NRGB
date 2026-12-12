@@ -4,6 +4,8 @@ Last updated: 2026-12-12 · Version 0.12.0 · Owner: Musa01
 
 Copyright © 2026 Dawood Musa. All rights reserved.
 
+**Currently works with ASUS motherboards only. Support for other motherboards is coming soon.**
+
 Rule: no device is claimed as supported until its real hardware
 communication and functionality have been verified on real hardware.
 Three claims are kept separate throughout: **implemented** (code

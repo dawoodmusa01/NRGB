@@ -7,6 +7,8 @@ internet connection, no telemetry, no ads, and no continuous polling.
 Devices are written to only when a change is applied, there is a
 single running instance, and the app installs and uninstalls cleanly.
 
+> **Motherboard support:** Currently works with ASUS motherboards only. Support for other motherboards is coming soon.
+
 > **Honest status (v0.12.0, test build):** the software is
 > implemented and covered by unit and fake-controller simulation
 > tests, but changing colours on real hardware has **not** been
@@ -71,7 +73,7 @@ SUPPORTED / DETECTED ONLY / UNSUPPORTED / COMPATIBLE
 (identification only) / UNKNOWN). Only the verified ASUS AURA
 `0B05:19AF` controller is PARTIALLY SUPPORTED and may receive a
 command; Colorful and Biostar are UNKNOWN research slots; the rest
-are identification-only and never receive commands. No vendor SDK
+are identification-only and never receive commands. In short: Currently works with ASUS motherboards only. Support for other motherboards is coming soon. No vendor SDK
 DLL is bundled (no redistribution licence verified). 5V ARGB
 (3-pin, addressable) and 12V RGB (4-pin, analog) are separate types
 and are never interchanged. Full backend table, SDK licensing

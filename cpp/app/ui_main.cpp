@@ -712,7 +712,8 @@ int main(int argc, char** argv) {
     auto* pageHeading = new QVBoxLayout;
     auto* pageTitle = new QLabel("Control Center");
     pageTitle->setStyleSheet("font-size:24px;font-weight:750;color:#f4f5ff;");
-    auto* pageSubtitle = new QLabel("Manage your connected lighting devices");
+    auto* pageSubtitle = new QLabel("ASUS motherboards only for now - other motherboards "
+                   "coming soon");
     pageSubtitle->setObjectName("muted");
     pageHeading->addWidget(pageTitle);
     pageHeading->addWidget(pageSubtitle);
@@ -1034,6 +1035,8 @@ int main(int argc, char** argv) {
         "N/RGB\nVersion 0.12.0\n\nOwner: Dawood Musa\n\n"
         "Lightweight RGB control for Windows. "
         "Fully offline — no account, no telemetry, no advertisements.\n\n"
+        "Currently works with ASUS motherboards only. Support for "
+        "other motherboards is coming soon.\n\n"
         "Copyright (C) 2026 Dawood Musa\n\n"
         "Licensed under the GNU General Public License v3.0 (GPL-3.0).\n"
         "You may use, copy and modify this software, but you must keep\n"

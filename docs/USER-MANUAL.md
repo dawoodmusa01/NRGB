@@ -14,6 +14,8 @@ are no ads or telemetry. The app writes to a device only when you
 apply something; it does not poll hardware continuously in the
 background.
 
+**Currently works with ASUS motherboards only. Support for other motherboards is coming soon.**
+
 The app, installer and shortcuts use the **N logo** — look for the
 N icon in the sidebar, on the installer, and on any shortcut.
 

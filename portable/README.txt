@@ -8,6 +8,8 @@ N logo. This package is the standalone Win32 build: it needs no
 Qt and no extra DLLs. (An optional Qt build exists separately;
 it is not this package and does need its Qt DLLs beside it.)
 
+Currently works with ASUS motherboards only. Support for other motherboards is coming soon.
+
 Honest status first: this is a test build. Hardware colour
 control is implemented and covered by unit and fake-controller
 simulation tests, but changing colours on real hardware has not

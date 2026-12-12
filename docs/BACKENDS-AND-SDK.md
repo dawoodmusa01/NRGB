@@ -4,6 +4,8 @@ Last updated: 2026-12-12 · Version 0.12.0 · Owner: Musa01
 
 Copyright © 2026 Dawood Musa. All rights reserved.
 
+**Currently works with ASUS motherboards only. Support for other motherboards is coming soon.**
+
 ## What a "backend" is here
 
 Every brand/family has one modular backend descriptor in

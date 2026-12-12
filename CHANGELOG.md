@@ -5,6 +5,8 @@ still pending. Mock/unit tests are not proof of hardware
 compatibility.
 
 ## [Unreleased]
+- Wording clarified everywhere (README, app dashboard and About,
+  docs, portable README): Currently works with ASUS motherboards only. Support for other motherboards is coming soon.
 
 ## [0.12.0] - 2026-12-12
 - UI/UX + performance hardening from the stage-1 UI zip (based on

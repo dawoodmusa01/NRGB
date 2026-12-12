@@ -13,6 +13,11 @@ pass — software behaviour only, not hardware compatibility),
 confirmed, dated in `docs/HARDWARE-MATRIX.md`). Identification
 records are none of these: a recognised VID/PID is not support.
 
+## Motherboard support
+
+- **Currently works with ASUS motherboards only. Support for other motherboards is coming soon.** Other brands in the database are identification
+  only today and never receive commands.
+
 ## Hardware testing is still pending
 
 - Changing colour/effect on real hardware and confirming it
