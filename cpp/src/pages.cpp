@@ -132,6 +132,41 @@ CompatibilityPage buildCompatibilityPage(const SelectionManager& selection) {
     return page;
 }
 
+BackendStatusPage buildBackendStatusPage() {
+    BackendStatusPage page;
+    page.counts = backendCounts();
+    for (const auto& b : backendRegistry()) {
+        if (b.ramOutOfScope) continue;  // RAM screen par kabhi nahi
+        BackendStatusRow row;
+        row.brand = b.brand;
+        row.ecosystem = b.ecosystem;
+        row.category = b.categories.empty() ? "other" : b.categories[0];
+        row.labelText = toString(b.label);
+        row.protocolText = toString(b.protocol);
+        row.sdkText = b.sdk.bundled
+                          ? b.sdk.sdkName + " (bundled)"
+                          : (b.sdk.officialSdkExists
+                                 ? b.sdk.sdkName +
+                                       " exists; not bundled "
+                                       "(licence gate)"
+                                 : "No official SDK verified; "
+                                   "nothing bundled");
+        row.mayCommand = b.maySendHardwareCommand();
+        row.hardwareVerified = b.implementation.hardwareVerified;
+        row.note = b.note;
+        page.rows.push_back(std::move(row));
+    }
+    // Group by category, then brand, so the page reads as sections.
+    std::stable_sort(page.rows.begin(), page.rows.end(),
+                     [](const BackendStatusRow& a,
+                        const BackendStatusRow& b) {
+                         if (a.category != b.category)
+                             return a.category < b.category;
+                         return a.brand < b.brand;
+                     });
+    return page;
+}
+
 SettingsPage buildSettingsPage(const AppSettings& settings) {
     AppSettings s = settings;
     normalizeAppSettings(s);

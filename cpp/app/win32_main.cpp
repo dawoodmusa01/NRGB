@@ -66,6 +66,7 @@
 #include <tlhelp32.h>
 
 #include "urgb/app_settings.hpp"
+#include "urgb/backend_registry.hpp"
 #include "urgb/aura_driver.hpp"
 #include "urgb/conflict.hpp"
 #include "urgb/detection.hpp"
@@ -1020,16 +1021,16 @@ void rebuildRows() {
             row.toggleEnabled =
                 controllerUsable() && !halted() && !safeMode();
             if (halted() || safeMode()) {
-                row.subtitle = "ARGB - Control stopped for safety";
+                row.subtitle = "5V ARGB - Control stopped for safety";
                 row.dot = REDC;
             } else if (g_controlActive && row.toggleOn) {
-                row.subtitle = "ARGB - RGB ON";
+                row.subtitle = "5V ARGB - RGB ON";
                 row.dot = GREEN;
             } else {
                 // Occupancy cannot be detected electrically; the
                 // footer spells this out, the row stays short enough
                 // to never run under the LED stepper.
-                row.subtitle = "ARGB - Fan or strip unknown";
+                row.subtitle = "5V ARGB - Fan or strip unknown";
                 row.dot = AMBER;
             }
         } else if (r.category == "keyboard") {
@@ -1965,6 +1966,27 @@ void paintAbout(HDC dc) {
                  "Settings, profiles and the activity log are stored "
                  "beside the app.",
                  300, 596, 16, FW_NORMAL, MUTED);
+    // Backend status, honest labels straight from the registry:
+    // identification is not support, and only the verified ASUS
+    // controller may receive a command today.
+    {
+        BackendCounts counts = backendCounts();
+        std::string line1 =
+            "Backends: " + std::to_string(counts.total) + " registered, " +
+            std::to_string(counts.partiallySupported) +
+            " partially supported, " +
+            std::to_string(counts.detectedOnly) + " detected only, " +
+            std::to_string(counts.unknown) + " unknown.";
+        drawTextLine(dc, line1, 300, 632, 15, FW_NORMAL, MUTED);
+        drawTextLine(dc,
+                     "Identification is not support. 5V ARGB (3-pin) "
+                     "and 12V RGB (4-pin) are never interchanged.",
+                     300, 660, 15, FW_NORMAL, MUTED);
+        drawTextLine(dc,
+                     "No vendor SDK DLL is bundled. Full backend and "
+                     "SDK status: docs/BACKENDS-AND-SDK.md",
+                     300, 688, 15, FW_NORMAL, MUTED);
+    }
 }
 
 void paint(HDC dc) {
@@ -2521,7 +2543,10 @@ bool pickProfileFile(bool save, std::string& path) {
         void* pvReserved; DWORD dwReserved; DWORD FlagsEx;
     };
     using Fn = BOOL(WINAPI*)(Ofn*);
-    HMODULE dll = LoadLibraryA("comdlg32.dll");
+    // System32 only: a comdlg32.dll planted beside the EXE or in the
+    // working directory must never be loaded (DLL sideloading).
+    HMODULE dll = LoadLibraryExA("comdlg32.dll", nullptr,
+                                 LOAD_LIBRARY_SEARCH_SYSTEM32);
     if (!dll) return false;
     Fn fn = nullptr;
     FARPROC proc = GetProcAddress(
@@ -3577,6 +3602,11 @@ LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
 }  // namespace
 
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmdLine, int show) {
+    // DLL search hardening for the whole process: only the app
+    // directory and System32 are searched, never the current
+    // directory or PATH (DLL sideloading protection).
+    SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_APPLICATION_DIR |
+                             LOAD_LIBRARY_SEARCH_SYSTEM32);
     // Per-monitor DPI awareness where available, so the window is
     // sharp instead of bitmap-stretched on scaled displays.
     using SetDpiContextFn = BOOL(WINAPI*)(HANDLE);

@@ -136,3 +136,23 @@ records are none of these: a recognised VID/PID is not support.
 - The app is for Windows 10/11; there is no Linux/macOS version
   (the core library is tested there, but the hardware transport is
   Windows-only).
+
+## Phase 3 backends, SDKs and security (2026-12-12)
+
+- 43 modular backends are registered (ASUS, MSI, Gigabyte, ASRock,
+  Colorful, Biostar, NZXT and every existing database family), but
+  only the verified ASUS AURA `0B05:19AF` controller may receive a
+  command, and its colour output is still hardware-UNVERIFIED.
+  Colorful and Biostar are UNKNOWN research slots. Every other
+  backend is DETECTED ONLY, UNSUPPORTED or COMPATIBLE
+  (identification only). A registry/database entry is not support.
+  Full table: `docs/BACKENDS-AND-SDK.md`.
+- No vendor SDK DLL is bundled for any brand: official SDKs exist
+  for some brands, but no redistribution licence was verified, so
+  the bundling gate stays closed.
+- There is no plugin system and no auto-updater; the security policy
+  module refuses unsigned/unpinned DLL loads and unsigned remote
+  code if either is ever proposed. DLL search is restricted to the
+  app directory and System32.
+- Physical hardware verification is still PENDING for every claim
+  above; Phase 3 did no PC test and sent no colour command.

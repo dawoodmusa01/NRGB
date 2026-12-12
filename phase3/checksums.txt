@@ -1,0 +1,5 @@
+ed4d448252083e72a8a42b94fdfbcc734d3a2555d51fdc07e8ad0998e383a8a5  argb-app/dist/NRGB-Setup.exe
+aa492cbd67ca0384c52f15ef0bbea560f3e4847f0938af8b5fb10331057e6810  argb-app/dist/windows/NRGB.exe
+df73b3ada061247cf0e24d257f248c93cf0f5e99d161dca5a9fcaf86d09039e9  argb-app/dist/windows/NRGB-core.exe
+0102c4d8b3d70d7978bd4caf43d9bd8e083ac9eb6efcbb0ea6fbb8f755fcb0fb  your_files/NRGB-portable.zip
+18660db0669211ceb4a8b58d832ab9f9d537b871fa67fe3a9060ed3a11d8a47b  your_files/NRGB-project.zip

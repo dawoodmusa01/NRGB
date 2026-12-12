@@ -62,6 +62,21 @@ individually. Only selected devices are changed.
   controlled. There are no RAM/SMBus writes, no PawnIO installation,
   and no admin service for RAM access.
 
+## Universal backends (Phase 3)
+
+Every brand sits behind one modular backend registry: ASUS, MSI,
+Gigabyte, ASRock, Colorful, Biostar, NZXT and all existing database
+families — 43 backends with honest labels (SUPPORTED / PARTIALLY
+SUPPORTED / DETECTED ONLY / UNSUPPORTED / COMPATIBLE
+(identification only) / UNKNOWN). Only the verified ASUS AURA
+`0B05:19AF` controller is PARTIALLY SUPPORTED and may receive a
+command; Colorful and Biostar are UNKNOWN research slots; the rest
+are identification-only and never receive commands. No vendor SDK
+DLL is bundled (no redistribution licence verified). 5V ARGB
+(3-pin, addressable) and 12V RGB (4-pin, analog) are separate types
+and are never interchanged. Full backend table, SDK licensing
+check and security policy: `docs/BACKENDS-AND-SDK.md`.
+
 ## Effects
 
 Two different catalogues exist; do not confuse them:

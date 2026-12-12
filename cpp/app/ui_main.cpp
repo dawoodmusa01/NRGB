@@ -1264,9 +1264,9 @@ int main(int argc, char** argv) {
                         ? "Onboard RGB - RGB ON"
                         : "Onboard RGB - Controller detected";
             else if (row.category == "argb-header")
-                statusText = bad ? "ARGB - Control stopped for safety"
-                    : core.controlActive && toggleOn ? "ARGB - RGB ON"
-                    : "ARGB - Fan or strip unknown";
+                statusText = bad ? "5V ARGB - Control stopped for safety"
+                    : core.controlActive && toggleOn ? "5V ARGB - RGB ON"
+                    : "5V ARGB - Fan or strip unknown";
             else if (row.category == "keyboard")
                 statusText = "USB - Unsupported, no commands are sent";
             else if (row.category == "mouse")

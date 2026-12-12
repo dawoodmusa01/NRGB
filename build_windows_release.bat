@@ -164,6 +164,8 @@ copy /Y data\device-database.json "%DEST%\data\" >nul || exit /b 1
 copy /Y data\research-catalog.json "%DEST%\data\" >nul || exit /b 1
 copy /Y docs\USER-MANUAL.md "%DEST%\docs\" >nul || exit /b 1
 copy /Y docs\KNOWN-LIMITATIONS.md "%DEST%\docs\" >nul || exit /b 1
+copy /Y docs\BACKENDS-AND-SDK.md "%DEST%\docs\" >nul || exit /b 1
+copy /Y docs\HARDWARE-MATRIX.md "%DEST%\docs\" >nul || exit /b 1
 copy /Y "docs\RELEASE-NOTES-v%NRGB_VERSION%.md" "%DEST%\docs\" >nul || exit /b 1
 copy /Y LICENSE "%DEST%\LICENSE" >nul || exit /b 1
 copy /Y VERSION "%DEST%\VERSION" >nul || exit /b 1

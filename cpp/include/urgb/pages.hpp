@@ -1,5 +1,6 @@
 #pragma once
 #include "urgb/app_settings.hpp"
+#include "urgb/backend_registry.hpp"
 #include "urgb/effects.hpp"
 #include "urgb/profiles.hpp"
 #include "urgb/ui_model.hpp"
@@ -136,6 +137,35 @@ struct CompatibilityPage {
 };
 
 CompatibilityPage buildCompatibilityPage(const SelectionManager& selection);
+
+// --- Backend status (Compatibility page, Phase 3) ---------------------
+// One honest row per modular backend, grouped for display by category
+// and brand. RAM never appears. The label is the registry label
+// verbatim: identification is never dressed up as support, and the
+// voltage legend keeps 5V ARGB and 12V RGB visibly separate.
+struct BackendStatusRow {
+    std::string brand;
+    std::string ecosystem;
+    std::string category;      // first category, for grouping
+    std::string labelText;     // SUPPORTED / DETECTED ONLY / UNKNOWN...
+    std::string protocolText;
+    std::string sdkText;       // "No SDK bundled" / SDK name + gate state
+    bool mayCommand = false;
+    bool hardwareVerified = false;
+    std::string note;
+};
+struct BackendStatusPage {
+    std::vector<BackendStatusRow> rows;  // RAM excluded, always
+    BackendCounts counts;
+    std::string voltageLegend =
+        "5V ARGB (3-pin, addressable) and 12V RGB (4-pin, analog) "
+        "are different interfaces and are never interchanged.";
+    std::string honestyNote =
+        "Identification is not support: only a verified-protocol "
+        "SUPPORTED / PARTIALLY SUPPORTED backend may receive a "
+        "hardware command.";
+};
+BackendStatusPage buildBackendStatusPage();
 
 // --- Settings ---------------------------------------------------------------
 enum class SettingKind { Toggle, Choice, Number };

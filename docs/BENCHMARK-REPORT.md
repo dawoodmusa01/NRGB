@@ -127,3 +127,27 @@ ThreadSanitizer (no leaks, no races reported).
 - Installer run on Windows (NSIS script unchanged in behaviour:
   licence first, desktop/startup/launch optional and default off,
   per-user, no admin).
+
+## Phase 3 addendum (2026-12-12, same VM method, medians of 3)
+
+Backend registry added; Phase 2 numbers compared, no regression
+beyond noise. Raw logs: `phase3/benchmark-run*.log`.
+
+| Measurement | Phase 2 after | Phase 3 | Change |
+| --- | ---: | ---: | --- |
+| Rainbow frame, 120 LEDs | 0.0030 ms | 0.0026 ms | same/faster (noise) |
+| Rainbow frame, 360 LEDs | 0.0083 ms | 0.0079 ms | same/faster (noise) |
+| Database load | 4.817 ms | 4.784 ms | unchanged |
+| Detection scan, 32 HID | 0.0183 ms | 0.0186 ms | unchanged (noise) |
+| Vendor-process match, 300 names | 0.0423 ms | 0.0431 ms | about 2% (catalogue 16 -> 25 apps) |
+| Identical static apply x100 writes | 2 | 2 | unchanged |
+| RSS after database load | 7948 kB | 7960 kB | about the same |
+| RSS at benchmark end | 8324 kB | 8588 kB | registry + benchmark code resident |
+| Backend registry build (43 backends, once) | — | 0.138 ms | new, one-time |
+| Registry find + identify | — | 0.34 us per pair | new |
+| Command authorisation | — | about 7 ns | new |
+| Backend status page build | — | about 0.04 ms | new |
+| SHA-256, 1 KiB | — | about 8.2 us | new, policy checks only |
+
+Tests: 972 checks (758 + 214 Phase 3), ctest 12/12 Debug and
+Release. Windows and real-hardware numbers remain UNVERIFIED.

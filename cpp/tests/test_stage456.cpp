@@ -215,8 +215,11 @@ int main(int argc, char** argv) {
     }
 
     // --- Stage 5: conflict ---
-    CHECK(vendorAppCatalogue().size() == 16,
-          "vendor catalogue 14 RGB apps + Afterburner/RTSS companion");
+    // Phase 3 expanded the catalogue to every backend brand
+    // (Colorful, Biostar, Lian Li, Thermaltake, HyperX, Glorious,
+    // Bloody, Alienware, VIA/QMK): 23 RGB apps + 2 companions.
+    CHECK(vendorAppCatalogue().size() == 25,
+          "vendor catalogue 23 RGB apps + Afterburner/RTSS companion");
     bool allApps = true;
     for (const char* n : {"MSI Center", "Mystic Light", "Armoury Crate",
                           "ASUS Aura Services", "Gigabyte Control Center",

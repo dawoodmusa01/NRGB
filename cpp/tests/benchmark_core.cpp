@@ -5,6 +5,9 @@
 //   /tmp/benchmark_core data/device-database.json
 // Hardware ko kuch nahi likhta; sirf CPU/memory naapta hai.
 #include "urgb/aura_driver.hpp"
+#include "urgb/backend_registry.hpp"
+#include "urgb/pages.hpp"
+#include "urgb/security.hpp"
 #include "urgb/conflict.hpp"
 #include "urgb/detection.hpp"
 #include "urgb/device_database.hpp"
@@ -347,6 +350,51 @@ int main(int argc, char** argv) {
                     rssBefore, rssKb(), ec ? (size_t)0 : (size_t)size,
                     (size_t)size1, sink);
         fs::remove(file); fs::remove(file.string() + ".1");
+    }
+    // Phase 3 backend registry overhead: one-time build, lookups,
+    // identification, command authorisation and status-page build.
+    {
+        auto t0 = Clock::now();
+        const auto& reg = backendRegistry();
+        double buildMs = msSince(t0);
+        BackendCounts counts = backendCounts();
+        const int reps = 20000;
+        t0 = Clock::now();
+        size_t sink = 0;
+        for (int i = 0; i < reps; ++i) {
+            const BackendDescriptor* b = findBackend("msi-mystic-light");
+            sink += b ? b->exactIds.size() : 0;
+            const BackendDescriptor* id = identifyBackend(0x0B05, 0x19AF);
+            sink += id ? 1 : 0;
+        }
+        double lookupMs = msSince(t0);
+        DeviceRecord dev = benchAuraRecord();
+        const BackendDescriptor* asus = findBackend("asus-aura-verified");
+        std::string err;
+        t0 = Clock::now();
+        int allowed = 0;
+        for (int i = 0; i < reps; ++i)
+            if (authorizeBackendCommand(*asus, dev, err)) ++allowed;
+        double authMs = msSince(t0);
+        t0 = Clock::now();
+        size_t rows = 0;
+        for (int i = 0; i < 200; ++i) rows += buildBackendStatusPage().rows.size();
+        double pageMs = msSince(t0);
+        std::printf("backend registry: %zu backends, build %.4f ms, "
+                    "find+identify x%d %.3f ms (%.4f us each), "
+                    "authorize x%d %.3f ms, status page x200 %.3f ms, "
+                    "mayCommand=%d sdkBundled=%d sink=%zu rows=%zu "
+                    "allowed=%d\n",
+                    reg.size(), buildMs, reps, lookupMs,
+                    lookupMs * 1000.0 / reps, reps, authMs, pageMs,
+                    counts.mayCommand, counts.sdkBundled, sink, rows,
+                    allowed);
+        std::printf("sha256 1KiB x1000: ");
+        std::string blob(1024, 'x');
+        t0 = Clock::now();
+        size_t h = 0;
+        for (int i = 0; i < 1000; ++i) h += sha256Hex(blob).size();
+        std::printf("%.3f ms (sink=%zu)\n", msSince(t0), h);
     }
     std::printf("RSS end: %ld kB\n", rssKb());
     return 0;

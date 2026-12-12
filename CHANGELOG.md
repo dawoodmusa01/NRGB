@@ -9,6 +9,35 @@ compatibility.
      the N/RGB UI (2026-12-12). -->
 
 ## [Unreleased]
+- Universal modular backends (Phase 3, 2026-12-12): one backend
+  registry for ASUS, MSI, Gigabyte, ASRock, Colorful, Biostar, NZXT
+  and every existing database family (43 backends: 0 SUPPORTED,
+  1 PARTIALLY SUPPORTED — the verified ASUS AURA 0B05:19AF
+  controller — 34 DETECTED ONLY, 4 UNSUPPORTED incl. RAM out of
+  scope, 2 COMPATIBLE (identification only), 2 UNKNOWN for
+  Colorful/Biostar research slots). Identification is not support:
+  the command gate requires a verified protocol and the exact
+  verified controller, so exactly one backend may send commands and
+  its colour output remains hardware-UNVERIFIED. SDK licensing check
+  documented in docs/BACKENDS-AND-SDK.md: official SDKs exist for
+  some brands, no redistribution licence was verified, no vendor
+  DLL is bundled and the bundling gate refuses until one is. 5V
+  ARGB (3-pin, addressable) and 12V RGB (4-pin, analog) are separate
+  types with voltage-labelled UI and mismatch/unknown refusal.
+  Security: DLL search restricted to app dir + System32
+  (SetDefaultDllDirectories; comdlg32 loaded from System32 only),
+  plugin/DLL/update policy gates (signature + pinned SHA-256,
+  HTTPS, user-initiated; unsigned remote code refused), path
+  traversal and input validation, in-tree SHA-256. Vendor-conflict
+  catalogue widened to every backend brand (23 RGB apps +
+  Afterburner/RTSS companions); safe-mode rules unchanged (unknown
+  ownership = no write, no auto-resume, vendor apps never
+  terminated, motherboard fault = halt, no retry). Backend status
+  page model + About-page backend summary (English, RAM never
+  shown). 214 new Phase 3 checks; 972 checks total, ctest 12/12
+  Debug and Release. Registry overhead measured (build ~0.14 ms
+  once, lookup ~0.34 us); Phase 2 performance did not regress.
+  No PC test, no colour command; hardware PENDING/UNVERIFIED.
 - Low-resource & performance optimization (Phase 2, 2026-12-12):
   measured before/after on the Linux VM simulation (Windows and
   hardware numbers remain UNVERIFIED; no PC test, no colour

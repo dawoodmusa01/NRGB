@@ -95,6 +95,10 @@ Source: "..\docs\USER-MANUAL.md"; DestDir: "{app}\docs"; \
     Flags: ignoreversion
 Source: "..\docs\KNOWN-LIMITATIONS.md"; DestDir: "{app}\docs"; \
     Flags: ignoreversion
+Source: "..\docs\BACKENDS-AND-SDK.md"; DestDir: "{app}\docs"; \
+    Flags: ignoreversion
+Source: "..\docs\HARDWARE-MATRIX.md"; DestDir: "{app}\docs"; \
+    Flags: ignoreversion
 Source: "..\docs\RELEASE-NOTES-v{#MyAppVersion}.md"; \
     DestDir: "{app}\docs"; Flags: ignoreversion
 

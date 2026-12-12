@@ -98,6 +98,8 @@ Section "N/RGB (required)" SecMain
   SetOutPath "$INSTDIR\docs"
   File "..\docs\USER-MANUAL.md"
   File "..\docs\KNOWN-LIMITATIONS.md"
+  File "..\docs\BACKENDS-AND-SDK.md"
+  File "..\docs\HARDWARE-MATRIX.md"
   File "..\docs\RELEASE-NOTES-v${APP_VERSION}.md"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateDirectory "$SMPROGRAMS\N-RGB"

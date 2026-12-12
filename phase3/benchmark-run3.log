@@ -1,0 +1,27 @@
+RSS start: 3672 kB
+effects rainbow  120 LEDs: 0.0026 ms/frame avg (5000 frames, sink=637560)
+effects meteor   120 LEDs: 0.0121 ms/frame avg (5000 frames, sink=211724)
+effects wave     120 LEDs: 0.0119 ms/frame avg (5000 frames, sink=733280)
+effects custom   120 LEDs: 0.0003 ms/frame avg (5000 frames, sink=531140)
+effects rainbow  360 LEDs: 0.0081 ms/frame avg (5000 frames, sink=637560)
+effects meteor   360 LEDs: 0.0362 ms/frame avg (5000 frames, sink=211724)
+effects wave     360 LEDs: 0.0344 ms/frame avg (5000 frames, sink=733280)
+effects custom   360 LEDs: 0.0004 ms/frame avg (5000 frames, sink=531140)
+database load: 4.707 ms avg (4 verified + 494 identification records)
+profile save (20 devices, atomic+fsync): 0.176 ms avg
+profile load (20 devices): 0.070 ms avg
+sizeof: DeviceRecord=408 SafetySupervisor=120 SelectionManager=312 EffectsEngine=72
+RSS database load ke baad: 8004 kB (4+494 records memory mein)
+detection scan (32 HID, full database): 0.0192 ms avg (35 rows, 200 enumerations)
+vendor process match (300 names): 0.0443 ms avg (2 matches)
+no-device scan (no transport): 0.0012 ms avg
+HID identical static apply x100: 0.139 ms total, 2 writes, 1 enumerations, 1 opens
+HID alternating colour apply x100: 0.163 ms total, 200 writes, 0 enumerations, 100 opens
+HID identical direct apply x20 (3x60 LEDs): 0.031 ms total, 10 writes, 0 enumerations, 1 opens
+logger 20000 info lines: 12.470 ms caller, 12.573 ms caller+flush, recent ring 500, RSS 8004 -> 8176 kB
+logger file size after 20000 lines: 928890 bytes (rotation cap applies)
+idle wait 500 ms: wall 500.1 ms, process CPU 0.04 ms (0.01% of one core)
+prolonged session (20000 frames + 50000 log lines): RSS 8368 -> 8384 kB, log files 105420 + 262140 bytes, sink=2550240
+backend registry: 43 backends, build 0.1335 ms, find+identify x20000 6.800 ms (0.3400 us each), authorize x20000 0.150 ms, status page x200 4.766 ms, mayCommand=1 sdkBundled=0 sink=900000 rows=8400 allowed=20000
+sha256 1KiB x1000: 9.062 ms (sink=64000)
+RSS end: 8584 kB

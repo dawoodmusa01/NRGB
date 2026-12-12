@@ -186,9 +186,9 @@ def slider(c,x,y,w,frac):
 
 DEVICES=[
  ("Motherboard","Onboard RGB - Controller detected",icon_chip,AMBER,True,True,False),
- ("ARGB Header 1","ARGB - Fan or strip unknown",icon_header,AMBER,True,True,True),
- ("ARGB Header 2","ARGB - Fan or strip unknown",icon_header,AMBER,True,True,True),
- ("ARGB Header 3","ARGB - Fan or strip unknown",icon_header,AMBER,True,True,True),
+ ("ARGB Header 1","5V ARGB - Fan or strip unknown",icon_header,AMBER,True,True,True),
+ ("ARGB Header 2","5V ARGB - Fan or strip unknown",icon_header,AMBER,True,True,True),
+ ("ARGB Header 3","5V ARGB - Fan or strip unknown",icon_header,AMBER,True,True,True),
  ("Keyboard","USB - Unsupported, no commands are sent",icon_keyboard,RED,False,False,False),
  ("Mouse","USB - Detected only, lighting test pending",icon_mouse,AMBER,False,False,False),
 ]
@@ -378,8 +378,9 @@ for (name,sub,fn,col,on,enabled,is_header),reason in zip(DEVICES,reasons):
     c.text((842,y+10),"Yes" if enabled else "No",font(15,med=True))
     c.text((968,y+10),reason,font(12.5),fill=MUTED)
     y+=76; c.line([(276,y-14),(1220,y-14)],(28,35,70),1)
-c.text((248,692),"Unknown or unverified hardware never receives a command.",font(14.5),fill=MUTED)
-c.text((248,718),"A device becomes supported only after real hardware testing.",font(14.5),fill=MUTED)
+c.text((248,688),"Backends: 43 registered \u2022 1 partially supported (ASUS AURA) \u2022 34 detected only \u2022 2 unknown (Colorful, Biostar)",font(14.5,semi=True),fill=TEXT)
+c.text((248,716),"Identification is not support \u2014 unknown or unverified hardware never receives a command.",font(14.5),fill=MUTED)
+c.text((248,744),"5V ARGB (3-pin, addressable) and 12V RGB (4-pin, analog) are never interchanged. No vendor SDK DLL is bundled.",font(14.5),fill=AMBER)
 c.save("04-compatibility.png")
 
 # 5 Settings
@@ -444,7 +445,8 @@ c.text((753,382),"no account, no telemetry, no advertisements.",font(15.5),fill=
 card(c,[448,438,1058,756])
 points=["Motherboard safety comes first","Only detected devices are shown",
  "Unknown hardware never receives a command",
- "Keyboard: unsupported  \u2022  Mouse: detected only","Hardware test pending"]
+ "43 backends \u2022 1 partially supported \u2022 identification is not support",
+ "5V ARGB and 12V RGB are never interchanged \u2022 Hardware test pending"]
 y=458
 for p in points:
     c.ellipse([482,y+6,494,y+18],fill=GREEN)

@@ -50,6 +50,33 @@ const std::vector<VendorAppInfo>& vendorAppCatalogue() {
          {"NZXT CAM Service"}, {"fan", "motherboard"}},
         {"Windows Dynamic Lighting", "Microsoft", {"DynamicLighting"},
          {}, {"keyboard", "mouse", "motherboard"}},
+        // Phase 3: every backend brand has a conflict-catalogue entry
+        // so ownership checks can name the vendor app. Identification
+        // only: a running app is still not a conflict by itself, and
+        // no entry here is ever terminated/disabled/uninstalled.
+        // Process names marked unverified are catalogue hints, not
+        // hardware-verified facts.
+        {"Colorful iGame Center", "Colorful", {"iGameCenter"},
+         {}, {"motherboard", "gpu"}, true,
+         "identification only; process name not hardware-verified"},
+        {"Biostar Vivid LED DJ", "Biostar", {"VividLedDj", "RGBSync"},
+         {}, {"motherboard"}, true,
+         "identification only; process name not hardware-verified"},
+        {"L-Connect", "Lian Li", {"L-Connect", "LConnect"},
+         {}, {"fan", "controller"}},
+        {"TT RGB Plus", "Thermaltake", {"TTRGBPlus"},
+         {}, {"fan", "controller"}},
+        {"NGENUITY", "HyperX", {"NGENUITY", "HyperXNGenuity"},
+         {}, {"keyboard", "mouse", "headset"}},
+        {"Glorious CORE", "Glorious", {"GloriousCore"},
+         {}, {"mouse", "keyboard"}},
+        {"Bloody KeyDominator", "Bloody", {"KeyDominator", "Bloody7"},
+         {}, {"keyboard", "mouse"}},
+        {"Alienware Command Center", "Alienware",
+         {"AlienwareCommandCenter"}, {}, {"laptop", "keyboard", "mouse"}},
+        {"VIA / QMK Configurator", "Keychron", {"VIA", "QMKToolbox"},
+         {}, {"keyboard"}, true,
+         "keymap tool; lighting ownership still needs evidence"},
         // Companion apps: RGB nahi chalatin, is liye conflict kabhi nahi.
         // Dawood ki khaas hidayat: MSI Afterburner ke saath bilkul
         // conflict na ho — app us ke saath chalegi, usay band nahi

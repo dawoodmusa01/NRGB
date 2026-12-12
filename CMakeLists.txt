@@ -79,6 +79,8 @@ add_library(urgb_core
     cpp/src/app_settings.cpp
     cpp/src/pages.cpp
     cpp/src/tray.cpp
+    cpp/src/backend_registry.cpp
+    cpp/src/security.cpp
 )
 target_include_directories(urgb_core PUBLIC cpp/include)
 nrgb_apply_warnings(urgb_core)
@@ -200,6 +202,7 @@ if(NRGB_BUILD_TESTS)
     nrgb_add_test(nrgb_hardening_tests cpp/tests/test_hardening.cpp)
     nrgb_add_test(nrgb_simulation_tests cpp/tests/test_simulation.cpp)
     nrgb_add_test(nrgb_optimization_tests cpp/tests/test_optimization.cpp)
+    nrgb_add_test(nrgb_phase3_tests cpp/tests/test_phase3.cpp)
 endif()
 
 # ---------------------------------------------------------------------------
@@ -218,6 +221,7 @@ endif()
 install(FILES data/device-database.json data/research-catalog.json
         DESTINATION data)
 install(FILES docs/USER-MANUAL.md docs/KNOWN-LIMITATIONS.md
+              docs/BACKENDS-AND-SDK.md docs/HARDWARE-MATRIX.md
               docs/RELEASE-NOTES-v${NRGB_VERSION}.md
         DESTINATION docs)
 install(FILES LICENSE VERSION CHANGELOG.md DESTINATION .)

@@ -147,6 +147,25 @@ as no-RGB where applicable, for completeness. An entry becomes a
 database record only after per-model research; it becomes supported
 only after a real hardware test.
 
+## Phase 3 backend registry (2026-12-12)
+
+All brands now sit behind one modular backend registry
+(`cpp/include/urgb/backend_registry.hpp`, full table and SDK
+licensing check in `docs/BACKENDS-AND-SDK.md`): 43 backends —
+0 SUPPORTED, 1 PARTIALLY SUPPORTED (the verified ASUS AURA
+`0B05:19AF` controller, colour output still hardware-UNVERIFIED),
+34 DETECTED ONLY, 4 UNSUPPORTED (including RAM, out of scope),
+2 COMPATIBLE (identification only), 2 UNKNOWN (Colorful and
+Biostar motherboard backends are research-scope slots with no
+verified identification or protocol). ASUS, MSI, Gigabyte, ASRock
+and NZXT motherboard/peripheral families are DETECTED ONLY:
+identification by exact VID/PID, no protocol verified here, no
+command ever sent. No vendor SDK DLL is bundled for any brand
+(redistribution licence not verified; see the SDK doc). 5V ARGB
+(3-pin, addressable) and 12V RGB (4-pin, analog) are separate types
+with mismatch/unknown refusal. Hardware remains PENDING/UNVERIFIED;
+no PC test and no colour command were done in Phase 3.
+
 ## Hardware test checklist
 
 1. Run the standalone Win32 build on the PC; visual comparison of
