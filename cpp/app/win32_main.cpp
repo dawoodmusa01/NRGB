@@ -105,22 +105,24 @@ namespace fs = std::filesystem;
 
 namespace {
 
-// ---- palette (approved redesign) ----
-const COLORREF BG      = RGB(9, 13, 27);
-const COLORREF SIDEBAR = RGB(12, 18, 34);
-const COLORREF CARD    = RGB(17, 24, 43);
-const COLORREF CARD2   = RGB(13, 21, 40);
-const COLORREF BORDER  = RGB(34, 45, 73);
-const COLORREF TEXT    = RGB(237, 241, 255);
-const COLORREF MUTED   = RGB(137, 148, 179);
-const COLORREF PURPLE  = RGB(129, 120, 237);
-const COLORREF PURPLE2 = RGB(32, 35, 69);
-const COLORREF GREEN   = RGB(112, 227, 165);
+// ---- palette (Dawood design, index.html tokens) ----
+// --bg #0A0F1F, --surface #111834, --line #1D2547,
+// --text #E7E9F4, --muted #8890B0, --accent #8B5CF6, radius 14.
+const COLORREF BG      = RGB(10, 15, 31);
+const COLORREF SIDEBAR = RGB(10, 15, 31);
+const COLORREF CARD    = RGB(17, 24, 52);
+const COLORREF CARD2   = RGB(10, 15, 31);
+const COLORREF BORDER  = RGB(29, 37, 71);
+const COLORREF TEXT    = RGB(231, 233, 244);
+const COLORREF MUTED   = RGB(136, 144, 176);
+const COLORREF PURPLE  = RGB(139, 92, 246);
+const COLORREF PURPLE2 = RGB(32, 27, 63);
+const COLORREF GREEN   = RGB(52, 211, 153);
 const COLORREF AMBER   = RGB(245, 176, 65);
 const COLORREF REDC    = RGB(248, 113, 113);
-const COLORREF GREY    = RGB(41, 53, 80);
+const COLORREF GREY    = RGB(29, 37, 71);
 
-const int SW = 218;              // sidebar width
+const int SW = 220;              // sidebar width
 const int DW = 1280, DH = 820;   // design canvas, scaled to window
 const UINT WM_TRAY = WM_APP + 1;
 const int TIMER_APPLY = 1;
@@ -1267,30 +1269,13 @@ void chevron(HDC dc, int cx, int cy, COLORREF c, bool up) {
 
 // ---- icons (drawn, one consistent style) ----
 void iconLogo(HDC dc, int x, int y, int s) {
-    // N logo: two uprights and a diagonal, cyan blending to violet,
-    // drawn as short segments so the colour flows.
-    int lw = std::max(3, s / 7);
-    POINT tl{x + lw / 2, y + lw / 2};
-    POINT bl{x + lw / 2, y + s - lw / 2};
-    POINT tr{x + s - lw / 2, y + lw / 2};
-    POINT br{x + s - lw / 2, y + s - lw / 2};
-    const COLORREF cyan = RGB(56, 189, 248);
-    const COLORREF violet = RGB(139, 92, 255);
-    const int steps = 28;
-    for (int i = 0; i < steps; i++) {
-        double t0 = (double)i / steps, t1 = (double)(i + 1) / steps;
-        COLORREF c = blend(cyan, violet, (t0 + t1) / 2);
-        auto lerp = [](POINT a, POINT b, double t) {
-            return POINT{(int)std::lround(a.x + (b.x - a.x) * t),
-                         (int)std::lround(a.y + (b.y - a.y) * t)};
-        };
-        POINT l0 = lerp(bl, tl, t0), l1 = lerp(bl, tl, t1);
-        POINT r0 = lerp(br, tr, t0), r1 = lerp(br, tr, t1);
-        line(dc, l0.x, l0.y, l1.x, l1.y, c, lw);
-        line(dc, r0.x, r0.y, r1.x, r1.y, c, lw);
-        POINT d0 = lerp(tl, br, t0), d1 = lerp(tl, br, t1);
-        line(dc, d0.x, d0.y, d1.x, d1.y, c, lw);
-    }
+    // Design logo: solid accent rounded square, dark N.
+    rrect(dc, x, y, s, s, s / 4, PURPLE, PURPLE);
+    int lw = std::max(3, s / 8);
+    int pad = s / 4;
+    line(dc, x + pad, y + s - pad, x + pad, y + pad, BG, lw);
+    line(dc, x + s - pad, y + s - pad, x + s - pad, y + pad, BG, lw);
+    line(dc, x + pad, y + pad, x + s - pad, y + s - pad, BG, lw);
 }
 void iconHome(HDC dc, int cx, int cy, COLORREF c) {
     POINT roof[3] = {{cx - 11, cy - 1}, {cx, cy - 12}, {cx + 11, cy - 1}};
@@ -1313,8 +1298,10 @@ void iconInfo(HDC dc, int cx, int cy, COLORREF c) {
     ellipse(dc, cx - 1, cy - 6, 3, 3, c, c, 1);
     fillRectC(dc, {cx - 1, cy - 1, cx + 2, cy + 6}, c);
 }
-void iconDev(HDC dc, int kind, int cx, int cy) {
-    COLORREF c = RGB(167, 139, 250);
+void iconDev(HDC dc, int kind, int cx, int cy, bool grayed = false) {
+    // Unsupported / not controllable devices are gray (design
+    // .card.disabled), supported ones keep the accent.
+    COLORREF c = grayed ? RGB(90, 96, 120) : PURPLE;
     if (kind == 0) {  // chip
         rrect(dc, cx - 10, cy - 10, 20, 20, 3, CARD2, c);
         rrect(dc, cx - 4, cy - 4, 8, 8, 2, CARD2, c);
@@ -1410,7 +1397,7 @@ void slider(HDC dc, int x, int y, int w, int pct) {
     if (fw > 8) {
         // Violet gradient fill, light at the knob end.
         for (int i = 0; i < fw; i += 3) {
-            COLORREF c = blend(RGB(104, 92, 230), RGB(177, 140, 255),
+            COLORREF c = blend(PURPLE, PURPLE,
                                (double)i / std::max(1, w));
             int inset = (i < 6 || fw - i < 6) ? 1 : 0;
             fillRectC(dc, {x + i, y + inset, x + std::min(fw, i + 3),
@@ -1548,11 +1535,6 @@ std::string statusSub() {
                "Lighting is not verified yet.";
     return "Changes apply only to the selected channels.";
 }
-std::string runningWord() {
-    if (halted() || safeMode()) return "Stopped";
-    if (!g_effectsEnabled) return "Paused";
-    return "Running";
-}
 // Top pill wording (stage-1 UI): the app state, not just a dot.
 std::string appRunningWord() {
     if (halted() || safeMode()) return "App Stopped";
@@ -1565,9 +1547,47 @@ COLORREF runningColor() {
     return GREEN;
 }
 
+
+// Design signature: 36-segment LED strip live preview. Preview only;
+// it sends nothing and mirrors the chosen effect/colour/brightness.
+void ledStripPreview(HDC dc, int x, int y, int w, int h) {
+    const int n = 36, gap = 4;
+    int seg = (w - gap * (n - 1)) / n;
+    RgbColor base = currentColor();
+    double bright = g_brightness / 100.0;
+    for (int i = 0; i < n; i++) {
+        double r = base.r, g = base.g, b = base.b, k = 1.0;
+        if (g_effect == "rainbow" || g_effect == "spectrum" ||
+            g_effect == "wave") {
+            double hue = (double)i / n;
+            double xx = 1.0 - std::fabs(std::fmod(hue * 6.0, 2.0) - 1.0);
+            double rr = 0, gg = 0, bb = 0;
+            switch ((int)(hue * 6.0) % 6) {
+                case 0: rr = 1; gg = xx; break;
+                case 1: rr = xx; gg = 1; break;
+                case 2: gg = 1; bb = xx; break;
+                case 3: gg = xx; bb = 1; break;
+                case 4: rr = xx; bb = 1; break;
+                default: rr = 1; bb = xx; break;
+            }
+            r = rr * 255; g = gg * 255; b = bb * 255;
+        } else if (g_effect == "breathing" || g_effect == "pulse") {
+            k = 0.35 + 0.65 * (0.5 + 0.5 * std::sin(i * 0.55));
+        } else if (g_effect == "comet" || g_effect == "meteor") {
+            k = i > n - 9 ? (i - (n - 9)) / 8.0 : 0.05;
+        } else if (g_effect == "off") {
+            k = 0.0;
+        }
+        COLORREF c = RGB((int)std::lround(r * bright * k),
+                         (int)std::lround(g * bright * k),
+                         (int)std::lround(b * bright * k));
+        if (k == 0.0) c = RGB(34, 34, 34);
+        rrect(dc, x + i * (seg + gap), y, seg, h, 3, c, c);
+    }
+}
 void paintTooltip(HDC dc);
 void paintHome(HDC dc) {
-    drawTextLine(dc, "Control Center", 246, 16, 24, FW_BOLD, TEXT);
+    drawTextLine(dc, "Dashboard", 246, 16, 24, FW_BOLD, TEXT);
     drawTextLine(dc, "ASUS motherboards only for now - other motherboards "
                  "coming soon  |  Sync Center: selected devices only", 246, 44, 13,
                  FW_NORMAL, MUTED);
@@ -1589,8 +1609,8 @@ void paintHome(HDC dc) {
     }
 
     // status card
-    cardShadow(dc, 246, 64, 1006, 96, 16);
-    rrect(dc, 246, 64, 1006, 96, 16, CARD, BORDER);
+    cardShadow(dc, 246, 64, 1006, 96, 14);
+    rrect(dc, 246, 64, 1006, 96, 14, CARD, BORDER);
     bool bad = halted() || safeMode();
     bool warn = !g_controllerPresent || !g_probeOk || !g_effectsEnabled;
     COLORREF iconBg = bad ? RGB(61, 24, 24) : warn ? RGB(61, 48, 20)
@@ -1625,10 +1645,11 @@ void paintHome(HDC dc) {
     drawTextRect(dc, g_activeProfile, {1050, 116, 1178, 140}, 16,
                  FW_NORMAL, TEXT, false);
     chevron(dc, 1196, 126, MUTED, g_profileOpen);
+    ledStripPreview(dc, 276, 148, 948, 7);
 
     // devices card: dynamic rows, only detected devices
-    cardShadow(dc, 246, 176, 540, 612, 16);
-    rrect(dc, 246, 176, 540, 612, 16, CARD, BORDER);
+    cardShadow(dc, 246, 176, 540, 612, 14);
+    rrect(dc, 246, 176, 540, 612, 14, CARD, BORDER);
     drawTextLine(dc, "Devices", 274, 194, 21, FW_BOLD, TEXT);
     drawTextRect(dc,
                  std::to_string(g_rows.size()) +
@@ -1662,18 +1683,22 @@ void paintHome(HDC dc) {
         RECT rr = rowRect(i);
         if (rr.bottom <= ROWS_TOP || rr.top >= ROWS_BOTTOM) continue;
         int cy = (rr.top + rr.bottom) / 2;
-        bool rowHot = hoverIn(rr);
+        bool grayed = !row.toggleEnabled && !row.toggleOn;
+        bool rowHot = !grayed && hoverIn(rr);
         rrect(dc, rr.left, rr.top, rr.right - rr.left, rr.bottom - rr.top,
-              11, rowHot ? blend(CARD2, PURPLE, 0.07) : CARD2,
+              11, grayed ? blend(CARD2, RGB(90, 96, 120), 0.08)
+                 : rowHot ? blend(CARD2, PURPLE, 0.07) : CARD2,
               rowHot ? blend(BORDER, PURPLE, 0.45) : BORDER);
         rrect(dc, 274, cy - 24, 48, 48, 12, CARD, CARD);
-        iconDev(dc, row.icon, 298, cy);
+        iconDev(dc, row.icon, 298, cy, grayed);
         drawTextLine(dc, row.name, 338, cy - 20, 18, FW_BOLD,
-                     row.toggleEnabled || row.toggleOn ? TEXT : MUTED);
-        ellipse(dc, 338, cy + 9, 8, 8, row.dot, row.dot, 1);
+                     grayed ? RGB(110, 116, 140) : TEXT);
+        COLORREF dot = grayed ? RGB(90, 96, 120) : row.dot;
+        ellipse(dc, 338, cy + 9, 8, 8, dot, dot, 1);
         int subRight = row.isHeader ? 545 : 695;
         drawTextRect(dc, row.subtitle, {354, cy + 3, subRight, cy + 23}, 13,
-                     FW_NORMAL, MUTED, false);
+                     FW_NORMAL,
+                     grayed ? RGB(96, 102, 128) : MUTED, false);
         if (row.isHeader) {
             // LED-count stepper: 1..120, saved, used by Direct frames.
             drawTextLine(dc, "LEDs", 552, cy - 8, 12, FW_NORMAL, MUTED);
@@ -1756,9 +1781,9 @@ void paintHome(HDC dc) {
                  false);
 
     // lighting card
-    cardShadow(dc, 802, 176, 450, 612, 16);
-    rrect(dc, 802, 176, 450, 612, 16, CARD, BORDER);
-    drawTextLine(dc, "Lighting control", 834, 196, 21, FW_BOLD, TEXT);
+    cardShadow(dc, 802, 176, 450, 612, 14);
+    rrect(dc, 802, 176, 450, 612, 14, CARD, BORDER);
+    drawTextLine(dc, "Lighting Studio", 834, 196, 21, FW_BOLD, TEXT);
     drawTextRect(dc, "Applies to selected channels / devices only",
                  {834, 224, 1220, 244}, 13, FW_NORMAL, MUTED, false);
     rrect(dc, 834, 250, 386, 56, 12,
@@ -2012,8 +2037,8 @@ void paintSettings(HDC dc) {
                  "Everything is optional - nothing turns on by itself "
                  "after install.",
                  246, 66, 15, FW_NORMAL, MUTED);
-    cardShadow(dc, 246, 100, 1006, 384, 16);
-    rrect(dc, 246, 100, 1006, 384, 16, CARD, BORDER);
+    cardShadow(dc, 246, 100, 1006, 384, 14);
+    rrect(dc, 246, 100, 1006, 384, 14, CARD, BORDER);
     static const char* rows[7] = {
         "Start with Windows", "Start minimized", "Minimize to tray",
         "Background mode", "Automatic detection",
@@ -2054,8 +2079,8 @@ void paintSettings(HDC dc) {
     drawTextRect(dc, g_settingsStatus, {246, 498, 1252, 542}, 14,
                  FW_NORMAL, MUTED, true);
     // Recent activity: the same entries written to nrgb.log.
-    cardShadow(dc, 246, 552, 1006, 236, 16);
-    rrect(dc, 246, 552, 1006, 236, 16, CARD, BORDER);
+    cardShadow(dc, 246, 552, 1006, 236, 14);
+    rrect(dc, 246, 552, 1006, 236, 14, CARD, BORDER);
     drawTextLine(dc, "Recent activity", 278, 570, 18, FW_BOLD, TEXT);
     drawTextLine(dc, "Full log: nrgb.log beside the app", 278, 596, 12,
                  FW_NORMAL, MUTED);
@@ -2080,8 +2105,8 @@ void paintSettings(HDC dc) {
 }
 
 void paintAbout(HDC dc) {
-    cardShadow(dc, 246, 64, 1006, 724, 16);
-    rrect(dc, 246, 64, 1006, 724, 16, CARD, BORDER);
+    cardShadow(dc, 246, 64, 1006, 724, 14);
+    rrect(dc, 246, 64, 1006, 724, 14, CARD, BORDER);
     iconLogo(dc, 300, 140, 64);
     drawTextLine(dc, "N/RGB", 384, 146, 40, FW_BOLD, TEXT);
     drawTextLine(dc, "Universal RGB Ecosystem Controller", 386, 196, 18,
@@ -2155,40 +2180,36 @@ void paint(HDC dc) {
     // rebuildRows() before invalidating, and probe results never
     // change after startup. Rebuilding the dashboard on every hover
     // repaint was pure allocation churn.
-    // Gentle vertical gradient instead of flat black-navy.
-    for (int i = 0; i < 48; i++) {
-        int y0 = DH * i / 48, y1 = DH * (i + 1) / 48;
-        fillRectC(dc, {0, y0, DW, y1},
-                  blend(RGB(11, 16, 34), RGB(7, 10, 22), (double)i / 47));
-        fillRectC(dc, {0, y0, SW, y1},
-                  blend(RGB(14, 20, 40), RGB(9, 13, 27), (double)i / 47));
-    }
+    fillRectC(dc, {0, 0, DW, DH}, BG);
     line(dc, SW, 0, SW, DH, BORDER, 1);
-    iconLogo(dc, 28, 34, 44);
-    drawTextLine(dc, "N/", 86, 40, 30, FW_BOLD, TEXT);
-    drawTextLine(dc, "RGB", 86 + textWidth(dc, "N/", 30, FW_BOLD), 40, 30,
-                 FW_BOLD, PURPLE);
+    iconLogo(dc, 24, 24, 36);
+    drawTextLine(dc, "N", 72, 30, 22, FW_BOLD, TEXT);
+    int brandX = 72 + textWidth(dc, "N", 22, FW_BOLD);
+    drawTextLine(dc, "/", brandX, 30, 22, FW_BOLD, PURPLE);
+    drawTextLine(dc, "RGB", brandX + textWidth(dc, "/", 22, FW_BOLD), 30,
+                 22, FW_BOLD, TEXT);
     static const char* nav[3] = {"Home", "Settings", "About"};
     for (int i = 0; i < 3; i++) {
-        int y = 128 + i * 68;
+        int y = 96 + i * 52;
         if (g_page == i)
-            rrect(dc, 12, y, SW - 24, 54, 12, PURPLE2, RGB(52, 54, 109));
-        else if (hoverIn({12, y, SW - 12, y + 54}))
-            rrect(dc, 12, y, SW - 24, 54, 12, blend(SIDEBAR, PURPLE, 0.10),
-                  blend(SIDEBAR, PURPLE, 0.10));
+            rrect(dc, 14, y, SW - 28, 46, 10, PURPLE2, PURPLE2);
+        else if (hoverIn({14, y, SW - 14, y + 46}))
+            rrect(dc, 14, y, SW - 28, 46, 10, blend(SIDEBAR, TEXT, 0.03),
+                  blend(SIDEBAR, TEXT, 0.03));
         COLORREF c = g_page == i ? TEXT : MUTED;
-        if (i == 0) iconHome(dc, 46, y + 27, c);
-        else if (i == 1) iconGear(dc, 46, y + 27, c);
-        else iconInfo(dc, 46, y + 27, c);
-        drawTextLine(dc, nav[i], 74, y + 16, 18,
+        COLORREF ic = g_page == i ? PURPLE : MUTED;
+        if (i == 0) iconHome(dc, 44, y + 23, ic);
+        else if (i == 1) iconGear(dc, 44, y + 23, ic);
+        else iconInfo(dc, 44, y + 23, ic);
+        drawTextLine(dc, nav[i], 72, y + 13, 16,
                      g_page == i ? FW_BOLD : FW_NORMAL, c);
     }
-    line(dc, 28, DH - 118, SW - 28, DH - 118, BORDER, 1);
-    ellipse(dc, 28, DH - 96, 10, 10, runningColor(), runningColor(), 1);
-    drawTextLine(dc, runningWord(), 46, DH - 100, 15, FW_NORMAL, MUTED);
-    drawTextLine(dc, "Offline - No account", 28, DH - 72, 13, FW_NORMAL,
+    rrect(dc, 14, DH - 104, SW - 28, 84, 12, BG, BORDER);
+    ellipse(dc, 28, DH - 86, 8, 8, runningColor(), runningColor(), 1);
+    drawTextLine(dc, appRunningWord(), 46, DH - 90, 14, FW_BOLD, TEXT);
+    drawTextLine(dc, "Offline - No account", 28, DH - 64, 12, FW_NORMAL,
                  MUTED);
-    drawTextLine(dc, "Version 0.14.0", 28, DH - 48, 13, FW_NORMAL, MUTED);
+    drawTextLine(dc, "Version 0.14.0", 28, DH - 42, 12, FW_NORMAL, MUTED);
     if (g_page == 0) paintHome(dc);
     else if (g_page == 1) paintSettings(dc);
     else paintAbout(dc);

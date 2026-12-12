@@ -13,10 +13,10 @@ W, H = 1280, 820
 OUT = os.path.expanduser("~/workspace/your_files/nrgb-layout")
 os.makedirs(OUT, exist_ok=True)
 
-BG=(9,13,27); SIDE=(12,18,34); CARD=(17,24,43); CARD2=(13,21,40); BORDER=(34,45,73)
-TEXT=(237,241,255); MUTED=(137,148,179); FAINT=(116,126,168)
-PURPLE=(129,120,237); PURPLE2=(139,92,255); LILAC=(177,140,255); CYAN=(34,195,238)
-GREEN=(112,227,165); AMBER=(255,184,77); RED=(255,107,107); TRACK=(41,53,80)
+BG=(10,15,31); SIDE=(10,15,31); CARD=(17,24,52); CARD2=(10,15,31); BORDER=(29,37,71)
+TEXT=(231,233,244); MUTED=(136,144,176); FAINT=(116,126,168)
+PURPLE=(139,92,246); PURPLE2=(139,92,246); LILAC=(139,92,246); CYAN=(34,195,238)
+GREEN=(52,211,153); AMBER=(255,184,77); RED=(255,107,107); TRACK=(29,37,71)
 FD="/usr/share/fonts/truetype/noto/"
 def font(size,bold=False,semi=False,med=False):
     n="NotoSans-Bold.ttf" if bold else "NotoSans-SemiBold.ttf" if semi else "NotoSans-Medium.ttf" if med else "NotoSans-Regular.ttf"
@@ -25,9 +25,7 @@ def font(size,bold=False,semi=False,med=False):
 class C:
     def __init__(self):
         self.img=Image.new("RGB",(W*S,H*S),BG); self.d=ImageDraw.Draw(self.img,"RGBA")
-        for i in range(48):
-            t=i/47; col=tuple(int((11,16,34)[k]+((7,10,22)[k]-(11,16,34)[k])*t) for k in range(3))
-            self.rect([0,H*i/48,W,H*(i+1)/48],fill=col)
+        self.rect([0,0,W,H],fill=BG)
     def rr(self,box,r,**kw): self.d.rounded_rectangle([v*S for v in box],radius=r*S,**kw)
     def rect(self,box,**kw): self.d.rectangle([v*S for v in box],**kw)
     def line(self,pts,fill,w=2): self.d.line([(x*S,y*S) for x,y in pts],fill=fill,width=max(1,int(w*S)),joint="curve")
@@ -96,41 +94,35 @@ def icon_chev(c,cx,cy,color=MUTED,size=14):
     u=size/24
     c.line([(cx-5*u,cy-2.5*u),(cx,cy+3*u),(cx+5*u,cy-2.5*u)],color,2.2*u)
 def logo(c,x,y,size):
-    # N logo: two uprights and a diagonal, cyan-to-purple gradient.
-    lw=max(3,size*0.14); top=y+lw/2; bot=y+size*0.92
-    left=x+lw/2; right=x+size-lw/2
-    for i in range(61):
-        t=i/60; col=tuple(int(CYAN[k]+(PURPLE2[k]-CYAN[k])*t) for k in range(3))
-        ly=bot+(top-bot)*t
-        c.ellipse([left-lw/2,ly-lw/2,left+lw/2,ly+lw/2],fill=col)
-        c.ellipse([right-lw/2,ly-lw/2,right+lw/2,ly+lw/2],fill=col)
-        dx=left+(right-left)*t; dy=top+(bot-top)*t
-        c.ellipse([dx-lw/2,dy-lw/2,dx+lw/2,dy+lw/2],fill=col)
+    c.rr([x,y,x+size,y+size],size//4,fill=PURPLE)
+    pad=size/4; lw=max(3,size*0.13)
+    c.line([(x+pad,y+size-pad),(x+pad,y+pad)],BG,lw)
+    c.line([(x+size-pad,y+size-pad),(x+size-pad,y+pad)],BG,lw)
+    c.line([(x+pad,y+pad),(x+size-pad,y+size-pad)],BG,lw)
 
 def sidebar(c,active):
-    for i in range(48):
-        t=i/47; col=tuple(int((14,20,40)[k]+((9,13,27)[k]-(14,20,40)[k])*t) for k in range(3))
-        c.rect([0,H*i/48,218,H*(i+1)/48],fill=col)
-    c.line([(218,0),(218,H)],BORDER,1)
-    logo(c,28,34,44)
-    c.text((86,40),"N/",font(27,bold=True))
-    c.text((86+c.tw("N/",font(27,bold=True)),40),"RGB",font(27,bold=True),fill=PURPLE)
-    y=128
+    c.rect([0,0,220,H],fill=BG)
+    c.line([(220,0),(220,H)],BORDER,1)
+    logo(c,24,24,36)
+    c.text((72,30),"N",font(22,bold=True))
+    bx=72+c.tw("N",font(22,bold=True))
+    c.text((bx,30),"/",font(22,bold=True),fill=PURPLE)
+    c.text((bx+c.tw("/",font(22,bold=True)),30),"RGB",font(22,bold=True))
+    y=96
     for name,fn in [("Home",icon_home),("Settings",icon_gear),("About",icon_info)]:
         if name==active:
-            c.rr([12,y,206,y+54],14,fill=(32,35,69),outline=(52,54,109),width=int(1*S))
-            c.rr([12,y+13,16,y+41],2,fill=PURPLE2)
-            fn(c,46,y+27,25,(255,255,255)); c.text((74,y+16),name,font(16.5,bold=True))
+            c.rr([14,y,206,y+46],10,fill=(32,27,63))
+            fn(c,44,y+23,25,PURPLE); c.text((72,y+13),name,font(16,bold=True))
         else:
-            fn(c,46,y+27,25,MUTED)
-            c.text((74,y+17),name,font(16.5,med=True),fill=MUTED)
-        y+=68
-    c.rr([16,H-126,202,H-24],14,fill=(16,23,44),outline=BORDER,width=int(1*S))
-    c.ellipse([32,H-106,42,H-96],fill=GREEN)
-    c.ellipse([29,H-109,45,H-93],outline=(112,227,165,70),width=int(2*S))
-    c.text((52,H-110),"App Running",font(14,med=True),fill=(201,205,234))
-    c.text((32,H-82),"Offline - No account",font(12),fill=MUTED)
-    c.text((32,H-56),"Version 0.14.0",font(12),fill=MUTED)
+            fn(c,44,y+23,25,MUTED)
+            c.text((72,y+13),name,font(16,med=True),fill=MUTED)
+        y+=52
+    c.rr([14,H-104,206,H-20],12,fill=BG,outline=BORDER,width=int(1*S))
+    c.ellipse([28,H-86,36,H-78],fill=GREEN)
+    
+    c.text((46,H-90),"App Running",font(14,med=True),fill=(201,205,234))
+    c.text((28,H-64),"Offline - No account",font(12),fill=MUTED)
+    c.text((28,H-42),"Version 0.14.0",font(12),fill=MUTED)
 
 def window_chrome(c):
     for i,g in enumerate(("min","max","close")):
@@ -161,7 +153,7 @@ def toggle(c,x,y,on,enabled=True):
 def card(c,box):
     for dy,alpha in [(10,26),(7,38),(4,52),(2,66)]:
         c.rr([box[0]-1,box[1]+dy,box[2]+1,box[3]+dy],18,fill=(2,3,9,alpha))
-    c.rr(box,18,fill=CARD,outline=BORDER,width=int(1*S))
+    c.rr(box,14,fill=CARD,outline=BORDER,width=int(1*S))
     c.line([(box[0]+18,box[1]+1),(box[2]-18,box[1]+1)],(52,64,102),1)
 def title_block(c,title,sub):
     c.text((248,36),title,font(30,bold=True)); c.text((248,78),sub,font(14),fill=MUTED)
@@ -182,7 +174,7 @@ def rainbow_bar(c,x,y,w,h=30,pos=0.86):
 def slider(c,x,y,w,frac):
     c.rr([x,y,x+w,y+8],4,fill=TRACK)
     for i in range(int(w*frac)):
-        t=i/max(1,w); c.rect([x+i,y,x+i+1,y+8],fill=(int(177-68*t),int(140-66*t),255))
+        t=i/max(1,w); c.rect([x+i,y,x+i+1,y+8],fill=PURPLE)
     kx=x+frac*w
     c.ellipse([kx-10,y-3,kx+10,y+17],fill=(4,6,14,90))
     c.ellipse([kx-10,y-6,kx+10,y+14],fill=(226,214,255),outline=(255,255,255),width=int(2*S))
@@ -201,7 +193,7 @@ DEVICES=[
 # 1 Home - polished dashboard: hover row, grouped LED stepper,
 # segmented selected count, applies-to chips, honest status lines.
 c=C(); sidebar(c,"Home")
-c.text((246,16),"Control Center",font(22,bold=True))
+c.text((246,16),"Dashboard",font(22,bold=True))
 c.text((246,46),"ASUS motherboards only for now - other motherboards coming soon  |  Sync Center: selected devices only",font(12.5),fill=MUTED)
 c.rr([1092,18,1252,52],17,fill=(20,43,41),outline=(36,80,68),width=int(1*S))
 c.ellipse([1108,30,1118,40],fill=GREEN); c.text((1126,26),"App Running",font(13.5,bold=True),fill=GREEN)
@@ -222,6 +214,10 @@ c.line([(1018,88),(1018,144)],BORDER,1)
 c.text((1046,86),"Profile",font(12.5),fill=MUTED)
 c.rr([1046,108,1224,148],11,fill=CARD2,outline=BORDER,width=int(1*S))
 c.text((1062,119),"Default",font(15,med=True)); icon_chev(c,1198,128)
+for i in range(36):
+    r,g,b=colorsys.hsv_to_rgb(i/36,0.85,0.95)
+    sx=276+i*26.6
+    c.rr([sx,152,sx+22,159],3,fill=(int(r*255),int(g*255),int(b*255)))
 
 # devices
 card(c,[246,180,786,792])
@@ -244,12 +240,12 @@ for idx,(name,sub,fn,col,on,enabled,is_header) in enumerate(DEVICES):
         c.rr([266,y+12,270,y+54],2,fill=PURPLE2)
     cy=y+25
     c.rr([278,cy-23,326,cy+23],12,fill=(30,38,68) if hover else CARD)
-    fn(c,302,cy,30,LILAC if enabled else FAINT)
-    c.text((342,cy-20),name,font(16.5,semi=True),fill=TEXT if enabled else MUTED)
-    c.ellipse([342,cy+8,350,cy+16],fill=col)
+    fn(c,302,cy,30,PURPLE if enabled else (90,96,120))
+    c.text((342,cy-20),name,font(16.5,semi=True),fill=TEXT if enabled else (110,116,140))
+    c.ellipse([342,cy+8,350,cy+16],fill=col if enabled else (90,96,120))
     sub={"Keyboard":"USB - No commands are sent",
          "Mouse":"USB - Lighting test pending"}.get(name,sub)
-    c.text((358,cy+2),sub,font(12),fill=MUTED)
+    c.text((358,cy+2),sub,font(12),fill=MUTED if enabled else (96,102,128))
     if is_header:
         c.text((532,cy-7),"LEDs",font(11,med=True),fill=MUTED)
         c.rr([574,cy-15,690,cy+15],9,fill=CARD,outline=(86,78,160) if hover else BORDER,width=int(1*S))
@@ -263,7 +259,7 @@ for idx,(name,sub,fn,col,on,enabled,is_header) in enumerate(DEVICES):
         c.text((671,cy-9),"+",font(14,bold=True),anchor="ma")
     elif name in PILLS:
         label,pcol=PILLS[name]; f=font(10,bold=True); w=c.tw(label,f)+22
-        badge(c,690-w,cy-12,label,pcol)
+        badge(c,690-w,cy-12,label,pcol if enabled else (110,116,140))
     toggle(c,706,cy-14,on,enabled)
     if hover:  # cursor arrow over the + button
         px,py=676,cy+8
@@ -278,7 +274,7 @@ c.text((685,738),"Check again",font(13.5,bold=True),anchor="ma")
 
 # lighting control
 card(c,[802,180,1252,792])
-c.text((834,196),"Lighting control",font(19.5,bold=True))
+c.text((834,196),"Lighting Studio",font(19.5,bold=True))
 c.text((834,224),"Applies to selected channels / devices only",font(12.5),fill=MUTED)
 c.text((834,252),"Effect",font(12,bold=True),fill=MUTED)
 c.rr([834,272,1220,330],13,fill=(19,26,50),outline=(52,64,102),width=int(1*S))

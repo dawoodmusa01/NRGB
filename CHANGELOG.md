@@ -5,6 +5,13 @@ still pending. Mock/unit tests are not proof of hardware
 compatibility.
 
 ## [0.14.0] - 2026-12-13
+- Design update (Dawood supplied design): Win32 and Qt UI now use
+  the design tokens (background #0A0F1F, surface #111834, line
+  #1D2547, accent #8B5CF6, 14px cards), solid accent N logo,
+  Dashboard heading, Lighting Studio heading, sidebar status card
+  and a 36-segment LED strip live preview (preview only, sends
+  nothing). Honest statuses unchanged: ASUS motherboards only for
+  now, RAM DETECTED ONLY where shown, no fake compatibility.
 - Universal RGB Ecosystem stage on the v0.13.0 base: central
   synchronization engine (global sync, custom groups, RAM+motherboard,
   fans+strips, all-supported, pause/resume, shared timeline phase,

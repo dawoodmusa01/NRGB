@@ -68,41 +68,41 @@ namespace {
 
 const char* kStyle = R"(
 * { font-family: "Segoe UI"; }
-QMainWindow, QWidget#root { background: #090d1b; }
-QWidget { color: #edf1ff; }
-QLabel { color: #edf1ff; background: transparent; }
-QLabel#muted { color: #8994b3; font-size: 12px; }
+QMainWindow, QWidget#root { background: #0a0f1f; }
+QWidget { color: #e7e9f4; }
+QLabel { color: #e7e9f4; background: transparent; }
+QLabel#muted { color: #8890b0; font-size: 12px; }
 QLabel#title { font-size: 23px; font-weight: 750; letter-spacing: 0.4px; }
 QLabel#cardTitle { font-size: 17px; font-weight: 700; color: #f5f6ff; }
 QLabel#big { font-size: 25px; font-weight: 750; color: #ffffff; }
-QLabel#rgbOn { color: #61e6a1; font-size: 11px; font-weight: 700; }
+QLabel#rgbOn { color: #34d399; font-size: 11px; font-weight: 700; }
 QLabel#rgbOff { color: #a0abc6; font-size: 11px; }
-QFrame#card { background: #11182b; border: 1px solid #222d49; border-radius: 16px; }
+QFrame#card { background: #111834; border: 1px solid #1d2547; border-radius: 14px; }
 QPushButton#nav { background: transparent; border: 1px solid transparent;
     border-radius: 10px; color: #9ba7c5; text-align: left;
     padding: 13px 15px; font-size: 14px; font-weight: 600; }
 QPushButton#nav:hover { background: #151f36; color: #f5f6ff; }
-QPushButton#nav:checked { background: #202345; border: 1px solid #34366d;
+QPushButton#nav:checked { background: #201b3f; border: 1px solid #201b3f;
     color: #ffffff; font-weight: 700; }
-QComboBox { background: #0d1426; color: #f1f3ff; border: 1px solid #2a3654;
+QComboBox { background: #0a0f1f; color: #f1f3ff; border: 1px solid #2a3654;
     border-radius: 9px; padding: 9px 12px; min-height: 20px; font-size: 13px; }
 QComboBox:hover { border-color: #7770e8; }
 QComboBox::drop-down { border: 0; width: 24px; }
-QComboBox QAbstractItemView { background: #111a2e; color: #edf1ff;
+QComboBox QAbstractItemView { background: #111a2e; color: #e7e9f4;
     selection-background-color: #38376e; border: 1px solid #303b5a; }
-QSlider::groove:horizontal { height: 6px; border-radius: 3px; background: #293550; }
+QSlider::groove:horizontal { height: 6px; border-radius: 3px; background: #1d2547; }
 QSlider::sub-page:horizontal { height: 6px; border-radius: 3px;
-    background: #8178ed; }
+    background: #8b5cf6; }
 QSlider::handle:horizontal { width: 17px; height: 17px; margin: -6px 0;
-    border-radius: 8px; background: #f3f2ff; border: 2px solid #8b83f2; }
+    border-radius: 8px; background: #f3f2ff; border: 2px solid #8b5cf6; }
 QCheckBox { color: #b6c0d9; spacing: 8px; font-size: 12px; }
 QCheckBox::indicator { width: 17px; height: 17px; border-radius: 5px;
-    border: 1px solid #435171; background: #0d1426; }
-QCheckBox::indicator:checked { background: #8178ed; border-color: #8178ed; }
-QCheckBox::indicator:indeterminate { background: #4a4480; border-color: #8178ed; }
-QSpinBox { background: #0d1426; color: #f1f3ff; border: 1px solid #2a3654;
+    border: 1px solid #435171; background: #0a0f1f; }
+QCheckBox::indicator:checked { background: #8b5cf6; border-color: #8b5cf6; }
+QCheckBox::indicator:indeterminate { background: #4a4480; border-color: #8b5cf6; }
+QSpinBox { background: #0a0f1f; color: #f1f3ff; border: 1px solid #2a3654;
     border-radius: 8px; padding: 4px 6px; font-size: 12px; }
-QListWidget { background: #0d1528; color: #c9cdea; border: 1px solid #1e2a43;
+QListWidget { background: #111834; color: #c9cdea; border: 1px solid #1d2547;
     border-radius: 11px; font-size: 12px; }
 QScrollArea { background: transparent; border: 0; }
 QScrollBar:vertical { background: transparent; width: 8px; }
@@ -113,11 +113,13 @@ QPushButton { background: #222b45; color: #f2f4ff; border: 1px solid #354361;
 QPushButton:hover { background: #2d3858; border-color: #7770e8; }
 QPushButton:pressed { background: #191f35; }
 QPushButton:disabled { color: #64708c; background: #151d30; border-color: #27324a; }
-QWidget#sidebar { background: #0c1222; border-right: 1px solid #1d2941; }
-QFrame#deviceRow { background: #0d1528; border: 1px solid #1e2a43; border-radius: 11px; }
+QWidget#sidebar { background: #0a0f1f; border-right: 1px solid #1d2547; }
+QFrame#deviceRow { background: #111834; border: 1px solid #1d2547; border-radius: 11px; }
+QFrame#deviceRowGray { background: #0d1226; border: 1px solid #1d2547; border-radius: 11px; color: #6e748c; }
+QFrame#deviceRowGray QLabel { color: #6e748c; }
 QLabel#sectionEyebrow { color: #8e98b7; font-size: 10px; font-weight: 700; }
 QToolTip { background: #18233b; color: #f4f5ff; border: 1px solid #3a4667; padding: 6px; }
-QLineEdit { background: #0d1426; color: #f1f3ff; border: 1px solid #2a3654;
+QLineEdit { background: #0a0f1f; color: #f1f3ff; border: 1px solid #2a3654;
     border-radius: 8px; padding: 5px 8px; font-size: 12px; }
 QLineEdit:focus { border-color: #b18cff; }
 QPushButton:focus, QComboBox:focus, QCheckBox:focus { border-color: #b18cff; }
@@ -134,13 +136,13 @@ protected:
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
         QColor track = !isEnabled() ? QColor("#232b45")
-                       : isChecked() ? QColor("#8178ed")
+                       : isChecked() ? QColor("#8b5cf6")
                                      : QColor("#2a3157");
         p.setBrush(track);
         p.setPen(hasFocus() ? QPen(QColor("#b18cff"), 2) : Qt::NoPen);
         p.drawRoundedRect(rect().adjusted(1, 3, -1, -3), 11, 11);
         p.setPen(Qt::NoPen);
-        p.setBrush(isEnabled() ? QColor("#ffffff") : QColor("#8994b3"));
+        p.setBrush(isEnabled() ? QColor("#ffffff") : QColor("#8890b0"));
         p.drawEllipse(isChecked() ? width() - 25 : 3, 4, 20, 20);
     }
 };
@@ -698,8 +700,8 @@ int main(int argc, char** argv) {
     }
     sideLayout->addStretch();
     auto* sideStatus = new QLabel(
-        "<font color=\"#70e3a5\">●</font> App Running<br>"
-        "<font color=\"#8994b3\">Offline · No account<br>Version 0.14.0</font>");
+        "<font color=\"#34d399\">●</font> App Running<br>"
+        "<font color=\"#8890b0\">Offline · No account<br>Version 0.14.0</font>");
     sideStatus->setContentsMargins(16, 12, 16, 16);
     sideLayout->addWidget(sideStatus);
     rootLayout->addWidget(sidebar);
@@ -710,7 +712,7 @@ int main(int argc, char** argv) {
     homeLayout->setSpacing(18);
     auto* runningRow = new QHBoxLayout;
     auto* pageHeading = new QVBoxLayout;
-    auto* pageTitle = new QLabel("Control Center");
+    auto* pageTitle = new QLabel("Dashboard");
     pageTitle->setStyleSheet("font-size:24px;font-weight:750;color:#f4f5ff;");
     auto* pageSubtitle = new QLabel("ASUS motherboards only for now - other motherboards "
                    "coming soon");
@@ -722,10 +724,23 @@ int main(int argc, char** argv) {
     auto* running = new QLabel("  ●  App Running  ");
     running->setToolTip("App Running - N/RGB state. Effects pause "
                         "from the tray menu.");
-    running->setStyleSheet("color:#70e3a5;background:#142b29;border:1px solid #245044;"
+    running->setStyleSheet("color:#34d399;background:#142b29;border:1px solid #245044;"
                            "border-radius:10px;padding:7px 10px;font-size:12px;font-weight:700;");
     runningRow->addWidget(running, 0, Qt::AlignTop);
     homeLayout->addLayout(runningRow);
+    auto* stripLabel = new QLabel("Live preview");
+    stripLabel->setObjectName("muted");
+    homeLayout->addWidget(stripLabel);
+    auto* ledStrip = new QFrame;
+    ledStrip->setFixedHeight(18);
+    ledStrip->setToolTip("Live preview of the chosen effect. "
+                         "Preview only - nothing is sent.");
+    ledStrip->setStyleSheet(
+        "background: qlineargradient(x1:0, y1:0, x2:1, y2:0, "
+        "stop:0 #f87171, stop:0.2 #facc15, stop:0.4 #34d399, "
+        "stop:0.6 #22d3ee, stop:0.8 #8b5cf6, stop:1 #f472b6);"
+        "border:1px solid #1d2547;border-radius:6px;");
+    homeLayout->addWidget(ledStrip);
 
     auto dash = buildNrgbDashboard(core.selection, core.aura->channels(),
                                    core.headersDetected,
@@ -740,7 +755,7 @@ int main(int argc, char** argv) {
     auto* tick = new QLabel("✓");
     tick->setAlignment(Qt::AlignCenter);
     tick->setFixedSize(48, 48);
-    tick->setStyleSheet("background:#183d36;color:#72e3a6;font-size:23px;font-weight:700;border-radius:14px;");
+    tick->setStyleSheet("background:#183d36;color:#34d399;font-size:23px;font-weight:700;border-radius:14px;");
     topLayout->addWidget(tick);
     auto* statusCol = new QVBoxLayout;
     auto* statusTitle = new QLabel(QString::fromStdString(dash.systemStatus));
@@ -1092,7 +1107,7 @@ int main(int argc, char** argv) {
                          bool logIt = false) {
         statusLine->setText(message);
         statusLine->setStyleSheet(error ? "color:#f87171;font-size:12px;"
-                                        : "color:#8994b3;font-size:12px;");
+                                        : "color:#8890b0;font-size:12px;");
         if (logIt) addLog(error ? "ERROR" : "INFO", message);
     };
     if (!settingsNotice.isEmpty()) addLog("WARN", settingsNotice);
@@ -1329,7 +1344,7 @@ int main(int argc, char** argv) {
                           : !effectsEnabled ? "App Paused"
                                             : "App Running";
         QString runColour = bad ? "#f87171"
-                            : !effectsEnabled ? "#f5b041" : "#70e3a5";
+                            : !effectsEnabled ? "#f5b041" : "#34d399";
         running->setText("  ●  " + runWord + "  ");
         running->setStyleSheet(
             QString("color:%1;background:#142b29;border:1px solid "
@@ -1337,7 +1352,7 @@ int main(int argc, char** argv) {
                     "font-size:12px;font-weight:700;").arg(runColour));
         sideStatus->setText(
             QString("<font color=\"%1\">●</font> %2<br>"
-                    "<font color=\"#8994b3\">Offline · No account<br>"
+                    "<font color=\"#8890b0\">Offline · No account<br>"
                     "Version 0.14.0</font>").arg(runColour, runWord));
         if (d.devices.empty()) {
             auto* empty = new QLabel(
