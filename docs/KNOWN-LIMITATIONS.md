@@ -6,25 +6,42 @@ This file states everything N/RGB does **not** do yet, or that has
 not been verified yet. An item is removed from here only after a
 real test, with its date.
 
+Status words, never blurred: **implemented** (code exists),
+**software-tested** (unit/mock/fake-controller simulation tests
+pass — software behaviour only, not hardware compatibility),
+**hardware-verified** (proven on the real device, visually
+confirmed, dated in `docs/HARDWARE-MATRIX.md`). Identification
+records are none of these: a recognised VID/PID is not support.
+
 ## Hardware testing is still pending
 
 - Changing colour/effect on real hardware and confirming it
-  visually is **still pending** with Musa01 present; no PC testing
-  was done for the complete-software build, by the owner's order.
-  The AURA probe (firmware + config table, 3 ARGB headers) and the
-  mouse config read are verified; nothing beyond that is claimed.
+  visually is **still pending** with Musa01 present; no PC
+  hardware test has been done for this build. Colour/effect
+  sending to the verified AURA controller is implemented and
+  simulation-tested — it is not disabled — but it is not
+  hardware-verified, so treat applying a colour as an experiment
+  until the visual test passes. The AURA probe (firmware + config
+  table, 3 ARGB channels) and the mouse config read are
+  hardware-verified; nothing beyond that is claimed.
 - The UI shows exactly as many headers as are detected; if none
   are detected, none are shown — a fixed count is never displayed.
   Only detected devices are shown at all.
-- The Qt6 UI still needs its real Windows build and a visual
-  comparison against the layout photo. The UI code and dashboard
-  model are tested; the screen has not been inspected yet.
-- The Windows HID transport (`hid_transport_win.cpp`) has not been
-  compile-verified under MSVC (development was on Linux). A Windows
-  build claim comes only after the PC build.
+- The shipped app is the standalone Win32 UI (no Qt). The optional
+  Qt 6 Widgets UI target is separate, builds only where Qt6 is
+  found, and still needs its own Windows build and visual check;
+  it is not the shipped build and must not be staged over it.
+- The Windows HID transport (`hid_transport_win.cpp`) is
+  cross-compiled with MinGW-w64 from Linux into the standalone
+  EXE; an MSVC compile on the Windows PC and running the app
+  against real hardware there are still pending. Cross-compiling
+  proves the code builds for Windows, not that it controls
+  hardware correctly.
 - Scan the installer with Windows Defender (or your antivirus)
-  before installing. The portable package still has to be assembled
-  and checked from a verified build.
+  before installing; that scan is still pending for this build.
+  The portable package is staged by `build_windows_release.bat`
+  into `dist\portable\NRGB\`, but running it on the PC is part
+  of the same pending hardware test.
 - Resource targets (idle memory 30–60 MB, CPU 0–1%) are only
   targets — benchmarking happens on the real Windows app; nothing
   is claimed yet.
@@ -57,11 +74,13 @@ real test, with its date.
   strip is plugged into a header cannot be determined electrically
   (the data line is one-way). The UI says "could not be detected"
   plainly; confirmation is done by changing the colour yourself.
-- **All effects are "test pending".** The 15 AURA hardware modes
-  are in the catalogue; none is confirmed on real hardware. Any
-  that glitches will be removed. Music mode normally received its
-  audio feed from Armoury Crate — on its own it may do nothing;
-  the test will tell.
+- **All effects are test-pending.** The AURA catalogue holds Off
+  plus 14 named hardware modes and a per-LED direct-frame builder;
+  all are implemented and simulation-tested, none is confirmed on
+  real hardware. Any that glitches will be removed. There is no
+  verified speed byte, so effect speed is not claimed. Music mode
+  normally received its audio feed from Armoury Crate — on its own
+  it may do nothing; the test will tell.
 - **There are no Reactive / Temperature effects** — they need
   continuous polling/streaming, which goes against the
   low-resource promise. A per-LED direct-frame packet builder and
@@ -102,8 +121,15 @@ real test, with its date.
   code — a new device works only once it has a verified record and
   a driver. That is a safety feature, but it also means new
   hardware does not get support immediately.
-- Mock devices exist only in unit tests (166/166 passing,
-  2026-12-12); they are not evidence of hardware compatibility.
+- Mock devices and the fake controller exist only in unit and
+  simulation tests; they are not evidence of hardware
+  compatibility. (Test counts change as suites grow — run
+  `ctest` for the current number instead of trusting a count
+  written in a doc.)
+- Settings are saved beside the EXE (`nrgb-settings.json`), which
+  is why the install is per-user and the portable folder must be
+  writable. Uninstalling deliberately keeps settings, profiles
+  and logs; delete the folder by hand for a clean removal.
 - No OpenRGB code is included (GPL-2.0; it will not be copied or
   linked without a licensing decision) — so OpenRGB's device list
   is not N/RGB's support list.

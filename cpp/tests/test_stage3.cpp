@@ -43,6 +43,9 @@ static DeviceRecord make(const std::string& id, const std::string& category,
     d.id = id; d.category = category; d.status = status; d.present = present;
     d.connection = category == "ram" ? "smbus" : "usb-hid";
     d.saveRestoreSupport = restore;
+    d.effects = {"static", "rainbow"};
+    d.brightnessSupport = true;
+    d.speedSupport = true;
     return d;
 }
 

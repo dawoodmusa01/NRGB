@@ -1,13 +1,32 @@
 # N/RGB
 
 **N/RGB** is a lightweight, fully offline Windows RGB controller by
-**Musa01**. It controls motherboard onboard RGB and ARGB headers without
-the weight of Armoury Crate or SignalRGB: no account, no internet
-connection, no telemetry, no ads, and no continuous polling. Devices are
-written to only when a change is applied, there is a single running
-instance, and the app installs and uninstalls cleanly.
+**Musa01**, built to control motherboard onboard RGB and ARGB headers
+without the weight of Armoury Crate or SignalRGB: no account, no
+internet connection, no telemetry, no ads, and no continuous polling.
+Devices are written to only when a change is applied, there is a
+single running instance, and the app installs and uninstalls cleanly.
 
-## Supported devices (current state)
+> **Honest status (v0.9.0, first test build):** the software is
+> implemented and covered by unit and fake-controller simulation
+> tests, but changing colours on real hardware has **not** been
+> visually verified yet and no PC hardware test has been done for
+> this build. Read the status words below exactly as written —
+> *implemented*, *software-tested* and *hardware-verified* are three
+> different claims, and only the first two are made for colour
+> control. See `docs/KNOWN-LIMITATIONS.md`.
+
+## Devices and honest status
+
+Status words used in this project, never blurred:
+
+| Claim | Meaning |
+|---|---|
+| Implemented | The code path exists. |
+| Software-tested | Unit / mock / fake-controller simulation tests pass. This proves software behaviour, **not** hardware compatibility. |
+| Hardware-verified | Proven on the real device, visually confirmed, with a date in `docs/HARDWARE-MATRIX.md`. |
+| Identification record | A VID/PID is recognised from public identification data. Identification is **not** support; no command is ever sent. |
+
 
 Detection is dynamic: **only devices that are actually detected are
 shown**, and every device or header can be selected or deselected
@@ -17,7 +36,10 @@ individually. Only selected devices are changed.
   controller `0B05:19AF`, firmware `AULA3-AR32-0309`, verified by a
   read-only probe (firmware and config table). It has its own
   select/deselect toggle.
-- **ARGB headers** — **3 ARGB headers verified** on this motherboard.
+- **ARGB headers** — **3 ARGB channels read from the config table**
+  during that probe on this motherboard (channel discovery is
+  hardware-verified; lighting a header and seeing the colour is
+  not yet).
   The header count is read from the controller's config table during
   the probe (channel discovery), so the UI shows exactly as many
   headers as are detected (1 detected shows 1, 4 detected shows 4);
@@ -42,16 +64,30 @@ individually. Only selected devices are changed.
 
 ## Effects
 
-The effects engine provides **14 effects** — Static, Rainbow,
-Breathing, Wave, Color Cycle, Gradient, Flash, Strobe, Pulse, Meteor,
-Reactive, Temperature, Music, and Custom — plus Off, color selection,
-brightness, and speed. Where the controller supports a hardware mode,
-the effect runs on the controller itself rather than being streamed
-by software, so there is no background CPU or RAM cost. An effect that
-has not yet been tested on real hardware is marked "testing pending"
-in the UI; effects will be tested one by one on the PC, and any that
-glitches will be removed. A "Restore default" button returns the
-controller to the AURA default rainbow.
+Two different catalogues exist; do not confuse them:
+
+- **AURA hardware modes** (what the verified motherboard controller
+  itself can run): Off, Static, Breathing, Flashing, Spectrum Cycle,
+  Rainbow, Spectrum Breathing, Chase Fade, Spectrum Chase Fade,
+  Chase, Spectrum Chase, Wave, Chase Rainbow Pulse, Random Flicker
+  and Music, plus a per-LED direct-frame builder in the driver core.
+  These run on the controller, so there is no background CPU cost.
+  Every one is `tested=false` — implemented and simulation-tested,
+  **none hardware-verified yet**. They will be tested one by one on
+  the PC with the owner present, and any that glitches will be
+  removed. There is no verified speed byte, so speed is never
+  claimed for these modes.
+- **Generic effects-engine descriptors** in the core (Static,
+  Rainbow, Breathing, Wave, Color Cycle, Gradient, Flash, Strobe,
+  Pulse, Meteor, Reactive, Temperature, Music, Custom, Off) are a
+  software catalogue for future drivers. Reactive/Temperature would
+  need continuous polling/streaming and are **not** offered as
+  working hardware effects in this build.
+
+Colour selection and brightness are implemented for the modes that
+use a colour. A "Restore default" action returns the controller to
+the AURA default rainbow (implemented; restore on real hardware is
+part of the pending visual test).
 
 ## Per-device selection
 
@@ -126,7 +162,7 @@ double-click to restore the window.
 ## Interface
 
 The dashboard follows Musa01's approved minimal layout: dark navy,
-triangle logo with the N/RGB name, a sidebar (Home / Settings /
+N logo with the N/RGB name, a sidebar (Home / Settings /
 About), a top status bar (system status, selected devices x/total,
 active profile), a Devices card, and a Lighting Control card (effect
 dropdown, color picker, brightness %, speed %). Device names in the
@@ -138,29 +174,52 @@ plan: `NRGB-UI-PLAN.md`.
 
 ## How it works
 
-The core is C++20 with a Qt 6 Widgets interface on Windows 10/11 and
-native Windows HID APIs (SetupAPI + hid.dll) — no third-party driver
-and no administrator rights required. The hardware driver layer is
-isolated, so one driver failing cannot crash the whole app. A Python
-prototype (`src/noor_argb.py`, `src/devices.py`, `src/hidwin.py`,
-standard-library tkinter GUI) was used for the initial probe work.
-Installation is per-user (`%LOCALAPPDATA%\Programs\NRGB`) with a Start
-menu shortcut and a Settings uninstall entry; the installer and
-uninstaller are proper, single-package setups.
+The core is C++20 with native Windows HID APIs (SetupAPI + hid.dll) —
+no third-party driver and no administrator rights required. The
+**shipped Windows app is the standalone Win32 UI** (`NRGB.exe`, plus
+`NRGB-core.exe`, a console core check): no Qt and no third-party
+DLLs. An optional Qt 6 Widgets UI target also exists; it builds only
+where Qt6 is found and is staged separately (`dist\windows-qt\`) so
+it can never overwrite the standalone build. The hardware driver
+layer is isolated, so one driver failing cannot crash the whole
+app. A Python prototype (`src/noor_argb.py`, `src/devices.py`,
+`src/hidwin.py`, standard-library tkinter GUI) was used for the
+initial probe work.
+
+Builds: `build_windows_release.bat` on Windows (Release by default,
+`Debug` and optional `qt` arguments), or a MinGW-w64 cross-build
+from Linux — the shipped EXE is statically linked, so a genuine
+standalone Windows `.exe` can be produced on Linux. See
+`BUILD-WINDOWS.txt`. The version comes from the root `VERSION`
+file.
+
+Installation is per-user (`%LOCALAPPDATA%\Programs\NRGB`) with a
+Start menu shortcut and a Settings uninstall entry, via either
+installer script (`installer/NRGB.nsi` or `installer/NRGB.iss`;
+ship one). The license page comes first; desktop shortcut and
+"Start with Windows" are optional and off by default; uninstalling
+keeps user settings/profiles. A portable folder package is staged
+in `dist\portable\NRGB\`.
 
 ## Testing status
 
-- AURA probe (firmware + config table) verified on the PC: onboard RGB
-  plus 3 ARGB channels.
-- Mouse configuration read verified; mouse lighting write test
-  pending (see above).
-- Unit and mock tests cover selection, safe mode, conflict handling,
-  effects, tray/startup, and motherboard safety. Mock tests are not
-  proof of hardware compatibility.
-- Visual confirmation of color changes on the real motherboard and
-  fans, the Qt/Windows build, the installer build, and a Defender
-  scan are still to be done on the PC. Until then, effects are marked
-  "testing pending" and no unverified claim is made.
+- **Hardware-verified:** AURA probe (firmware + config table) on the
+  PC: onboard RGB plus 3 ARGB channels. Mouse configuration read.
+  Keyboard presence detection. Nothing else is hardware-verified.
+- **Software-tested:** unit, mock and fake-controller simulation
+  tests cover selection, safe mode, conflict handling, effects
+  packet building, tray/startup, profiles and motherboard safety.
+  Mock/simulation tests are not proof of hardware compatibility.
+- **Implemented, not hardware-verified:** sending colours/effects
+  to the verified AURA controller, per-header colour overrides,
+  deselect restore, hot-plug handling on real USB.
+- **Still pending:** visual confirmation of colour changes on the
+  real motherboard and fans (with the owner present; no PC test
+  has been done for this build), the mouse lighting write test,
+  real MSI hardware validation of safe mode, and a Defender scan
+  of the built installer before it is given to anyone. Until the
+  visual test passes, no device is called "fully supported" and
+  effects stay marked test-pending.
 
 ## License
 

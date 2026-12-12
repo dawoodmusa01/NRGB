@@ -34,6 +34,9 @@ public:
 //   nahi. Sirf user ke pakke reset par control wapas milta hai.
 // - Baaki devices par sirf aarzi timeout/busy par bounded retry.
 // - RAM ko kabhi command nahi (Dawood ke kehne tak scope se bahar).
+// Thread-affinity: ye manager single-thread (UI thread) ke liye hai;
+// doosre thread se bulana ho to caller bahar se serialize kare.
+// Logger is ke bar-aks thread-safe hai.
 class DriverManager {
 public:
     DriverManager(OwnershipManager& ownership, Logger& logger)

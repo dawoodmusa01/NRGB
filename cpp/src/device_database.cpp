@@ -1,13 +1,43 @@
 #include "urgb/device_database.hpp"
 #include "urgb/config.hpp"
 #include "urgb/json.hpp"
-#include <cstdlib>
+#include <algorithm>
+#include <cctype>
+#include <cmath>
 
 namespace urgb {
-static uint16_t parseHex(const Json* v) {
-    if (!v) return 0;
-    if (v->type() == Json::Type::Number) return (uint16_t)v->asNumber();
-    return (uint16_t)std::strtoul(v->asString().c_str(), nullptr, 0);
+static std::string lowerOf(std::string s) {
+    std::transform(s.begin(), s.end(), s.begin(),
+                   [](unsigned char ch) { return (char)std::tolower(ch); });
+    return s;
+}
+// Sakht VID/PID parse: "0xZZ", "123abc", -1, 70000 sab refuse.
+// Pehle strtoul/cast chup chaap ghalat pehchan bana dete thay.
+static bool parseHex(const Json* v, uint16_t& out) {
+    out = 0;
+    if (!v) return true;  // field hi nahi: 0 = pehchan nahi
+    if (v->type() == Json::Type::Number) {
+        double d = v->asNumber();
+        if (d != std::floor(d) || d < 0 || d > 0xFFFF) return false;
+        out = (uint16_t)d;
+        return true;
+    }
+    if (v->type() != Json::Type::String) return false;
+    std::string t = v->asString();
+    size_t i = 0;
+    if (t.size() > 2 && t[0] == '0' && (t[1] == 'x' || t[1] == 'X')) i = 2;
+    if (i >= t.size() || t.size() - i > 4) return false;
+    unsigned value = 0;
+    for (; i < t.size(); ++i) {
+        char ch = t[i];
+        value <<= 4;
+        if (ch >= '0' && ch <= '9') value += (unsigned)(ch - '0');
+        else if (ch >= 'a' && ch <= 'f') value += (unsigned)(10 + ch - 'a');
+        else if (ch >= 'A' && ch <= 'F') value += (unsigned)(10 + ch - 'A');
+        else return false;
+    }
+    out = (uint16_t)value;
+    return true;
 }
 
 bool isVerifiedSupportedController(uint16_t vid, uint16_t pid) {
@@ -23,7 +53,7 @@ bool supportedClaimIsCredible(const DeviceRecord& record, std::string& whyNot) {
         whyNot = "status supported nahi hai";
         return false;
     }
-    if (record.category == "ram" || record.connection == "smbus") {
+    if (lowerOf(record.category) == "ram" || lowerOf(record.connection) == "smbus") {
         // RAM hamesha out (Dawood ka order): status jo bhi likha ho,
         // RAM/SMBus supported claim kabhi credible nahi.
         whyNot = "RAM/SMBus supported claim qabool nahi (RAM out of scope)";
@@ -33,12 +63,19 @@ bool supportedClaimIsCredible(const DeviceRecord& record, std::string& whyNot) {
         whyNot = "yeh controller asal hardware par verified nahi hai";
         return false;
     }
+    if (record.id.empty() || lowerOf(record.category) != "motherboard" ||
+        lowerOf(record.connection) != "usb-hid") {
+        whyNot = "verified controller record ki pehchan/category durust nahi";
+        return false;
+    }
     if (record.driverVersion.empty() ||
-        record.driverVersion.find("none") != std::string::npos) {
+        lowerOf(record.driverVersion).find("none") != std::string::npos) {
         whyNot = "driver version ke baghair supported claim qabool nahi";
         return false;
     }
-    if (record.effects.empty()) {
+    bool anyEffect = false;
+    for (const auto& e : record.effects) if (!e.empty()) anyEffect = true;
+    if (!anyEffect) {
         whyNot = "verified effects ke baghair supported claim qabool nahi";
         return false;
     }
@@ -87,6 +124,8 @@ const char* toString(MotherboardCompat c) {
 // Ek record ko hadood mein rakho: credible na ho to supported status
 // nahi rehta, RAM hamesha DETECTED ONLY. Wajah knownIssues mein saaf.
 static void enforceHonestStatus(DeviceRecord& d) {
+    d.category = lowerOf(d.category);
+    d.connection = lowerOf(d.connection);
     if (d.category == "ram" && d.status != CompatibilityStatus::DetectedOnly) {
         d.status = CompatibilityStatus::DetectedOnly;
         if (!d.knownIssues.empty()) d.knownIssues += "; ";
@@ -94,6 +133,16 @@ static void enforceHonestStatus(DeviceRecord& d) {
         return;
     }
     std::string whyNot;
+    // FULLY SUPPORTED hardware-verified state hai; aaj koi controller
+    // us had tak verified nahi, file ka dawa PARTIALLY par rukta hai.
+    if (d.status == CompatibilityStatus::FullySupported &&
+        supportedClaimIsCredible(d, whyNot)) {
+        d.status = CompatibilityStatus::PartiallySupported;
+        if (!d.knownIssues.empty()) d.knownIssues += "; ";
+        d.knownIssues += "FULLY SUPPORTED claim capped at PARTIALLY "
+                         "SUPPORTED (hardware verification pending)";
+        return;
+    }
     if (mayReceiveCommands(d.status) && !supportedClaimIsCredible(d, whyNot)) {
         d.status = CompatibilityStatus::DetectedOnly;
         if (!d.knownIssues.empty()) d.knownIssues += "; ";
@@ -124,9 +173,17 @@ const IdentificationRecord* DeviceDatabase::findIdentification(uint16_t vid,
 }
 const IdentificationRecord* DeviceDatabase::findVendorFamily(uint16_t vid) const {
     if (vid == 0) return nullptr;
-    for (const auto& r : identification_)
-        if (r.vendorFamilyOnly() && r.device.vid == vid) return &r;
-    return nullptr;
+    const IdentificationRecord* found = nullptr;
+    for (const auto& r : identification_) {
+        if (!r.vendorFamilyOnly() || r.device.vid != vid) continue;
+        // Ek VID par kai families ho sakti hain (ASUS Aura + ROG).
+        // Maker ek hi ho to pehchan maker tak pakki hai; maker alag
+        // hon to pehchan mashkook, koi dawa nahi.
+        if (found && found->device.manufacturer != r.device.manufacturer)
+            return nullptr;
+        if (!found) found = &r;
+    }
+    return found;
 }
 Identification DeviceDatabase::identify(uint16_t vid, uint16_t pid) const {
     Identification out;
@@ -161,36 +218,100 @@ int DeviceDatabase::identificationCountForFamily(const std::string& driverFamily
 }
 
 static bool parseRecord(const Json& item, DeviceRecord& d, std::string& error) {
-    auto str = [&](const char* key) {
+    if (!item.isObject()) { error = "device record is not an object"; return false; }
+    auto str = [&](const char* key, std::string& dst) {
         const Json* v = item.find(key);
-        return v ? v->asString() : std::string{};
-    };
-    d.id = str("id"); d.manufacturer = str("manufacturer"); d.model = str("model");
-    d.revision = str("revision"); d.category = str("category"); d.connection = str("connection");
-    d.vid = parseHex(item.find("vid")); d.pid = parseHex(item.find("pid"));
-    if (auto* v = item.find("effects"); v && v->isArray())
-        for (const auto& e : v->asArray()) d.effects.push_back(e.asString());
-    if (auto* v = item.find("ledCount")) d.ledCount = (int)v->asNumber(-1);
-    if (auto* v = item.find("zoneCount")) d.zoneCount = (int)v->asNumber(-1);
-    if (auto* v = item.find("brightnessSupport")) d.brightnessSupport = v->asBool();
-    if (auto* v = item.find("speedSupport")) d.speedSupport = v->asBool();
-    if (auto* v = item.find("saveRestoreSupport")) d.saveRestoreSupport = v->asBool();
-    if (auto* v = item.find("zones"); v && v->isArray())
-        for (const auto& z : v->asArray()) {
-            ZoneRecord zone;
-            auto zstr = [&](const char* key) {
-                const Json* zv = z.find(key);
-                return zv ? zv->asString() : std::string{};
-            };
-            zone.id = zstr("id"); zone.label = zstr("label");
-            zone.detectNote = zstr("detectNote");
-            if (auto* zv = z.find("ledCount")) zone.ledCount = (int)zv->asNumber(-1);
-            if (!zone.id.empty()) d.zones.push_back(std::move(zone));
+        if (!v) return true;
+        if (v->type() != Json::Type::String) {
+            error = std::string(key) + " is not a string";
+            return false;
         }
-    d.firmwareLimitations = str("firmwareLimitations");
-    d.knownIssues = str("knownIssues");
-    d.driverVersion = str("driverVersion");
-    std::string status = str("status");
+        dst = v->asString();
+        return true;
+    };
+    if (!str("id", d.id) || !str("manufacturer", d.manufacturer) ||
+        !str("model", d.model) || !str("revision", d.revision) ||
+        !str("category", d.category) || !str("connection", d.connection) ||
+        !str("firmwareLimitations", d.firmwareLimitations) ||
+        !str("knownIssues", d.knownIssues) ||
+        !str("driverVersion", d.driverVersion))
+        return false;
+    if (!parseHex(item.find("vid"), d.vid) || !parseHex(item.find("pid"), d.pid)) {
+        error = "bad vid/pid for " + d.id;
+        return false;
+    }
+    if (const Json* v = item.find("effects")) {
+        if (!v->isArray()) { error = "effects is not an array for " + d.id; return false; }
+        for (const auto& e : v->asArray()) {
+            if (e.type() != Json::Type::String || e.asString().empty()) {
+                error = "bad effect entry for " + d.id; return false;
+            }
+            d.effects.push_back(e.asString());
+        }
+    }
+    auto getInt = [&](const char* key, int& dst) {
+        const Json* v = item.find(key);
+        if (!v) return true;
+        if (v->type() != Json::Type::Number ||
+            v->asNumber() != std::floor(v->asNumber()) ||
+            v->asNumber() < -1 || v->asNumber() > 100000) {
+            error = std::string(key) + " is not a valid count for " + d.id;
+            return false;
+        }
+        dst = (int)v->asNumber();
+        return true;
+    };
+    if (!getInt("ledCount", d.ledCount) || !getInt("zoneCount", d.zoneCount))
+        return false;
+    auto getBool = [&](const char* key, bool& dst) {
+        const Json* v = item.find(key);
+        if (!v) return true;
+        if (v->type() != Json::Type::Bool) {
+            error = std::string(key) + " is not a bool for " + d.id;
+            return false;
+        }
+        dst = v->asBool();
+        return true;
+    };
+    if (!getBool("brightnessSupport", d.brightnessSupport) ||
+        !getBool("speedSupport", d.speedSupport) ||
+        !getBool("saveRestoreSupport", d.saveRestoreSupport))
+        return false;
+    if (const Json* v = item.find("zones")) {
+        if (!v->isArray()) { error = "zones is not an array for " + d.id; return false; }
+        for (const auto& z : v->asArray()) {
+            if (!z.isObject()) { error = "zone is not an object for " + d.id; return false; }
+            ZoneRecord zone;
+            auto zstr = [&](const char* key, std::string& dst) {
+                const Json* zv = z.find(key);
+                if (!zv) return true;
+                if (zv->type() != Json::Type::String) return false;
+                dst = zv->asString();
+                return true;
+            };
+            if (!zstr("id", zone.id) || !zstr("label", zone.label) ||
+                !zstr("detectNote", zone.detectNote)) {
+                error = "bad zone field for " + d.id; return false;
+            }
+            if (const Json* zv = z.find("ledCount")) {
+                if (zv->type() != Json::Type::Number ||
+                    zv->asNumber() != std::floor(zv->asNumber()) ||
+                    zv->asNumber() < -1 || zv->asNumber() > 100000) {
+                    error = "bad zone ledCount for " + d.id; return false;
+                }
+                zone.ledCount = (int)zv->asNumber();
+            }
+            if (zone.id.empty()) { error = "zone without id for " + d.id; return false; }
+            for (const auto& prev : d.zones)
+                if (prev.id == zone.id) {
+                    error = "duplicate zone id '" + zone.id + "' for " + d.id;
+                    return false;
+                }
+            d.zones.push_back(std::move(zone));
+        }
+    }
+    std::string status;
+    if (!str("status", status)) return false;
     if (!statusFromString(status, d.status)) {
         error = "unknown status '" + status + "' for " + d.id;
         return false;
@@ -215,11 +336,11 @@ bool DeviceDatabase::load(const std::filesystem::path& file, std::string& error)
                 error = "duplicate device record id '" + d.id + "'";
                 return false;
             }
-            // Ek hi VID/PID par do supported records hon to pehchan
-            // mashkook hai; load rok do, andaza mat lagao.
-            if (d.vid != 0 && prev.vid == d.vid && prev.pid == d.pid &&
-                mayReceiveCommands(prev.status) && mayReceiveCommands(d.status)) {
-                error = "duplicate supported VID/PID for '" + d.id + "'";
+            // Ek hi VID/PID par do records hon to pehchan mashkook
+            // hai (status jo bhi ho); load rok do, andaza mat lagao.
+            if (d.vid != 0 && d.pid != 0 && prev.vid == d.vid &&
+                prev.pid == d.pid) {
+                error = "duplicate VID/PID for '" + d.id + "'";
                 return false;
             }
         }
@@ -300,8 +421,15 @@ bool loadResearchCatalog(const std::filesystem::path& file,
         e.ecosystem = str("ecosystem");
         e.connection = str("connection");
         e.researchNote = str("researchNote");
-        if (auto* v = item.find("categories"); v && v->isArray())
-            for (const auto& c : v->asArray()) e.categories.push_back(c.asString());
+        if (auto* v = item.find("categories")) {
+            if (!v->isArray()) { error = "categories is not an array"; return false; }
+            for (const auto& c : v->asArray()) {
+                if (c.type() != Json::Type::String || c.asString().empty()) {
+                    error = "bad category entry"; return false;
+                }
+                e.categories.push_back(lowerOf(c.asString()));
+            }
+        }
         if (e.manufacturer.empty() || e.categories.empty()) {
             error = "catalog entry without manufacturer/categories";
             return false;

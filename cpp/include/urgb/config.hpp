@@ -10,6 +10,11 @@ namespace urgb {
 // Atomic JSON file: write temp, fsync-ish flush, rename over target.
 // Keeps one .bak of the previous valid content for recovery.
 bool atomicWriteFile(const std::filesystem::path& path, const std::string& content, std::string& error);
+// updateBackup=false: maujooda .bak ko haath nahi lagta. Corrupt main
+// file ke upar save/repair karte waqt lazmi hai, warna atomic write
+// corrupt content ko achhi .bak par copy karke recovery khatam kar dega.
+bool atomicWriteFile(const std::filesystem::path& path, const std::string& content,
+                     std::string& error, bool updateBackup);
 bool readFile(const std::filesystem::path& path, std::string& content);
 
 struct DeviceProfileEntry {

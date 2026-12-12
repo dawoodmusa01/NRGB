@@ -1,50 +1,67 @@
-N/RGB — Portable Version
-=========================
-Version 0.9.0 · 2026-12-12 · Owner: Musa01
+N/RGB - Portable Version
+========================
+Version 0.9.0 - 2026-12-12 - Owner: Musa01
 
 Portable means running from a folder, without installing. No
-administrator rights, no Start menu entry, and nothing is written
-to the registry. The app uses the N logo.
+administrator rights and no Start menu entry. The app uses the
+N logo. This package is the standalone Win32 build: it needs no
+Qt and no extra DLLs. (An optional Qt build exists separately;
+it is not this package and does need its Qt DLLs beside it.)
 
-Honest status first: the portable package still has to be assembled
-and checked from a verified Windows build. This file describes how
-it is put together and used. This is a test build: hardware
-lighting control has not been verified on real hardware yet, and
-sending colours to hardware is still disabled.
+Honest status first: this is a test build. Hardware colour
+control is implemented and covered by unit and fake-controller
+simulation tests, but changing colours on real hardware has not
+been visually verified yet, and no PC hardware test has been
+done for this build. Only the verified ASUS AURA motherboard
+controller may receive commands; everything else is detection
+only, unsupported, or identification only. Details are in
+docs\KNOWN-LIMITATIONS.md - please read it before applying
+colours to real hardware.
 
 What the package contains
 -------------------------
-  NRGB.exe                  <- the app itself (N logo)
-  Qt6*.dll, platforms\      <- windeployqt output (required with the app)
-  data\device-database.json <- verified devices (only 4 records)
-  data\research-catalog.json
+  NRGB.exe                    <- the app itself (N logo)
+  NRGB-core.exe               <- console core check (optional)
+  data\device-database.json   <- 4 verified records + identification
+                                 records (identification is not support)
+  data\research-catalog.json  <- research catalog, all UNKNOWN HARDWARE
   docs\USER-MANUAL.md
   docs\KNOWN-LIMITATIONS.md
-  VERSION, CHANGELOG.md
-  README.txt                <- this file
+  docs\RELEASE-NOTES-v0.9.0.md
+  LICENSE, VERSION, CHANGELOG.md
+  README.txt                  <- this file
+
+How it is assembled: build_windows_release.bat stages this exact
+layout into dist\portable\NRGB\; zip that folder to share it.
 
 How to run it
 -------------
-1. Extract the zip into any folder (for example Desktop\NRGB).
+1. Extract the zip into any folder you can write to
+   (for example Desktop\NRGB). Settings are saved beside the EXE
+   as nrgb-settings.json, so do not put it in Program Files.
 2. Double-click NRGB.exe. That is all.
-3. To remove it, close the app and delete the folder — no
-   uninstall is needed, because nothing was installed.
+3. To remove it, close the app and delete the folder - no
+   uninstall is needed, because nothing was installed. Deleting
+   the folder also deletes your settings and profiles in it.
 
 Please note
 -----------
-- Do not copy NRGB.exe out of the folder on its own; the Qt DLLs
-  and the data\ folder must stay with it, otherwise the app will
-  not open or devices will not be detected.
-- Only devices that are actually detected are shown. RAM is out of
-  scope and is not shown in the device list at all.
-- Portable or installed, the limitations are the same: RAM is out
-  of scope (no test unless Musa01 asks), the keyboard is
-  unsupported, the mouse write test is pending, and the real
-  hardware colour test is still to be done. Details are in
-  docs\KNOWN-LIMITATIONS.md.
-- The portable version also does not close any vendor app and does
-  not install any driver or service.
-- Startup and tray behaviour are optional and off by default. If
-  you want "Start with Windows" or a desktop shortcut, use the
-  installed version (both are optional options in the installer,
-  off by default); the portable version does not set up autostart.
+- Keep the data\ folder beside NRGB.exe. The app has a built-in
+  fallback for the verified devices, but the full identification
+  database is read from data\device-database.json.
+- Only devices that are actually detected are shown. RAM is out
+  of scope: it is not shown in the device list, is not
+  controlled, and no RAM test is run.
+- The keyboard is unsupported and receives no commands. The
+  mouse is detected only; its lighting write test is pending.
+- The portable version does not close, disable or uninstall any
+  vendor app (MSI Center, Armoury Crate, ...) and does not
+  install any driver or service.
+- Startup and tray behaviour are optional and off by default.
+  Nothing is written to the registry unless you tick
+  "Start with Windows" in Settings yourself; unticking removes
+  that entry again. If you move the folder afterwards, untick
+  and re-tick it so the entry points at the new location.
+- License: GPL-3.0. Keep the copyright notice and credit, and
+  share modified versions under the same license with source.
+  See the LICENSE file.

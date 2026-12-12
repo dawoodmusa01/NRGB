@@ -1,4 +1,5 @@
 #include "urgb/profiles.hpp"
+#include "urgb/aura_driver.hpp"
 #include "urgb/effects.hpp"
 #include <algorithm>
 #include <cctype>
@@ -35,12 +36,14 @@ bool knownEffect(const std::string& effect) {
     static const char* dashboard[] = {"spectrum-cycle", "flashing", "chase"};
     for (const char* e : dashboard)
         if (effect == e) return true;
-    return false;
+    // AURA controller ke asal mode naam bhi profile mein aa sakte hain.
+    return findAuraEffect(effect) != nullptr;
 }
 
 bool knownDirection(const std::string& d) {
-    return d == "forward" || d == "reverse" || d == "left" || d == "right" ||
-           d == "up" || d == "down";
+    // Safety layer se bilkul wohi fehrist: profile pass ho kar apply
+    // par refuse hona (aur device trip hona) durust nahi tha.
+    return d == "forward" || d == "reverse" || d == "alternate";
 }
 
 } // namespace
@@ -50,16 +53,24 @@ bool validateProfileName(const std::string& name, std::string& error) {
     if (t.empty()) { error = "profile name empty hai"; return false; }
     if (t != name) { error = "profile name ke shuru/aakhir mein space nahi chalegi"; return false; }
     if (name.size() > 64) { error = "profile name 64 characters se lamba hai"; return false; }
-    if (name == "." || name == "..") { error = "profile name durust nahi"; return false; }
+    if (name.back() == '.') { error = "profile name dot par khatam nahi ho sakta"; return false; }
+    // Sirf wohi characters jo file naam mein baghair badle jaate hain:
+    // warna "a.b" aur "a_b" ek hi file par takra kar overwrite karte.
     for (char c : name) {
         unsigned char u = (unsigned char)c;
-        if (u < 0x20 || c == '/' || c == '\\' || c == ':' || c == '*' ||
-            c == '?' || c == '"' || c == '<' || c == '>' || c == '|') {
+        if (!(std::isalnum(u) || c == '-' || c == '_' || c == ' ')) {
             error = "profile name mein ye character nahi chalega: ";
             error += c;
             return false;
         }
     }
+    std::string upper;
+    for (char c : name) upper += (char)std::toupper((unsigned char)c);
+    static const char* reserved[] = {"CON","PRN","AUX","NUL",
+        "COM1","COM2","COM3","COM4","COM5","COM6","COM7","COM8","COM9",
+        "LPT1","LPT2","LPT3","LPT4","LPT5","LPT6","LPT7","LPT8","LPT9"};
+    for (const char* r : reserved)
+        if (upper == r) { error = "ye naam Windows reserved hai"; return false; }
     return true;
 }
 
@@ -70,7 +81,9 @@ bool validateProfileStrict(const Profile& profile, std::string& error) {
         return false;
     }
     for (const auto& [id, entry] : profile.devices) {
-        if (id.empty()) { error = "empty device id"; return false; }
+        if (id.empty() || id.size() > 128) { error = "bad device id"; return false; }
+        for (char ch : id)
+            if ((unsigned char)ch < 0x20) { error = "bad device id"; return false; }
         const EffectSettings& s = entry.settings;
         if (!knownEffect(s.effect)) {
             error = "unknown effect '" + s.effect + "' for " + id;
@@ -112,8 +125,13 @@ bool ProfileStore::list(std::vector<ProfileInfo>& out,
                         std::vector<std::string>& warnings,
                         const std::string& activeProfile) const {
     out.clear();
+    warnings.clear();
     std::error_code ec;
     fs::create_directories(directory_, ec);
+    if (ec && !fs::is_directory(directory_, ec)) {
+        warnings.push_back("profile directory nahi ban saka: " + ec.message());
+        return false;
+    }
     std::string def = defaultProfile();
     for (const auto& entry : fs::directory_iterator(directory_, ec)) {
         if (!entry.is_regular_file(ec)) continue;
@@ -125,6 +143,14 @@ bool ProfileStore::list(std::vector<ProfileInfo>& out,
         bool recovered = false;
         if (!manager_.load(stem, profile, error, recovered)) {
             warnings.push_back(stem + ": " + error);
+            continue;
+        }
+        bool duplicate = false;
+        for (const auto& prev : out)
+            if (prev.name == profile.name) duplicate = true;
+        if (duplicate) {
+            warnings.push_back(stem + ": duplicate profile name '" +
+                               profile.name + "', skip");
             continue;
         }
         ProfileInfo info;
@@ -183,21 +209,27 @@ bool ProfileStore::rename(const std::string& oldName, const std::string& newName
     if (!load(oldName, profile, error, recovered)) return false;
     bool wasDefault = defaultProfile() == oldName;
     profile.name = newName;
-    // Pehle naya naam atomic save, phir purani file hatao. Save fail ho
-    // to purana profile bilkul mehfooz rehta hai.
+    // Pehle naya naam atomic save, phir default marker, aakhir mein
+    // purani file. Koi kadam fail ho to purana profile mehfooz hai
+    // aur error saaf batata hai ke kya hua.
     if (!manager_.save(profile, error)) return false;
-    std::error_code ec;
-    fs::remove(fileFor(oldName), ec);
-    fs::path oldBak = fileFor(oldName);
-    oldBak += ".bak";
-    fs::remove(oldBak, ec);
     if (wasDefault) {
         std::string markerError;
         if (!setDefault(newName, markerError)) {
-            error = "rename ho gaya lekin default marker update nahi hua: " + markerError;
+            error = "naya profile save ho gaya lekin default marker update "
+                    "nahi hua, purana profile bhi maujood hai: " + markerError;
             return false;
         }
     }
+    std::error_code ec;
+    if (!fs::remove(fileFor(oldName), ec)) {
+        error = "naya profile save ho gaya lekin purani file delete nahi "
+                "hui (dono maujood hain): " + ec.message();
+        return false;
+    }
+    fs::path oldBak = fileFor(oldName);
+    oldBak += ".bak";
+    fs::remove(oldBak, ec);
     return true;
 }
 
@@ -210,6 +242,7 @@ bool ProfileStore::duplicate(const std::string& source, const std::string& newNa
 }
 
 bool ProfileStore::remove(const std::string& name, std::string& error) {
+    if (!validateProfileName(name, error)) return false;
     if (!exists(name)) { error = "profile nahi mila: " + name; return false; }
     if (defaultProfile() == name) {
         error = "default profile delete nahi hota; pehle kisi aur ko default banao";
@@ -256,11 +289,21 @@ bool ProfileStore::exportProfile(const std::string& name,
     Profile profile;
     bool recovered = false;
     if (!load(name, profile, error, recovered)) return false;
+    // Export apni hi profile directory ke andar kisi profile/marker
+    // file par nahi hoga, warna export doosra profile kha jayega.
+    std::error_code ec;
+    fs::path destAbs = fs::absolute(destinationFile, ec);
+    fs::path dirAbs = fs::absolute(directory_, ec);
+    if (!ec && destAbs.parent_path() == dirAbs) {
+        error = "export destination profile directory ke andar nahi ho sakta";
+        return false;
+    }
     return atomicWriteFile(destinationFile,
                            ProfileManager::toJson(profile).dump(2), error);
 }
 
 bool ProfileStore::setDefault(const std::string& name, std::string& error) {
+    if (!validateProfileName(name, error)) return false;
     if (!exists(name)) { error = "profile nahi mila: " + name; return false; }
     return atomicWriteFile(defaultMarkerFile(), name + "\n", error);
 }
@@ -290,11 +333,19 @@ bool ProfileStore::backup(const std::string& name, std::string& error) const {
     Profile profile;
     bool recovered = false;
     if (!load(name, profile, error, recovered)) return false;
-    std::string content;
-    if (!readFile(file, content)) { error = "profile file parhi nahi ja saki"; return false; }
     fs::path bak = file;
     bak += ".bak";
-    return atomicWriteFile(bak, content, error);
+    if (recovered) {
+        // Main file corrupt hai aur profile .bak se aaya hai: corrupt
+        // main ko .bak par copy karna recovery khatam kar dega.
+        // Recovered profile ko hi backup mein likho, .bak ki .bak
+        // bhi nahi banegi.
+        return atomicWriteFile(bak, ProfileManager::toJson(profile).dump(2),
+                               error, false);
+    }
+    std::string content;
+    if (!readFile(file, content)) { error = "profile file parhi nahi ja saki"; return false; }
+    return atomicWriteFile(bak, content, error, false);
 }
 
 bool ProfileStore::repairFromBackup(const std::string& name, bool& repaired,
@@ -344,6 +395,7 @@ ShutdownReport executeShutdownSave(const ShutdownSavePlan& plan, ProfileStore& s
         std::string error;
         bool attempted = true;
         bool ok = true;
+        try {
         switch (step) {
             case ShutdownStep::CancelQueuedWrites:
                 if (callbacks.cancelQueuedWrites) callbacks.cancelQueuedWrites();
@@ -365,6 +417,15 @@ ShutdownReport executeShutdownSave(const ShutdownSavePlan& plan, ProfileStore& s
                 if (callbacks.flushLog) callbacks.flushLog();
                 else attempted = false;
                 break;
+        }
+        } catch (const std::exception& e) {
+            // Ek step ka exception baaki steps (ownership release
+            // samet) nahi rokega.
+            ok = false;
+            error = std::string("exception: ") + e.what();
+        } catch (...) {
+            ok = false;
+            error = "unknown exception";
         }
         if (!attempted) continue;
         if (ok) report.done.push_back(toString(step));
@@ -424,7 +485,13 @@ RestartRestorePlan buildRestartRestorePlan(
     plan.autoLoadEnabled = autoLoadEnabled;
     plan.profileValid = validateProfileStrict(profile, plan.validationError);
 
+    std::vector<std::string> seenIds;
     for (const auto& dev : detected) {
+        // Ek hi device do dafa detect ho to apply bhi do dafa nahi hoga.
+        bool duplicate = false;
+        for (const auto& id : seenIds) if (id == dev.deviceId) duplicate = true;
+        if (duplicate) continue;
+        seenIds.push_back(dev.deviceId);
         DeviceRestoreDecision decision;
         decision.deviceId = dev.deviceId;
         decision.category = dev.category;
@@ -441,7 +508,8 @@ RestartRestorePlan buildRestartRestorePlan(
         } else if (!selected) {
             decision.action = RestoreAction::SkipNotSelected;
             decision.reason = "profile mein selected nahi tha";
-        } else if (dev.category == "ram" || dev.connection == "smbus") {
+        } else if (dev.category == "ram" || dev.category == "RAM" ||
+                   dev.connection == "smbus" || dev.connection == "SMBus") {
             // RAM gate: Dawood ke kehne tak select/apply kabhi nahi,
             // profile mein tick ho tab bhi nahi.
             decision.action = RestoreAction::SkipNotSelectable;
@@ -478,29 +546,47 @@ RestoreReport executeRestartRestore(const RestartRestorePlan& plan,
             report.skipped.push_back(d.deviceId + ": " + d.reason);
             continue;
         }
-        // Ownership check apply se theek pehle dobara: plan banne ke baad
-        // vendor app control le sakta hai.
-        if (callbacks.ownershipCheck) {
-            OwnershipEvidence now = callbacks.ownershipCheck(d.deviceId);
-            if (!ownershipAllowsApply(now)) {
-                report.skipped.push_back(d.deviceId + ": ownership badal gaya (" +
-                                         toString(now) + ")");
+        bool selected = false;
+        try {
+            // Ownership check apply se theek pehle dobara: plan banne ke baad
+            // vendor app control le sakta hai.
+            if (callbacks.ownershipCheck) {
+                OwnershipEvidence now = callbacks.ownershipCheck(d.deviceId);
+                if (!ownershipAllowsApply(now)) {
+                    report.skipped.push_back(d.deviceId + ": ownership badal gaya (" +
+                                             toString(now) + ")");
+                    continue;
+                }
+            }
+            std::string error;
+            if (callbacks.select && !callbacks.select(d.deviceId, error)) {
+                report.errors.push_back(d.deviceId + ": select fail: " + error);
                 continue;
             }
+            selected = callbacks.select != nullptr;
+            if (!callbacks.apply) {
+                report.errors.push_back(d.deviceId + ": apply callback nahi hai");
+                if (selected && callbacks.deselect) callbacks.deselect(d.deviceId);
+                continue;
+            }
+            if (callbacks.apply(d.deviceId, d.settings, error)) {
+                report.applied.push_back(d.deviceId);
+            } else {
+                report.errors.push_back(d.deviceId + ": apply fail: " + error);
+                // Apply fail par ownership pakde nahi rakhte.
+                if (selected && callbacks.deselect) callbacks.deselect(d.deviceId);
+            }
+        } catch (const std::exception& e) {
+            report.errors.push_back(d.deviceId + ": exception: " + e.what());
+            if (selected && callbacks.deselect) {
+                try { callbacks.deselect(d.deviceId); } catch (...) {}
+            }
+        } catch (...) {
+            report.errors.push_back(d.deviceId + ": unknown exception");
+            if (selected && callbacks.deselect) {
+                try { callbacks.deselect(d.deviceId); } catch (...) {}
+            }
         }
-        std::string error;
-        if (callbacks.select && !callbacks.select(d.deviceId, error)) {
-            report.errors.push_back(d.deviceId + ": select fail: " + error);
-            continue;
-        }
-        if (!callbacks.apply) {
-            report.errors.push_back(d.deviceId + ": apply callback nahi hai");
-            continue;
-        }
-        if (callbacks.apply(d.deviceId, d.settings, error))
-            report.applied.push_back(d.deviceId);
-        else
-            report.errors.push_back(d.deviceId + ": apply fail: " + error);
     }
     return report;
 }

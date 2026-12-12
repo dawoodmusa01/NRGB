@@ -1,10 +1,63 @@
 cmake_minimum_required(VERSION 3.20)
-project(NRGB VERSION 0.9.0 LANGUAGES CXX)
+
+# ---------------------------------------------------------------------------
+# Single source of truth for the version: the VERSION file in the project
+# root. Bump the version there only; CMake, the NSIS installer and the
+# release staging script read it from that file. (The Inno Setup script
+# and the app's .rc / About text still carry a literal copy - keep those
+# in sync by hand, see installer/README.md.)
+# ---------------------------------------------------------------------------
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" NRGB_VERSION_LINES
+     LIMIT_COUNT 1)
+list(GET NRGB_VERSION_LINES 0 NRGB_VERSION)
+string(STRIP "${NRGB_VERSION}" NRGB_VERSION)
+if(NOT NRGB_VERSION MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
+    message(FATAL_ERROR
+        "VERSION file must contain one MAJOR.MINOR.PATCH line, "
+        "got: '${NRGB_VERSION}'")
+endif()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+             "${CMAKE_CURRENT_SOURCE_DIR}/VERSION")
+
+project(NRGB VERSION ${NRGB_VERSION} LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# Default to Release for single-config generators when the user did not
+# pick a build type. Debug stays one flag away:
+#   cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
+# Multi-config generators (Visual Studio, Xcode) ignore this and offer
+# both configurations from one build tree.
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING
+        "Build type (Debug, Release, RelWithDebInfo, MinSizeRel)" FORCE)
+endif()
+
+option(NRGB_BUILD_TESTS "Build the unit/simulation test executables" ON)
+option(NRGB_ENABLE_QT_UI
+       "Build the optional Qt 6 Widgets UI if Qt6 is found" ON)
+option(NRGB_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
+
+# One warning policy for every target we own (core, apps and tests).
+function(nrgb_apply_warnings target)
+    if(MSVC)
+        target_compile_options(${target} PRIVATE /W4 /permissive-)
+        if(NRGB_WARNINGS_AS_ERRORS)
+            target_compile_options(${target} PRIVATE /WX)
+        endif()
+    else()
+        target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+        if(NRGB_WARNINGS_AS_ERRORS)
+            target_compile_options(${target} PRIVATE -Werror)
+        endif()
+    endif()
+endfunction()
+
+# ---------------------------------------------------------------------------
+# Core library: pure C++20, no Qt, builds and tests on Linux and Windows.
+# ---------------------------------------------------------------------------
 add_library(urgb_core
     cpp/src/json.cpp
     cpp/src/logger.cpp
@@ -28,89 +81,127 @@ add_library(urgb_core
     cpp/src/tray.cpp
 )
 target_include_directories(urgb_core PUBLIC cpp/include)
-if(MSVC)
-    target_compile_options(urgb_core PRIVATE /W4)
-else()
-    target_compile_options(urgb_core PRIVATE -Wall -Wextra)
-endif()
+nrgb_apply_warnings(urgb_core)
 
+# Console foundation check. On Windows it ships next to the GUI app as
+# NRGB-core.exe (the name the installers and the portable package use);
+# on other platforms it keeps the urgb_foundation name in the build root.
 add_executable(urgb_foundation cpp/app/main.cpp)
 target_link_libraries(urgb_foundation PRIVATE urgb_core)
-
-enable_testing()
-add_executable(urgb_tests cpp/tests/test_main.cpp)
-target_link_libraries(urgb_tests PRIVATE urgb_core)
-add_test(NAME urgb_unit_tests COMMAND urgb_tests)
-
-add_executable(urgb_stage3_tests cpp/tests/test_stage3.cpp)
-target_link_libraries(urgb_stage3_tests PRIVATE urgb_core)
-add_test(NAME urgb_stage3_tests
-         COMMAND urgb_stage3_tests ${CMAKE_CURRENT_SOURCE_DIR}/data/device-database.json)
-
-add_executable(urgb_stage2_tests cpp/tests/test_stage2.cpp)
-target_link_libraries(urgb_stage2_tests PRIVATE urgb_core)
-add_test(NAME urgb_stage2_tests
-         COMMAND urgb_stage2_tests ${CMAKE_CURRENT_SOURCE_DIR}/data/device-database.json)
+nrgb_apply_warnings(urgb_foundation)
 
 if(WIN32)
     target_link_libraries(urgb_core PUBLIC setupapi hid advapi32)
 
-    # Shipped Windows app: Win32 custom-drawn UI wired to urgb_core
-    # (no Qt needed). Output goes to a win32/ subfolder so it can
-    # never overwrite the Qt target's NRGB.exe in the build root.
+    # Shipped Windows app: Win32 custom-drawn UI wired to urgb_core.
+    # It is standalone - no Qt and no third-party DLLs. Output goes to
+    # win32/<Config>/ so it can never overwrite the Qt target's
+    # NRGB.exe, and Debug/Release builds never overwrite each other.
     add_executable(nrgb_win32 WIN32 cpp/app/win32_main.cpp cpp/app/nrgb.rc)
     target_link_libraries(nrgb_win32 PRIVATE urgb_core shell32 gdi32 user32)
     set_target_properties(nrgb_win32 PROPERTIES
         OUTPUT_NAME "NRGB"
-        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/win32")
-    if(MSVC)
-        target_compile_options(nrgb_win32 PRIVATE /W4)
-    else()
-        target_compile_options(nrgb_win32 PRIVATE -Wall -Wextra)
-    endif()
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/win32/$<CONFIG>")
+    nrgb_apply_warnings(nrgb_win32)
     if(MINGW)
-        # Static runtime: the shipped EXE needs no MinGW DLLs.
+        # Static runtime: the shipped EXE needs no MinGW DLLs. This is
+        # also what makes the Linux -> Windows MinGW cross-build produce
+        # a genuinely standalone .exe (see BUILD-WINDOWS.txt).
         target_link_options(nrgb_win32 PRIVATE
+            -static -static-libgcc -static-libstdc++)
+    endif()
+
+    set_target_properties(urgb_foundation PROPERTIES
+        OUTPUT_NAME "NRGB-core"
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/win32/$<CONFIG>")
+    if(MINGW)
+        target_link_options(urgb_foundation PRIVATE
             -static -static-libgcc -static-libstdc++)
     endif()
 endif()
 
-# Qt 6 Widgets UI: built only where Qt6 is available (Dawood's PC).
-# The core library and tests never depend on Qt.
-find_package(Qt6 QUIET COMPONENTS Widgets)
-if(Qt6_FOUND)
-    message(STATUS "Qt6 found: UI target enabled")
-    add_executable(nrgb_ui cpp/app/ui_main.cpp)
-    target_link_libraries(nrgb_ui PRIVATE urgb_core Qt6::Widgets)
-    set_target_properties(nrgb_ui PROPERTIES OUTPUT_NAME "NRGB")
+# ---------------------------------------------------------------------------
+# Optional Qt 6 Widgets UI. Built only where Qt6 is available and only
+# when NRGB_ENABLE_QT_UI is ON; the core, the Win32 app and the tests
+# never depend on Qt. Output goes to qt/<Config>/, separate from the
+# Win32 app, so the two NRGB.exe files can never overwrite each other.
+# ---------------------------------------------------------------------------
+if(NRGB_ENABLE_QT_UI)
+    find_package(Qt6 QUIET COMPONENTS Widgets)
 else()
-    message(STATUS "Qt6 not found: UI target skipped (build on Windows PC)")
+    set(Qt6_FOUND FALSE)
+endif()
+if(Qt6_FOUND)
+    message(STATUS "Qt6 found: optional Qt UI target enabled (qt/<Config>/)")
+    add_executable(nrgb_ui WIN32 cpp/app/ui_main.cpp)
+    target_link_libraries(nrgb_ui PRIVATE urgb_core Qt6::Widgets)
+    set_target_properties(nrgb_ui PROPERTIES
+        OUTPUT_NAME "NRGB"
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qt/$<CONFIG>")
+    nrgb_apply_warnings(nrgb_ui)
+elseif(NRGB_ENABLE_QT_UI)
+    message(STATUS
+        "Qt6 not found: optional Qt UI skipped "
+        "(the standalone Win32 app does not need Qt)")
+else()
+    message(STATUS "Qt UI disabled (NRGB_ENABLE_QT_UI=OFF)")
 endif()
 
-add_executable(nrgb_tests cpp/tests/test_nrgb.cpp)
-target_link_libraries(nrgb_tests PRIVATE urgb_core)
-add_test(NAME nrgb_blueprint_tests COMMAND nrgb_tests)
+# ---------------------------------------------------------------------------
+# Tests. Mock/fake-controller tests prove software behaviour only; they
+# are not evidence of hardware compatibility.
+# ---------------------------------------------------------------------------
+if(NRGB_BUILD_TESTS)
+    enable_testing()
 
-add_executable(urgb_stage456_tests cpp/tests/test_stage456.cpp)
-target_link_libraries(urgb_stage456_tests PRIVATE urgb_core)
-add_test(NAME urgb_stage456_tests COMMAND urgb_stage456_tests)
+    function(nrgb_add_test target source)
+        add_executable(${target} ${source})
+        target_link_libraries(${target} PRIVATE urgb_core)
+        nrgb_apply_warnings(${target})
+        # WORKING_DIRECTORY is the source tree, not the build tree:
+        # urgb_stage456_tests loads data/device-database.json and
+        # data/research-catalog.json by relative path, so running it
+        # from the build directory (CTest's default) made 17 checks
+        # fail on a clean build while the same binary passed 155/155
+        # from the source directory. Tests that write files use the
+        # system temp directory, so this pollutes nothing.
+        add_test(NAME ${target} COMMAND ${target} ${ARGN}
+                 WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+    endfunction()
 
-add_executable(urgb_stage678_tests cpp/tests/test_stage678.cpp)
-target_link_libraries(urgb_stage678_tests PRIVATE urgb_core)
-add_test(NAME urgb_stage678_tests COMMAND urgb_stage678_tests)
+    nrgb_add_test(urgb_tests cpp/tests/test_main.cpp)
+    nrgb_add_test(urgb_stage3_tests cpp/tests/test_stage3.cpp
+                  ${CMAKE_CURRENT_SOURCE_DIR}/data/device-database.json)
+    nrgb_add_test(urgb_stage2_tests cpp/tests/test_stage2.cpp
+                  ${CMAKE_CURRENT_SOURCE_DIR}/data/device-database.json)
+    nrgb_add_test(nrgb_tests cpp/tests/test_nrgb.cpp)
+    nrgb_add_test(urgb_stage456_tests cpp/tests/test_stage456.cpp)
+    nrgb_add_test(urgb_stage678_tests cpp/tests/test_stage678.cpp)
+    nrgb_add_test(nrgb_safety_tests cpp/tests/test_safety.cpp)
+    nrgb_add_test(nrgb_tray_tests cpp/tests/test_tray.cpp)
+    nrgb_add_test(nrgb_hardening_tests cpp/tests/test_hardening.cpp)
+    nrgb_add_test(nrgb_simulation_tests cpp/tests/test_simulation.cpp)
+endif()
 
-add_executable(nrgb_safety_tests cpp/tests/test_safety.cpp)
-target_link_libraries(nrgb_safety_tests PRIVATE urgb_core)
-add_test(NAME nrgb_safety_tests COMMAND nrgb_safety_tests)
+# ---------------------------------------------------------------------------
+# Install layout (cmake --install <build> --prefix <dir>):
+#   <dir>/NRGB.exe, <dir>/NRGB-core.exe   (Windows Win32 app + core check)
+#   <dir>/qt/NRGB.exe                     (optional Qt UI, kept separate)
+#   <dir>/data/, <dir>/docs/, LICENSE, VERSION, CHANGELOG.md
+# The release script stages dist/windows and dist/portable the same way.
+# ---------------------------------------------------------------------------
+if(WIN32)
+    install(TARGETS nrgb_win32 urgb_foundation RUNTIME DESTINATION .)
+    if(Qt6_FOUND)
+        install(TARGETS nrgb_ui RUNTIME DESTINATION qt)
+    endif()
+endif()
+install(FILES data/device-database.json data/research-catalog.json
+        DESTINATION data)
+install(FILES docs/USER-MANUAL.md docs/KNOWN-LIMITATIONS.md
+              docs/RELEASE-NOTES-v${NRGB_VERSION}.md
+        DESTINATION docs)
+install(FILES LICENSE VERSION CHANGELOG.md DESTINATION .)
 
-add_executable(nrgb_tray_tests cpp/tests/test_tray.cpp)
-target_link_libraries(nrgb_tray_tests PRIVATE urgb_core)
-add_test(NAME nrgb_tray_tests COMMAND nrgb_tray_tests)
-
-add_executable(nrgb_hardening_tests cpp/tests/test_hardening.cpp)
-target_link_libraries(nrgb_hardening_tests PRIVATE urgb_core)
-add_test(NAME nrgb_hardening_tests COMMAND nrgb_hardening_tests)
-
-add_executable(nrgb_simulation_tests cpp/tests/test_simulation.cpp)
-target_link_libraries(nrgb_simulation_tests PRIVATE urgb_core)
-add_test(NAME nrgb_simulation_tests COMMAND nrgb_simulation_tests)
+message(STATUS "N/RGB ${NRGB_VERSION} (${CMAKE_BUILD_TYPE}) - "
+               "tests=${NRGB_BUILD_TESTS} qt-ui=${NRGB_ENABLE_QT_UI}")

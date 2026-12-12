@@ -1,5 +1,6 @@
 #pragma once
 #include "urgb/config.hpp"
+#include "urgb/conflict.hpp"
 #include "urgb/detection.hpp"
 #include "urgb/device_state.hpp"
 #include "urgb/driver.hpp"
@@ -67,6 +68,9 @@ struct HotPlugReport {
     std::vector<std::string> warnings;
 };
 
+// Thread-affinity: ye manager single-thread (UI thread) ke liye hai;
+// doosre thread se bulana ho to caller bahar se serialize kare.
+// Logger is ke bar-aks thread-safe hai.
 class SelectionManager {
 public:
     SelectionManager(OwnershipManager& ownership, DriverManager& drivers, Logger& logger)
@@ -113,6 +117,21 @@ public:
     // deselected hi rehta hai; user khud dobara select karega. Khud
     // ownership wapas kabhi nahi li jati.
     bool checkAgain(const std::string& deviceId, OwnershipEvidence evidence);
+    // Check Again asal platform facts ke saath: evidence core
+    // evidenceFromFacts se banta hai, UI ko Unknown par atka nahi
+    // rehna padta jahan facts maujood hon. Unknown par write phir
+    // bhi kabhi nahi, aur free honay par bhi device deselected hi
+    // rehta hai (explicit select lazmi).
+    bool checkAgainWithFacts(const std::string& deviceId,
+                             const OwnershipProbeFacts& facts) {
+        return checkAgain(deviceId, evidenceFromFacts(facts));
+    }
+    DeviceUiState assessOwnershipWithFacts(const std::string& deviceId,
+                                           const OwnershipProbeFacts& facts,
+                                           const std::string& application =
+                                               "MSI Mystic Light") {
+        return assessOwnership(deviceId, evidenceFromFacts(facts), application);
+    }
     const SafeModeInfo* safeMode(const std::string& deviceId) const;
     DeviceUiState deviceState(const std::string& deviceId) const;
     RestorationState restorationState(const std::string& deviceId) const;

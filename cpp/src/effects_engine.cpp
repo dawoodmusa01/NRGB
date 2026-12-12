@@ -9,9 +9,15 @@ namespace {
 
 constexpr double kPi = 3.14159265358979323846;
 
-double clamp01(double v) { return std::clamp(v, 0.0, 1.0); }
-double frac(double v) { return v - std::floor(v); }
+double clamp01(double v) {
+    return std::isfinite(v) ? std::clamp(v, 0.0, 1.0) : 0.0;
+}
+double frac(double v) {
+    if (!std::isfinite(v)) return 0.0;
+    return v - std::floor(v);
+}
 uint8_t toByte(double v) {
+    if (!std::isfinite(v)) return 0;
     return (uint8_t)std::lround(std::clamp(v, 0.0, 255.0));
 }
 
@@ -91,6 +97,10 @@ const char* toString(EffectDirection d) {
 // --- Rang helpers ---
 bool parseHexColorExt(const std::string& text, RgbColor& out) {
     std::string h = text;
+    size_t hb = h.find_first_not_of(" \t");
+    size_t he = h.find_last_not_of(" \t");
+    if (hb == std::string::npos) return false;
+    h = h.substr(hb, he - hb + 1);
     if (h.rfind("0x", 0) == 0 || h.rfind("0X", 0) == 0) h = h.substr(2);
     if (!h.empty() && h[0] == '#') h.erase(h.begin());
     for (char c : h) if (!std::isxdigit((unsigned char)c)) return false;
@@ -116,24 +126,35 @@ std::string formatHexColor(RgbColor c, bool withHash) {
 }
 bool parseRgbColor(const std::string& text, RgbColor& out) {
     std::string s = text;
-    // "rgb(...)" wrapper hatao
-    size_t open = s.find('('), close = s.rfind(')');
-    if (open != std::string::npos && close != std::string::npos && close > open)
-        s = s.substr(open + 1, close - open - 1);
+    size_t b = s.find_first_not_of(" \t");
+    size_t e = s.find_last_not_of(" \t");
+    if (b == std::string::npos) return false;
+    s = s.substr(b, e - b + 1);
+    // "rgb(...)" wrapper ho to poora text wohi ho; "foo(1,2,3)" ya
+    // "rgb(1,2,3)extra" qabool nahi.
+    if (s.rfind("rgb(", 0) == 0 || s.rfind("RGB(", 0) == 0) {
+        if (s.back() != ')') return false;
+        s = s.substr(4, s.size() - 5);
+    } else if (s.find('(') != std::string::npos ||
+               s.find(')') != std::string::npos) {
+        return false;
+    }
     int vals[3], count = 0;
     size_t pos = 0;
-    while (pos <= s.size() && count < 4) {
+    while (pos <= s.size()) {
         size_t comma = s.find(',', pos);
         std::string part = s.substr(pos, comma == std::string::npos
                                              ? std::string::npos : comma - pos);
-        size_t b = part.find_first_not_of(" \t");
-        size_t e = part.find_last_not_of(" \t");
-        if (b == std::string::npos) return false;
-        part = part.substr(b, e - b + 1);
+        size_t pb = part.find_first_not_of(" \t");
+        size_t pe = part.find_last_not_of(" \t");
+        if (pb == std::string::npos) return false;
+        part = part.substr(pb, pe - pb + 1);
+        if (part.size() > 3) return false;  // stoi overflow se pehle refuse
         for (char c : part) if (!std::isdigit((unsigned char)c)) return false;
         if (count >= 3) return false;
-        vals[count++] = std::stoi(part);
-        if (vals[count - 1] > 255) return false;
+        vals[count] = std::stoi(part);
+        if (vals[count] > 255) return false;
+        ++count;
         if (comma == std::string::npos) break;
         pos = comma + 1;
     }
@@ -153,6 +174,7 @@ bool parseColor(const std::string& text, RgbColor& out) {
 }
 
 RgbColor hsvToRgb(double hDeg, double s, double v) {
+    if (!std::isfinite(hDeg)) hDeg = 0;
     hDeg = std::fmod(std::fmod(hDeg, 360.0) + 360.0, 360.0);
     s = clamp01(s); v = clamp01(v);
     double c = v * s, x = c * (1.0 - std::fabs(std::fmod(hDeg / 60.0, 2.0) - 1.0));
@@ -175,7 +197,9 @@ RgbColor scaleColor(RgbColor c, double factor) {
     return {toByte(c.r * factor), toByte(c.g * factor), toByte(c.b * factor)};
 }
 RgbColor temperatureColor(double tempC, double minC, double maxC) {
-    if (maxC <= minC) maxC = minC + 1.0;
+    if (!std::isfinite(tempC)) tempC = minC;
+    if (!std::isfinite(minC)) minC = 0;
+    if (!std::isfinite(maxC) || maxC <= minC) maxC = minC + 1.0;
     double t = clamp01((tempC - minC) / (maxC - minC));
     static const RgbColor stops[] = {
         {0, 64, 255}, {0, 200, 255}, {0, 220, 80}, {255, 200, 0}, {255, 32, 0}};
@@ -190,6 +214,7 @@ void EffectsEngine::reactiveTrigger(int ledIndex, int64_t timeMs) {
         for (auto& t : reactiveAt_) t = timeMs;
         reactiveAllAt_ = timeMs;  // buffer abhi chhota ho to bhi yaad rahe
     } else {
+        if (ledIndex > 65535) return;  // be-lagaam allocation refuse
         if ((size_t)ledIndex >= reactiveAt_.size())
             reactiveAt_.resize((size_t)ledIndex + 1, -1);
         reactiveAt_[(size_t)ledIndex] = timeMs;
@@ -215,7 +240,7 @@ double EffectsEngine::smoothMusicLevel(double rawLevel, int64_t timeMs) {
 
 std::span<const RgbColor> EffectsEngine::render(const EffectParams& params,
                                                 int ledCount, int64_t timeMs) {
-    if (ledCount <= 0) { buffer_.clear(); return {}; }
+    if (ledCount <= 0 || ledCount > 100000) { buffer_.clear(); return {}; }
     buffer_.resize((size_t)ledCount);  // capacity reuse, growth par hi alloc
     renderInto(params, std::span<RgbColor>(buffer_), timeMs);
     return buffer_;
@@ -267,7 +292,7 @@ void EffectsEngine::renderInto(const EffectParams& params,
         int count = zone.count <= 0 ? n - start
                                     : std::min(zone.count, n - start);
         if (count <= 0) continue;
-        const double zphase = phase + zone.phaseOffset;
+        const double zphase = phase + (std::isfinite(zone.phaseOffset) ? zone.phaseOffset : 0.0);
 
         // Uniform effects: rang + envelope zone ke har LED ke liye ek
         // hi hai (x par depend nahi karta), to ek dafa hisaab karke
@@ -331,9 +356,10 @@ void EffectsEngine::renderInto(const EffectParams& params,
                     double t1 = b == 0 ? (double)loop : (double)kf[b].timeMs;
                     double f = t1 > t0 ? clamp01((t - t0) / (t1 - t0)) : 0.0;
                     uc = lerpColor(kf[a].color, kf[b].color, f);
-                    uenv = (kf[a].brightness +
-                            (kf[b].brightness - kf[a].brightness) * f) /
-                           100.0;
+                    uenv = clamp01((std::clamp(kf[a].brightness, 0, 100) +
+                                    (std::clamp(kf[b].brightness, 0, 100) -
+                                     std::clamp(kf[a].brightness, 0, 100)) * f) /
+                                   100.0);
                     break;
                 }
                 default:

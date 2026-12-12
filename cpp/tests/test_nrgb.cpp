@@ -48,6 +48,9 @@ static DeviceRecord make(const std::string& id, const std::string& category,
     d.id = id; d.category = category; d.status = status; d.present = present;
     d.connection = category == "ram" ? "smbus" : "usb-hid";
     d.saveRestoreSupport = restore;
+    d.effects = {"static", "rainbow"};
+    d.brightnessSupport = true;
+    d.speedSupport = true;
     return d;
 }
 
@@ -119,8 +122,11 @@ int main() {
         CHECK(sm && sm->cancelledWrites == 1, "queued writes cancelled on conflict");
         CHECK(!rig.selection.isActive(mobo) && !rig.selection.isDesired(mobo),
               "ownership released and deselected in safe mode");
-        CHECK(sm && sm->restoration == RestorationState::Confirmed,
-              "restoration confirmed only when restore succeeded");
+        // Vendor-owned device par restore write bhi nahi jata:
+        // restoration sachhai se Unconfirmed, restoreCount 0.
+        CHECK(sm && sm->restoration == RestorationState::Unconfirmed &&
+                  rig.mock->restoreCount == 0,
+              "no restore write to vendor-owned device");
         CHECK(!rig.selection.applyEffect(mobo, settings, error),
               "writes blocked in safe mode");
         CHECK(rig.selection.isActive(gpu), "other device remains operational");

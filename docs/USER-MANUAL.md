@@ -49,11 +49,21 @@ you move it to a display with different Windows scaling.
 
 ## The honest status — what still needs testing
 
+Three different claims are used in this project, and they must not
+be blurred: **implemented** (the code exists), **software-tested**
+(unit and fake-controller simulation tests pass — that proves
+software behaviour, not hardware compatibility), and
+**hardware-verified** (proven on the real device and confirmed
+visually, with a date).
+
 - **Motherboard RGB + ARGB headers:** the controller has been
-  identified (probe verified), but changing colours on real
-  hardware and confirming them visually is still pending. In this
-  test build, sending colours to hardware is still disabled until
-  that test is done with Musa01 present.
+  identified (probe hardware-verified: firmware and 3 ARGB
+  channels read from its config table). Sending colours/effects
+  to it is implemented and simulation-tested, but changing
+  colours on real hardware and confirming them visually is still
+  pending, and no PC hardware test has been done for this build.
+  Until that test is done with Musa01 present, treat applying a
+  colour as an experiment, not as a proven feature.
 - **RAM:** out of scope. RAM is **not shown in the device list at
   all**, is not controlled, and no RAM test will be run unless
   Musa01 explicitly asks for one.
@@ -68,24 +78,33 @@ you move it to a display with different Windows scaling.
 
 ## Installing
 
-1. Double-click `NRGB-Setup.exe` (N logo) and approve the Windows
-   administrator prompt if shown.
-2. Read the GPL-3.0 license page, then choose the optional extras:
-   **Desktop shortcut** and **Start with Windows**. Both are
-   optional and **off by default** — tick only what you want. These
-   can be changed later.
+1. Scan `NRGB-Setup.exe` with Windows Defender (or your antivirus)
+   first, then double-click it (N logo). It installs per-user into
+   `%LOCALAPPDATA%\Programs\NRGB`; no administrator password is
+   asked for.
+2. Read the GPL-3.0 license page — it comes before any choices —
+   then choose the optional extras: **Desktop shortcut** and
+   **Start with Windows**. Both are optional and **off by
+   default** — tick only what you want. These can be changed
+   later in Settings.
 3. Confirm the install folder and let setup finish. The finish page
    offers a "Launch N/RGB" tick.
 4. A Start menu shortcut is created under **N-RGB**, together with
    an uninstall shortcut. A desktop shortcut is created only if you
    ticked that option.
 
+Close N/RGB yourself before upgrading if it is running; setup will
+not close it, or any other app, for you.
+
 Setup does not close, disable or uninstall any other RGB app
 (Armoury Crate, MSI Center, etc.). It installs no driver and no
 admin service — in particular, no RAM/SMBus driver of any kind.
 
-For the portable version, see `portable/README.txt` — it runs from
-a folder without installing.
+For the portable version, see `portable/README.txt` — the same
+standalone build runs from a folder without installing, with no
+Qt or extra DLLs. Settings are saved beside the EXE as
+`nrgb-settings.json`, so keep the folder somewhere you can write
+to (not Program Files).
 
 ## First run
 
@@ -138,18 +157,21 @@ there is no conflict.
    Spectrum Chase, Wave, Chase Rainbow Pulse, Random Flicker, Music.
    These are the motherboard controller's own hardware modes, so
    they use no background CPU or memory.
-3. Choose a colour and set **Brightness** and **Speed** with the
-   sliders.
+3. Choose a colour and set **Brightness** with the slider. (A
+   Speed control may be shown, but there is no verified speed
+   setting for this controller yet, so speed is not claimed to
+   change anything on the hardware.)
 4. Only the selected device/header changes — everything else stays
    as it was.
 
-Note: an effect that has not yet been tested on real hardware is
-labelled "test pending". Music mode normally received its audio
-feed from Armoury Crate; on its own it may do nothing — the
-hardware test will tell, and any effect that glitches will be
-removed. "Restore default" returns the lighting to the Aura
-default rainbow. Remember that in this v0.9.0 test build, sending
-colours to hardware is still disabled pending that test.
+Note: every effect above is implemented and simulation-tested but
+**none is hardware-verified yet** — they are test-pending until
+each one is confirmed visually on the real motherboard and fans
+with Musa01 present, and any that glitches will be removed. Music
+mode normally received its audio feed from Armoury Crate; on its
+own it may do nothing — the hardware test will tell. "Restore
+default" sends the Aura default rainbow (implemented; its result
+on real hardware is part of the same pending test).
 
 ## Profiles
 
@@ -189,7 +211,11 @@ The app never silently takes control back.
 2. The uninstaller removes the app files and shortcuts, including
    the desktop shortcut if you created one. If you ticked "Start
    with Windows" during install, that entry is removed too.
-3. Uninstalling does not touch any other RGB app or driver.
+3. Your own data beside the EXE — `nrgb-settings.json`, profiles
+   and logs — is **not** deleted. If such files remain, the
+   install folder is left in place on purpose; delete it by hand
+   if you want everything gone.
+4. Uninstalling does not touch any other RGB app or driver.
 
 ## Troubleshooting
 
@@ -207,10 +233,12 @@ The app never silently takes control back.
   device yourself.
 - **The colour did not change:** first check the device is selected
   (toggle ON) and its state is "CONTROL ACTIVE". "RGB ON" is shown
-  only for real control. In this test build, sending colours to
-  hardware is still disabled pending the hardware test, so no
-  change is expected yet. Note which device/effect it was and tell
-  Musa01.
+  only for real control. Remember this is a test build: colour
+  sending is implemented and simulation-tested, but visual
+  confirmation on real hardware is still pending, so a mode may
+  not behave as expected yet. Note which device/effect it was and
+  tell Musa01 — that report is exactly what the hardware test
+  needs.
 - **The keyboard or mouse toggle is disabled:** that is not a
   fault — the keyboard is unsupported and the mouse write test is
   pending.
@@ -222,7 +250,9 @@ The app never silently takes control back.
 ## Final word
 
 This is version 0.9.0, the first test build — the foundation,
-device detection, select/deselect and the UI are ready and the unit
-tests pass, but the visual test of changing colours on real
-hardware will be done with Musa01 present. Until that test passes,
-no device will be called "fully supported".
+device detection, select/deselect and the UI are implemented, and
+the unit and simulation tests pass, but the visual test of
+changing colours on real hardware has not been done yet; it will
+be done with Musa01 present, and no PC hardware test was done for
+this build. Until that test passes, no device will be called
+"fully supported".

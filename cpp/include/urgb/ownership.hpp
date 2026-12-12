@@ -21,6 +21,9 @@ struct ConflictInfo {
 //   when supported; otherwise a clear warning is returned.
 // - This manager never terminates, disables or uninstalls vendor software
 //   (MSI Center included) and never touches BIOS settings.
+// Thread-affinity: ye manager single-thread (UI thread) ke liye hai;
+// doosre thread se bulana ho to caller bahar se serialize kare.
+// Logger is ke bar-aks thread-safe hai.
 class OwnershipManager {
 public:
     void registerDevice(const DeviceRecord& device);

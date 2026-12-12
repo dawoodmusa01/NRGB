@@ -218,6 +218,8 @@ struct RestoreCallbacks {
     std::function<bool(const std::string& deviceId, const EffectSettings& settings,
                        std::string& error)>
         apply;
+    // Apply fail ho to select ki hui ownership wapas chhodne ke liye.
+    std::function<void(const std::string& deviceId)> deselect;
 };
 
 struct RestoreReport {

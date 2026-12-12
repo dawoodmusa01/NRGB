@@ -78,8 +78,43 @@ HotPlugReport SelectionManager::refresh(const DetectionResult& detection) {
     HotPlugReport report;
     std::map<std::string, bool> wasPresent;
     for (const auto& [id, d] : devices_) wasPresent[id] = d.present;
+    std::map<std::string, bool> inScan;
+    for (const auto& d : detection.devices) inScan[d.id] = true;
 
     registerDevices(detection.devices);
+
+    // Jo device is scan mein hai hi nahi woh ghayab hai: purani
+    // present/active halat par bharosa karke command nahi jayega.
+    for (auto& [id, d] : devices_) {
+        if (inScan.count(id) || !d.present) continue;
+        d.present = false;
+        ownership_.registerDevice(d);
+        report.disappeared.push_back(id);
+        if (isActive(id)) {
+            deactivate(id);
+            controlEstablished_[id] = false;
+            report.warnings.push_back(
+                id + ": scan mein nahi mila, disconnect mana gaya, "
+                     "commands band aur ownership release");
+            logger_.warn("selection", id + " scan se ghayab, ownership release");
+        }
+    }
+    // Scan mein hai lekin ab selectable nahi raha (status gir gaya,
+    // RAM ban gaya, conflict/safe-mode/trip): active ownership foran
+    // release, desired tick bhi sirf safe-mode/trip par khatam hota
+    // hai (woh raaste desired khud false karte hain).
+    for (const auto& d : detection.devices) {
+        if (!d.present || !isActive(d.id)) continue;
+        std::string reason;
+        if (!selectable(d, reason)) {
+            deactivate(d.id);
+            controlEstablished_[d.id] = false;
+            report.warnings.push_back(
+                d.id + ": ab selectable nahi (" + reason +
+                       "), ownership release");
+            logger_.warn("selection", d.id + " selectable nahi raha: " + reason);
+        }
+    }
 
     for (const auto& d : detection.devices) {
         bool before = wasPresent.count(d.id) && wasPresent[d.id];
@@ -264,6 +299,23 @@ void SelectionManager::saveSelection(Profile& profile) const {
 
 SelectionReport SelectionManager::restoreSelection(const Profile& profile) {
     SelectionReport report;
+    // Profile ki selection bilkul waisi lagti hai: jo profile mein
+    // selected nahi hai woh pehle se active ho to deselect hoga,
+    // warna purana profile aadha laga reh jayega.
+    std::vector<std::string> ids;
+    for (const auto& [id, d] : devices_) ids.push_back(id);
+    for (const auto& id : ids) {
+        auto entry = profile.devices.find(id);
+        bool want = entry != profile.devices.end() && entry->second.selected;
+        if (!want && (isDesired(id) || isActive(id))) {
+            std::string warning;
+            if (deselect(id, warning)) {
+                report.changed.push_back(id);
+                if (!warning.empty())
+                    report.warnings.push_back(id + ": " + warning);
+            }
+        }
+    }
     for (const auto& [id, entry] : profile.devices) {
         if (!entry.selected) continue;
         auto it = devices_.find(id);
@@ -274,16 +326,27 @@ SelectionReport SelectionManager::restoreSelection(const Profile& profile) {
         std::string reason;
         if (!selectable(it->second, reason)) {
             // RAM/keyboard/mouse/unknown profile se bhi select nahi honge.
+            desired_[id] = false;
             report.refused.push_back(id + ": " + reason);
             continue;
         }
-        desired_[id] = true;
         if (!it->second.present) {
+            desired_[id] = true;
             report.pending.push_back(id + ": tick yaad hai, device lagne par active hoga");
             continue;
         }
-        if (activate(id, reason)) report.changed.push_back(id);
-        else report.refused.push_back(id + ": " + reason);
+        if (activate(id, reason)) {
+            desired_[id] = true;
+            everSelected_[id] = true;
+            controlEstablished_[id] = false;
+            report.changed.push_back(id);
+        } else {
+            // Activate fail ho to desired tick bhi nahi rehta: baad mein
+            // hot-plug par khud ownership milna explicit selection ke
+            // baghair auto-resume hoga.
+            desired_[id] = false;
+            report.refused.push_back(id + ": " + reason);
+        }
     }
     return report;
 }
@@ -344,7 +407,13 @@ void SelectionManager::enterSafeMode(const std::string& deviceId, OwnershipEvide
     info.application = application;
     info.reason = toString(evidence);
     info.cancelledWrites = cancelled;
-    info.restoration = attemptRestore(it->second, wasActive);
+    (void)wasActive;
+    // Vendor-owned / unknown ownership mein device hamara nahi hai:
+    // restore bhi ek write hai, woh bhi nahi jayegi. Restoration
+    // sachhai se Unconfirmed/Unsupported rahegi, Confirmed kabhi nahi.
+    info.restoration = it->second.saveRestoreSupport
+                           ? RestorationState::Unconfirmed
+                           : RestorationState::Unsupported;
     restorations_[deviceId] = info.restoration;
     safeModes_[deviceId] = info;
     logger_.warn("safe-mode", deviceId + " SAFE MODE (" + info.reason + "), " +
@@ -389,7 +458,31 @@ bool SelectionManager::checkAgain(const std::string& deviceId, OwnershipEvidence
         return false;
     }
     const SafeModeInfo* sm = safeMode(deviceId);
-    if (!sm) return true;  // safe mode tha hi nahi
+    if (!sm) {
+        // Safe mode nahi lekin Check Again par asal conflict ka
+        // saboot mila hai to device safe mode mein jayega; sirf
+        // "true" keh kar conflict chhupaya nahi jayega.
+        if (evidence == OwnershipEvidence::VerifiedVendorOwned ||
+            evidence == OwnershipEvidence::ExclusiveAccessConflict ||
+            evidence == OwnershipEvidence::UnknownOwnership) {
+            enterSafeMode(deviceId, evidence, "MSI Mystic Light");
+            return false;
+        }
+        if (evidence == OwnershipEvidence::VerifiedFree &&
+            ownership_.hasConflict(deviceId)) {
+            // noteConflict wala record verified-free par saaf hota
+            // hai, lekin device deselected hi rehta hai.
+            ownership_.clearConflict(deviceId);
+            desired_[deviceId] = false;
+            deactivate(deviceId);
+        }
+        // VendorAppRunningOnly: conflict ka saboot nahi, lekin
+        // maujooda conflict record saaf karne ka saboot bhi nahi.
+        if (evidence == OwnershipEvidence::VendorAppRunningOnly &&
+            ownership_.hasConflict(deviceId))
+            return false;
+        return true;
+    }
     if (evidence != OwnershipEvidence::VerifiedFree) {
         logger_.warn("safe-mode", deviceId + " Check Again: ownership abhi bhi saaf nahi (" +
                                       toString(evidence) + "), SAFE MODE barqarar");

@@ -76,6 +76,10 @@ static DeviceRecord auraRecord() {
     d.vid = 0x0B05; d.pid = 0x19AF;
     d.status = CompatibilityStatus::PartiallySupported;
     d.saveRestoreSupport = true;
+    for (const auto& e : auraEffects()) d.effects.push_back(e.name);
+    d.brightnessSupport = true;
+    d.speedSupport = true;
+    d.present = true;
     return d;
 }
 
@@ -223,8 +227,10 @@ int main(int argc, char** argv) {
               "rainbow sends EC35 only, no EC36, no EC3F");
     }
 
-    // Restore: rainbow on both channel types, EC35 only. Never a
+    // Restore: rainbow sirf selected channels par (onboard + argb1),
+    // EC35 only. Unselected headers overwrite nahi hote. Never a
     // static direct frame, never EC36/EC3F.
+    aura.setSelectedChannels({"onboard", "argb1"});
     transport->session->writes.clear();
     CHECK(aura.restore(auraRecord(), err), "aura restore applies");
     {
@@ -232,7 +238,7 @@ int main(int argc, char** argv) {
         CHECK(w.size() == 2 && w[0][1] == 0x35 && w[0][2] == 0 &&
               w[0][5] == 0x05 && w[1][1] == 0x35 && w[1][2] == 1 &&
               w[1][5] == 0x05,
-              "restore sends rainbow EC35 to both types only");
+              "restore sends rainbow EC35 to selected types only");
     }
 
     // EC3F 0x55 sirf explicit saveToBoard() se jata hai, ek packet.

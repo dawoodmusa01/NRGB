@@ -6,12 +6,13 @@ namespace urgb {
 namespace {
 
 std::string normalize(std::string s) {
+    size_t b = s.find_first_not_of(" \t\r\n");
+    size_t e = s.find_last_not_of(" \t\r\n");
+    s = b == std::string::npos ? "" : s.substr(b, e - b + 1);
     std::transform(s.begin(), s.end(), s.begin(),
                    [](unsigned char c) { return (char)std::tolower(c); });
     if (s.size() > 4 && s.substr(s.size() - 4) == ".exe") s.resize(s.size() - 4);
-    size_t b = s.find_first_not_of(" \t");
-    size_t e = s.find_last_not_of(" \t");
-    return b == std::string::npos ? "" : s.substr(b, e - b + 1);
+    return s;
 }
 
 } // namespace
@@ -21,21 +22,21 @@ const std::vector<VendorAppInfo>& vendorAppCatalogue() {
     // koi raasta is module mein nahi hai.
     static const std::vector<VendorAppInfo> apps = {
         {"MSI Center", "MSI", {"MSI Center", "MSICenter", "MSI_Central_Service"},
-         {"MSI_Central_Service"}, {"motherboard", "gpu", "ram"}},
+         {"MSI_Central_Service"}, {"motherboard", "gpu"}},
         {"Mystic Light", "MSI", {"MysticLight", "LEDKeeper2", "LightKeeperService"},
-         {"LightKeeperService"}, {"motherboard", "gpu", "ram"}},
+         {"LightKeeperService"}, {"motherboard", "gpu"}},
         {"Armoury Crate", "ASUS", {"ArmouryCrate", "ArmouryCrate.Service"},
          {"ArmouryCrateService"}, {"motherboard", "gpu", "keyboard", "mouse"}},
         {"ASUS Aura Services", "ASUS", {"LightingService", "AuraService"},
-         {"LightingService"}, {"motherboard", "ram", "gpu"}},
+         {"LightingService"}, {"motherboard", "gpu"}},
         {"Gigabyte Control Center", "Gigabyte", {"GCC", "GigabyteControlCenter"},
          {"GCCService"}, {"motherboard", "gpu"}},
         {"RGB Fusion", "Gigabyte", {"RGBFusion", "RGBFusion2"},
-         {"RGBFusionService"}, {"motherboard", "ram", "gpu"}},
+         {"RGBFusionService"}, {"motherboard", "gpu"}},
         {"ASRock Polychrome", "ASRock", {"PolychromeRGB", "ASRRGBLED"},
-         {"ASRockPolychromeService"}, {"motherboard", "ram"}},
+         {"ASRockPolychromeService"}, {"motherboard"}},
         {"iCUE", "Corsair", {"iCUE", "CorsairService"},
-         {"CorsairService"}, {"keyboard", "mouse", "ram", "fan"}},
+         {"CorsairService"}, {"keyboard", "mouse", "fan"}},
         {"G HUB", "Logitech", {"lghub", "lghub_agent", "LGHUBUpdaterService"},
          {"LGHUBUpdaterService"}, {"keyboard", "mouse"}},
         {"Synapse", "Razer", {"Razer Synapse", "RazerAppEngine", "RazerCentralService"},
@@ -81,6 +82,21 @@ const VendorAppInfo* findVendorAppByName(const std::string& name) {
     return nullptr;
 }
 
+OwnershipEvidence evidenceFromFacts(const OwnershipProbeFacts& facts) {
+    if (facts.exclusiveAccessError)
+        return OwnershipEvidence::ExclusiveAccessConflict;
+    if (facts.backendReportsVendorOwned)
+        return OwnershipEvidence::VerifiedVendorOwned;
+    if (facts.backendReportsFree)
+        return OwnershipEvidence::VerifiedFree;
+    if (!facts.vendorAppRunning && !facts.vendorServiceRunning &&
+        facts.identityProbeResponded)
+        return OwnershipEvidence::VerifiedFree;
+    if (facts.vendorAppRunning || facts.vendorServiceRunning)
+        return OwnershipEvidence::VendorAppRunningOnly;
+    return OwnershipEvidence::UnknownOwnership;
+}
+
 bool isCompanionApp(const std::string& processOrService) {
     const VendorAppInfo* app = findVendorAppByProcess(processOrService);
     return app != nullptr && !app->controlsRgb;
@@ -106,10 +122,23 @@ ConflictVerdict ConflictManager::observe(const ConflictObservation& obs) {
     // observation device ko read-only nahi karegi. Maujooda asal
     // conflict record bhi is se saaf nahi hota — woh sirf verified
     // free saboot se saaf hota hai.
-    const VendorAppInfo* observed =
-        !obs.application.empty() ? findVendorAppByName(obs.application)
-                                 : findVendorAppByProcess(obs.processOrService);
-    if (observed && !observed->controlsRgb)
+    if (obs.deviceId.empty())
+        return ConflictVerdict::UnknownOwnershipReadOnly;
+    const VendorAppInfo* byName = obs.application.empty()
+                                      ? nullptr
+                                      : findVendorAppByName(obs.application);
+    const VendorAppInfo* byProcess = obs.processOrService.empty()
+                                         ? nullptr
+                                         : findVendorAppByProcess(obs.processOrService);
+    // Naam aur process alag app ki taraf ishara karein to pehchan
+    // mashkook hai: companion ke naam par asal conflict chhup nahi
+    // sakta. Sirf tab companion verdict hai jab dono (jo maujood
+    // hain) non-RGB app hi batayein.
+    const VendorAppInfo* observed = byName ? byName : byProcess;
+    bool companion = observed && !observed->controlsRgb &&
+                     (!byName || !byName->controlsRgb) &&
+                     (!byProcess || !byProcess->controlsRgb);
+    if (companion)
         return ConflictVerdict::CompanionAppNotConflict;
     switch (obs.evidence) {
         case OwnershipEvidence::VerifiedFree:

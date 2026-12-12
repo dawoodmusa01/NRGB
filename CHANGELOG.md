@@ -9,6 +9,27 @@ compatibility.
      the N/RGB UI (2026-12-12). -->
 
 ## [Unreleased]
+- Master repair & release pass (2026-12-12): full-project repair
+  with pre-repair backup. Core safety: safe mode never writes a
+  restore to vendor-owned/unknown-ownership devices, Check Again
+  reports real evidence and never auto-resumes (explicit selection
+  required), conflict matching cannot be hidden behind companion
+  apps, HID partial writes/timeouts/cancellation hardened, Aura
+  packet/frame bounds fixed, restore touches selected channels
+  only, corrupt-profile backup can no longer be overwritten by
+  corrupt content, atomic writes are unique-temp + fsync +
+  symlink-refusing, strict JSON/profile/settings parsing, logger
+  rotation + recent-entries API, database VID/PID strictness and
+  FULLY SUPPORTED capped until hardware verification. UI: working
+  profile panel (create/rename/delete/import/export/default),
+  Check Again with loading/empty states, error toasts + activity
+  log, scrollable device list, Qt N logo/Select-All sync/debounce/
+  close-quit fixes. Tests 611 -> 692 checks, ctest 10/10 Release
+  and Debug, measured benchmarks in the delivery report. Windows
+  x64 standalone EXE cross-built (MinGW, system DLLs only),
+  NSIS installer and portable package rebuilt. Physical hardware
+  verification still pending with the owner present; no PC test
+  and no colour command in this pass.
 - Window auto-scale (2026-12-12, after Musa01 found the window
   small on Windows and not like a full app): the window now opens
   large and centred (most of the work area at the design ratio),
@@ -199,3 +220,59 @@ compatibility.
 - Independent verification: GNU C++ 14.2, C++20, build successful,
   ctest 9/9 passed. Qt6 UI and physical MSI hardware validation remain
   outstanding; no hardware compatibility claim is made.
+
+## Unreleased — master repair, Part A: build system, installers, docs (2026-12-12)
+
+- Build system: the root `VERSION` file is now the single source of
+  truth for the version (CMake and the NSIS installer read it; the
+  Inno Setup `MyAppVersion`, `cpp/app/nrgb.rc` and the About text
+  remain literal copies to keep in sync). Win32 output goes to
+  `win32/<Config>/` and the optional Qt UI to `qt/<Config>/`, so
+  the two `NRGB.exe` files and Debug/Release builds can never
+  overwrite each other. Warnings (`/W4 /permissive-` or
+  `-Wall -Wextra -Wpedantic`) apply to every target, with
+  `NRGB_WARNINGS_AS_ERRORS`, `NRGB_BUILD_TESTS` and
+  `NRGB_ENABLE_QT_UI` options. On Windows the console core check
+  ships as `NRGB-core.exe` beside the app.
+- Fixed a real build bug: CTest ran `urgb_stage456_tests` from the
+  build directory while it loads `data/device-database.json` by
+  relative path, so a clean build failed 17 checks (138 pass /
+  17 fail, ctest 9/10) although the same binary passed 155/155
+  from the source directory. All tests now run with the source
+  tree as working directory.
+- `build_windows_release.bat` now builds the standalone Win32 app
+  by default (Qt is optional, `build_windows_release.bat Release
+  qt`, staged separately in `dist\windows-qt\`), supports
+  Debug/Release and MSVC or MinGW-w64, runs CTest, and stages
+  `dist\windows\` (installer source) plus `dist\portable\NRGB\`.
+  `BUILD-WINDOWS.txt` no longer claims a Windows EXE cannot be
+  built on Linux: the MinGW-w64 cross-build produces the genuine
+  standalone EXE, with exact commands for both routes.
+- Installers: both scripts are at 0.9.0, English only, and package
+  the same staged `dist\windows\` files (the Inno script previously
+  said 0.4.0, contained Roman Urdu, and referenced a non-existent
+  `build\deploy\` Qt output). License page before any choices;
+  desktop shortcut and "Start with Windows" optional and off by
+  default, with the startup entry matching the app's own Settings
+  toggle (`N/RGB` Run value, quoted path, `--minimized`). Both
+  install per-user to `%LOCALAPPDATA%\Programs\NRGB` with no admin
+  rights (settings live beside the EXE; the NSIS script previously
+  installed to Program Files as admin). Neither closes, disables
+  or uninstalls any vendor app, and neither installs a driver,
+  RAM/SMBus backend or service. Uninstall removes only installed
+  files/shortcuts/startup entry and keeps user settings, profiles
+  and logs. Outputs: `dist\NRGB-Setup.exe` (NSIS) and
+  `dist\NRGB-Setup-Inno.exe` (Inno) — ship one, Defender-scan it.
+- Docs (`README.md`, `docs/USER-MANUAL.md`,
+  `docs/KNOWN-LIMITATIONS.md`, `docs/HARDWARE-MATRIX.md`,
+  `docs/RELEASE-NOTES-v0.9.0.md`, `docs/DEVELOPER.md`,
+  `installer/README.md`, `portable/README.txt`) now state the
+  actual position consistently: implemented vs software-tested vs
+  hardware-verified kept separate; colour sending to the verified
+  AURA controller is implemented and simulation-tested (the old
+  "sending colours is still disabled" text was stale), but visual
+  hardware confirmation is still pending and no PC hardware test
+  has been done for this build. RAM UI/control stays out (a
+  database identification record may remain; never shown, probed
+  or controlled). AURA mode count, Qt-as-optional, per-user
+  install and portable contents corrected throughout.

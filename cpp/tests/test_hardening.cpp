@@ -6,7 +6,17 @@
 // - Har motherboard ki taraf kaam ho lekin jhooti claim kabhi na ho:
 //   unknown motherboard par command kabhi nahi.
 // - Low resources: frame generation naap kar dikhao, dawa mat karo.
+#include "urgb/app_settings.hpp"
+#include "urgb/aura_driver.hpp"
+#include "urgb/config.hpp"
 #include "urgb/conflict.hpp"
+#include "urgb/effects.hpp"
+#include "urgb/json.hpp"
+#include "urgb/logger.hpp"
+#include "urgb/peripheral_drivers.hpp"
+#include "urgb/profiles.hpp"
+#include "urgb/safety.hpp"
+#include "urgb/selection.hpp"
 #include "urgb/detection.hpp"
 #include "urgb/device_database.hpp"
 #include "urgb/effects_engine.hpp"
@@ -263,6 +273,426 @@ int main() {
         // hona chahiye is machine par; game ke 16ms frame ka chhota
         // hissa hi lagega, aur game mode mein cap 10 FPS hai.
         CHECK(avgMs < 2.0, "frame generation halki hai (avg < 2ms)");
+    }
+
+    // ================================================================
+    // Master repair (2026-12-12) naye tests: jo pehle missing thay.
+    // ================================================================
+    {
+        std::string err;
+        // --- JSON sakhti ---
+        Json j;
+        CHECK(!Json::parse("{\"a\":1-2}", j, err), "json: 1-2 number refuse");
+        CHECK(!Json::parse("{\"a\":01}", j, err), "json: leading zero refuse");
+        CHECK(!Json::parse("{\"a\":1,\"a\":2}", j, err), "json: duplicate key refuse");
+        CHECK(!Json::parse("[1,]", j, err), "json: trailing comma refuse");
+        std::string deep(200, '[');
+        CHECK(!Json::parse(deep, j, err), "json: gehri nesting crash nahi, refuse");
+        CHECK(Json::parse("{\"a\":\"\\uD83D\\uDE00\"}", j, err) &&
+                  j.find("a")->asString().size() == 4,
+              "json: surrogate pair sahi UTF-8");
+        CHECK(!Json::parse("{\"a\":\"\\uD83D\"}", j, err),
+              "json: lone surrogate refuse");
+        CHECK(Json::parse("\xEF\xBB\xBF{\"a\":1}", j, err),
+              "json: BOM wala file parha jata hai");
+        CHECK(Json(1.0/0.0).dump() == "null", "json: infinity dump valid JSON");
+
+        // --- Safety: brightness/speed sirf supported par, verified effects lazmi ---
+        CommandRequest req;
+        req.deviceId = "d1";
+        req.status = CompatibilityStatus::PartiallySupported;
+        req.category = "motherboard";
+        req.ownershipGranted = true;
+        req.identityVerified = true;
+        req.devicePresent = true;
+        req.verifiedEffects = {"static"};
+        CHECK(validateCommand(req).allowed, "safety: durust command allowed");
+        CommandRequest r2 = req; r2.verifiedEffects.clear();
+        CHECK(!validateCommand(r2).allowed,
+              "safety: verified effects khaali hon to refuse");
+        r2 = req; r2.brightnessSupported = false; r2.settings.brightness = 50;
+        CHECK(validateCommand(r2).error == SafetyError::BrightnessNotSupported,
+              "safety: unsupported brightness refuse");
+        r2 = req; r2.speedSupported = false; r2.settings.speed = 90;
+        CHECK(validateCommand(r2).error == SafetyError::SpeedNotSupported,
+              "safety: unsupported speed refuse");
+        r2 = req; r2.ledCount = -5;
+        CHECK(!validateCommand(r2).allowed, "safety: ledCount -5 refuse");
+        r2 = req; r2.category = "RAM";
+        CHECK(validateCommand(r2).error == SafetyError::RamGate,
+              "safety: RAM gate case-insensitive");
+
+        // --- Conflict: MSI + Armoury dono, companion mismatch ---
+        {
+            ConflictManager cm;
+            ConflictObservation obs;
+            obs.deviceId = "mobo";
+            obs.application = "Armoury Crate";
+            obs.processOrService = "ArmouryCrate.exe ";
+            obs.evidence = OwnershipEvidence::VerifiedVendorOwned;
+            CHECK(cm.observe(obs) == ConflictVerdict::ConflictReadOnly &&
+                      cm.isReadOnly("mobo"),
+                  "conflict: Armoury verified-owned read-only");
+            obs.application = "MSI Center";
+            obs.processOrService = "MSIAfterburner.exe";
+            obs.evidence = OwnershipEvidence::ExclusiveAccessConflict;
+            CHECK(cm.observe(obs) == ConflictVerdict::ConflictReadOnly,
+                  "conflict: companion naam ke peeche asal conflict nahi chhupta");
+            CHECK(findVendorAppByProcess("  LightingService.exe") != nullptr,
+                  "conflict: process naam trim+exe pehchana gaya");
+            bool ramHint = false;
+            for (const auto& app : vendorAppCatalogue())
+                for (const auto& hint : app.deviceHints)
+                    if (hint == "ram") ramHint = true;
+            CHECK(!ramHint, "conflict: catalogue mein RAM hint nahi (RAM out)");
+        }
+
+        // --- Effects parse/NaN hifazat ---
+        RgbColor col;
+        CHECK(!parseRgbColor("rgb(99999999999999999999,0,0)", col),
+              "effects: rgb overflow refuse, crash nahi");
+        CHECK(!parseRgbColor("foo(1,2,3)", col) &&
+                  !parseRgbColor("rgb(1,2,3)extra", col),
+              "effects: ghalat rgb wrapper refuse");
+        CHECK(parseRgbColor("rgb( 10 , 20 , 30 )", col) && col.g == 20,
+              "effects: sahi rgb parse");
+        RgbColor nanCol = hsvToRgb(1.0/0.0, 1, 1);
+        CHECK(nanCol.r == 255, "effects: NaN hue crash nahi");
+        {
+            EffectsEngine eng;
+            eng.reactiveTrigger(100000000, 0);
+            CHECK(eng.render(EffectParams{}, 4, 0).size() == 4,
+                  "effects: huge reactive index allocation refuse");
+            CHECK(eng.render(EffectParams{}, 100000000, 0).empty(),
+                  "effects: huge ledCount frame refuse");
+        }
+
+        // --- Database sakhti ---
+        fs::path dir = fs::temp_directory_path() / "nrg-master-tests";
+        fs::remove_all(dir);
+        fs::create_directories(dir);
+        auto writeDb = [&](const std::string& text) {
+            std::ofstream out(dir / "db.json"); out << text;
+        };
+        DeviceDatabase db;
+        writeDb(R"({"devices":[{"id":"a","manufacturer":"ASUS","model":"Aura","category":"motherboard","connection":"usb-hid","vid":"0xZZZZ","pid":"0x19AF","status":"PARTIALLY SUPPORTED","effects":["static"],"driverVersion":"t1"}]})");
+        CHECK(!db.load(dir / "db.json", err), "database: ghalat VID refuse");
+        writeDb(R"({"devices":[{"id":"a","manufacturer":"ASUS","model":"Aura","category":"motherboard","connection":"usb-hid","vid":"0x0B05","pid":"0x19AF","status":"FULLY SUPPORTED","effects":["static"],"driverVersion":"t1"}]})");
+        CHECK(db.load(dir / "db.json", err) &&
+                  db.devices()[0].status == CompatibilityStatus::PartiallySupported,
+              "database: FULLY claim PARTIALLY par capped (hardware unverified)");
+        writeDb(R"({"devices":[{"id":"a","manufacturer":"X","model":"Y","category":"RAM","connection":"SMBus","vid":"0x0B05","pid":"0x19AF","status":"FULLY SUPPORTED","effects":["static"],"driverVersion":"t1"}]})");
+        CHECK(db.load(dir / "db.json", err) &&
+                  !mayReceiveCommands(db.devices()[0].status),
+              "database: RAM case badal kar supported nahi banta");
+        writeDb(R"({"devices":[{"id":"a","status":"DETECTED ONLY","vid":"0x1234","pid":"0x5678"},{"id":"b","status":"UNSUPPORTED","vid":"0x1234","pid":"0x5678"}]})");
+        CHECK(!db.load(dir / "db.json", err),
+              "database: duplicate VID/PID pehchan mashkook, load refuse");
+
+        // --- Detection transport fail ---
+        {
+            struct ThrowTransport : IHidTransport {
+                std::vector<HidDeviceInfo> enumerate() override {
+                    throw std::runtime_error("boom");
+                }
+                std::unique_ptr<IHidSession> open(const HidDeviceInfo&,
+                                                  std::string&) override {
+                    return nullptr;
+                }
+            };
+            DeviceDatabase emptyDb;
+            DetectionEngine engine(emptyDb, std::make_shared<ThrowTransport>());
+            DetectionResult res = engine.scan();
+            CHECK(!res.transportAvailable,
+                  "detection: transport exception sachhai se report, crash nahi");
+        }
+
+        // --- HID failure: probe fail par purani topology saaf ---
+        {
+            struct FailTransport : IHidTransport {
+                std::vector<HidDeviceInfo> enumerate() override { return {}; }
+                std::unique_ptr<IHidSession> open(const HidDeviceInfo&,
+                                                  std::string& e) override {
+                    e = "nope"; return nullptr;
+                }
+            };
+            AuraDriver aura(std::make_shared<FailTransport>());
+            AuraProbeResult probe;
+            probe.present = true; probe.discovered = true; probe.argbChannels = 3;
+            aura.adoptProbeResult(probe);
+            AuraProbeResult out;
+            CHECK(!aura.probeHardware(out, err) && !aura.lastProbe().discovered,
+                  "hid: probe fail par purani topology saaf, stale write nahi");
+            CHECK(auraPacket({1,2,3}).size() == 65 &&
+                      auraDirectPackets(0, 300, {255,0,0}).empty(),
+                  "aura: 255 se zyada LED frame refuse (offset byte)");
+            MouseConfigInfo mouse;
+            CHECK(!parseMouseConfig(std::vector<uint8_t>(60, 0), mouse) &&
+                      !mouse.parsed,
+                  "mouse: aadha config verified nahi mana jata");
+        }
+
+        // --- Profiles/settings/config sakhti ---
+        {
+            ProfileStore store(dir / "profiles");
+            CHECK(store.create("Gaming", err), "profiles: create");
+            CHECK(!store.create("Gaming", err), "profiles: duplicate create refuse");
+            CHECK(!store.create("a.b", err) && !store.create("CON", err) &&
+                      !store.create("../evil", err),
+                  "profiles: collision/reserved/traversal naam refuse");
+            Profile p; p.name = "Gaming";
+            p.devices["mobo"] = {true, {"spectrum-cycle", {1,2,3}, 80, 40, "alternate"}};
+            CHECK(store.save(p, err), "profiles: aura effect + alternate direction save");
+            p.devices["mobo"].settings.direction = "left";
+            CHECK(!store.save(p, err),
+                  "profiles: safety se bahar direction save refuse");
+            p.devices["mobo"].settings.direction = "forward";
+            CHECK(store.duplicate("Gaming", "Gaming Copy", err),
+                  "profiles: duplicate");
+            CHECK(store.setDefault("Gaming", err), "profiles: set default");
+            CHECK(!store.remove("Gaming", err),
+                  "profiles: default delete refuse");
+            CHECK(store.rename("Gaming", "Renamed", err) &&
+                      store.defaultProfile() == "Renamed",
+                  "profiles: rename par default marker saath chalta hai");
+            CHECK(!store.exportProfile("Renamed", dir / "profiles" / "x.json", err),
+                  "profiles: export profile directory ke andar refuse");
+            CHECK(store.exportProfile("Renamed", dir / "export.json", err),
+                  "profiles: export bahar theek");
+            // Import traversal naam
+            { std::ofstream out(dir / "evil.json");
+              out << R"({"schemaVersion":1,"name":"../evil","devices":{}})"; }
+            std::string imported;
+            CHECK(!store.importProfile(dir / "evil.json", false, imported, err),
+                  "profiles: import traversal naam refuse");
+            // Corrupt main + backup: backup() achhi .bak kharab nahi karega
+            Profile q; q.name = "Renamed";
+            q.devices["mobo"] = {true, {"static", {9,9,9}, 70, 40, "forward"}};
+            CHECK(store.save(q, err), "profiles: save dobara (bak banta hai)");
+            { std::ofstream bad(dir / "profiles" / "Renamed.json"); bad << "{corrupt"; }
+            bool repaired = false;
+            CHECK(store.backup("Renamed", err),
+                  "profiles: corrupt main par backup phir bhi banta hai");
+            Profile loaded; bool recovered = false;
+            CHECK(store.load("Renamed", loaded, err, recovered) && recovered,
+                  "profiles: corrupt main se .bak recovery barqarar");
+            CHECK(store.repairFromBackup("Renamed", repaired, err) && repaired,
+                  "profiles: repair from backup");
+            CHECK(store.load("Renamed", loaded, err, recovered) && !recovered,
+                  "profiles: repair ke baad main file theek");
+            // Strict types
+            { std::ofstream out(dir / "profiles" / "Strict.json");
+              out << R"({"schemaVersion":1,"name":"Strict","devices":{"m":{"selected":true,"effect":"static","brightness":"abc","speed":50,"direction":"forward","color":[1,2,3]}}})"; }
+            CHECK(!store.load("Strict", loaded, err, recovered),
+                  "profiles: brightness string chup chaap default nahi banta");
+        }
+        {
+            AppSettingsManager mgr(dir / "settings.json");
+            AppSettings s = defaultAppSettings();
+            s.pollingIntervalMs = 10;  // hadd se bahar
+            CHECK(!mgr.save(s, err) && !err.empty(),
+                  "settings: hadd se bahar save error surface, silent clamp nahi");
+            s = defaultAppSettings();
+            CHECK(mgr.save(s, err), "settings: durust save");
+            AppSettingsManager badMgr(dir / "no-dir" / "sub" / "settings.json");
+            AppSettings out; out.activeProfile = "KeepMe";
+            // reset fail ho to out nahi badalta (path ko file bana kar roko)
+            { std::ofstream blocker(dir / "blocker"); blocker << "x"; }
+            AppSettingsManager blocked(dir / "blocker" / "settings.json");
+            CHECK(!blocked.reset(out, err) && out.activeProfile == "KeepMe",
+                  "settings: reset fail par out purana, error saaf");
+            AppSettings plan = defaultAppSettings();
+            plan.startWithWindows = true;
+            CHECK(!planStartWithWindows(plan, "C:\\x\" & evil.exe").complete(),
+                  "settings: registry command quote injection refuse");
+        }
+        {
+            // Atomic write symlink ke peeche nahi likhta
+            fs::path target = dir / "target.txt";
+            { std::ofstream out(target); out << "original"; }
+            fs::path link = dir / "link.txt";
+            std::error_code ec;
+            fs::create_symlink(target, link, ec);
+            if (!ec) {
+                CHECK(!atomicWriteFile(link, "evil", err),
+                      "config: symlink target par write refuse");
+                std::string content;
+                CHECK(readFile(target, content) && content == "original",
+                      "config: symlink ke peeche wali file mehfooz");
+            }
+            CHECK(!readFile(dir, err), "config: directory read refuse");
+        }
+        {
+            // Logger rotation + newline forging band
+            fs::path logPath = dir / "test.log";
+            Logger logger(logPath.string());
+            logger.setMaxFileBytes(200);
+            for (int i = 0; i < 20; ++i)
+                logger.info("mod\nFAKE", "line " + std::to_string(i));
+            logger.flush();
+            CHECK(fs::exists(logPath.string() + ".1"),
+                  "logger: size hadd par rotation");
+            CHECK(logger.lastLine().find('\n') == std::string::npos,
+                  "logger: newline injection band");
+        }
+    }
+
+    // --- Selection/driver: Check Again, disconnect, exact restore ---
+    {
+        struct MockDriver : IDriver {
+            int applies = 0, restores = 0;
+            std::string name() const override { return "mock"; }
+            bool probe(const DeviceRecord& d, std::string&) override {
+                return mayReceiveCommands(d.status);
+            }
+            bool apply(const DeviceRecord&, const EffectSettings&,
+                       std::string&) override { ++applies; return true; }
+            bool restore(const DeviceRecord&, std::string&) override {
+                ++restores; return true;
+            }
+        };
+        auto makeDev = [](const std::string& id, bool present) {
+            DeviceRecord d;
+            d.id = id; d.category = "motherboard"; d.connection = "usb-hid";
+            d.status = CompatibilityStatus::PartiallySupported;
+            d.present = present;
+            d.effects = {"static", "rainbow"};
+            d.brightnessSupport = true; d.speedSupport = true;
+            d.saveRestoreSupport = true;
+            return d;
+        };
+        std::string reason, warning, err;
+        EffectSettings settings;
+        {
+            Logger logger; OwnershipManager ownership;
+            DriverManager drivers(ownership, logger);
+            auto mock = std::make_shared<MockDriver>();
+            drivers.addDriver(mock);
+            drivers.addDriver(nullptr);  // crash nahi hona chahiye
+            SelectionManager sel(ownership, drivers, logger);
+            sel.registerDevices({makeDev("mobo", true), makeDev("gpu", true)});
+            CHECK(sel.select("mobo", reason) && sel.select("gpu", reason),
+                  "selection: dono select");
+            // Check Again par vendor saboot: safe mode, auto-resume nahi
+            CHECK(!sel.checkAgain("mobo", OwnershipEvidence::VerifiedVendorOwned) &&
+                      sel.safeMode("mobo") && !sel.isActive("mobo") &&
+                      mock->restores == 0,
+                  "check-again: vendor saboot par safe mode, restore write nahi");
+            CHECK(sel.isActive("gpu"), "check-again: doosra device chalta raha");
+            CHECK(sel.checkAgain("mobo", OwnershipEvidence::VerifiedFree) &&
+                      !sel.isActive("mobo") && !sel.isDesired("mobo"),
+                  "check-again: free honay par bhi deselected, explicit select lazmi");
+            // Driver restore conflict par refuse
+            sel.select("mobo", reason);
+            ConflictInfo conflict;
+            conflict.application = "MSI Center"; conflict.deviceId = "mobo";
+            sel.noteConflict(conflict);
+            CHECK(!drivers.restore(makeDev("mobo", true), err) &&
+                      mock->restores == 0,
+                  "driver: conflict mein restore write refuse");
+            CHECK(sel.checkAgain("mobo", OwnershipEvidence::VerifiedFree) &&
+                      !ownership.hasConflict("mobo") && !sel.isActive("mobo"),
+                  "check-again: noteConflict verified-free par saaf, deselected");
+            // Disconnect: scan se ghayab = disappeared + ownership release
+            sel.select("mobo", reason);
+            DetectionResult scan;
+            scan.devices = {makeDev("gpu", true)};  // mobo scan mein hi nahi
+            HotPlugReport rep = sel.refresh(scan);
+            CHECK(rep.disappeared.size() == 1 && !sel.isActive("mobo"),
+                  "disconnect: scan se ghayab device ki ownership release");
+            // Status gir jaye to active ownership release
+            DetectionResult back;
+            back.devices = {makeDev("mobo", true), makeDev("gpu", true)};
+            sel.refresh(back);  // desired tick se recovery
+            CHECK(sel.isActive("mobo"), "hot-plug: desired tick recovery");
+            DeviceRecord downgraded = makeDev("mobo", true);
+            downgraded.status = CompatibilityStatus::DetectedOnly;
+            DetectionResult down;
+            down.devices = {downgraded, makeDev("gpu", true)};
+            sel.refresh(down);
+            CHECK(!sel.isActive("mobo"),
+                  "hot-plug: status girne par ownership release");
+            // restoreSelection exact: profile mein nahi = deselect
+            DetectionResult up;
+            up.devices = {makeDev("mobo", true), makeDev("gpu", true)};
+            sel.refresh(up);
+            sel.select("gpu", reason);
+            Profile profile;
+            profile.devices["mobo"].selected = true;
+            profile.devices["gpu"].selected = false;
+            sel.restoreSelection(profile);
+            CHECK(sel.isActive("mobo") && !sel.isActive("gpu") &&
+                      !sel.isDesired("gpu"),
+                  "profiles: restoreSelection exact, purani selection nahi rehti");
+            // Queue bound
+            int queued = 0;
+            for (int i = 0; i < 300; ++i)
+                if (drivers.queueApply(makeDev("mobo", true), settings, err))
+                    ++queued;
+            CHECK(queued == 256, "driver: write queue bounded (256)");
+            drivers.shutdown();
+            CHECK(!drivers.restore(makeDev("mobo", true), err),
+                  "driver: shutdown ke baad restore write bhi band");
+        }
+    }
+
+    // --- UI worker gaps: aura effect naam, logger API, evidence facts ---
+    {
+        std::string err;
+        fs::path dir = fs::temp_directory_path() / "nrg-ui-gap-tests";
+        fs::remove_all(dir);
+        ProfileStore store(dir / "profiles");
+        bool allAura = true;
+        for (const auto& effect : auraEffects()) {
+            Profile p;
+            p.name = "AuraFx";
+            p.devices["mobo"] = {true, {effect.name, {1,2,3}, 80, 40, "forward"}};
+            if (!store.save(p, err)) {
+                std::printf("aura effect profile save fail: %s (%s)\n",
+                            effect.name, err.c_str());
+                allAura = false;
+            }
+        }
+        CHECK(allAura, "profiles: saare auraEffects naam save hote hain");
+
+        Logger logger((dir / "a.log").string());
+        logger.info("ui", "pehli line");
+        logger.warn("ui", "doosri line");
+        auto entries = logger.recentEntries();
+        CHECK(entries.size() == 2 &&
+                  entries[1].find("doosri line") != std::string::npos &&
+                  logger.recentEntries(1).size() == 1,
+              "logger: recentEntries UI ko milti hain");
+        CHECK(logger.path().find("a.log") != std::string::npos &&
+                  logger.setPath((dir / "b.log").string(), err) &&
+                  logger.path().find("b.log") != std::string::npos,
+              "logger: path parhna aur badalna");
+        logger.info("ui", "nayi file line");
+        logger.flush();
+        std::string content;
+        CHECK(readFile(dir / "b.log", content) &&
+                  content.find("nayi file line") != std::string::npos,
+              "logger: setPath ke baad nayi file mein likhta hai");
+
+        OwnershipProbeFacts facts;
+        CHECK(evidenceFromFacts(facts) == OwnershipEvidence::UnknownOwnership,
+              "evidence: facts na hon to unknown, write nahi");
+        facts.identityProbeResponded = true;
+        CHECK(evidenceFromFacts(facts) == OwnershipEvidence::VerifiedFree,
+              "evidence: vendor maujood nahi + probe jawab = verified free");
+        facts.vendorAppRunning = true;
+        CHECK(evidenceFromFacts(facts) ==
+                  OwnershipEvidence::VendorAppRunningOnly,
+              "evidence: vendor chal raha, saboot nahi = running-only");
+        facts.exclusiveAccessError = true;
+        CHECK(evidenceFromFacts(facts) ==
+                  OwnershipEvidence::ExclusiveAccessConflict,
+              "evidence: exclusive error sab par bhaari");
+        facts = OwnershipProbeFacts{};
+        facts.backendReportsFree = true;
+        facts.vendorServiceRunning = true;
+        CHECK(evidenceFromFacts(facts) == OwnershipEvidence::VerifiedFree,
+              "evidence: backend verified-free");
     }
 
     std::printf("%d checks, %d failures\n", checks, failures);

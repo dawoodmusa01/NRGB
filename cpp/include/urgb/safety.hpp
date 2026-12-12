@@ -44,6 +44,7 @@ enum class SafetyError {
     None, UnknownDevice, StatusNotAllowed, RamGate, BlindSmbus,
     OwnershipNotGranted, ConflictReadOnly, VoltageMismatch, VoltageUnknown,
     UnknownEffect, EffectNotVerified, BrightnessOutOfRange, SpeedOutOfRange,
+    BrightnessNotSupported, SpeedNotSupported,
     LedCountInvalid, PayloadTooLarge, InvalidDirection,
     IdentityUncertain, DeviceNotPresent, ControlHalted, DeviceTripped
 };
@@ -76,6 +77,11 @@ struct CommandRequest {
     InterfaceVoltage deviceVoltage = InterfaceVoltage::Unknown;
     EffectSettings settings;
     std::vector<std::string> verifiedEffects;  // device record ke effects
+    // Brightness/speed sirf wahan jahan device record support kahe.
+    // Support na ho aur value neutral (brightness 100 / speed 50) se
+    // alag ho to refuse: chup chaap ignore karna jhooti kamyabi hai.
+    bool brightnessSupported = true;
+    bool speedSupported = true;
     int ledCount = -1;               // -1 = unknown, guess nahi
     int maxLedCount = 1024;          // header/controller ki had
     size_t payloadBytes = 0;

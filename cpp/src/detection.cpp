@@ -16,7 +16,19 @@ DetectionResult DetectionEngine::scan() const {
         return result;
     }
     result.transportAvailable = true;
-    auto enumerated = transport_->enumerate();
+    std::vector<HidDeviceInfo> enumerated;
+    try {
+        enumerated = transport_->enumerate();
+    } catch (...) {
+        // Transport fail ho to sachhai: presence pata nahi chal saka,
+        // crash nahi aur jhooti presence bhi nahi.
+        result.transportAvailable = false;
+        for (auto& dev : result.devices) {
+            dev.present = false;
+            dev.detectNote = "pata nahi chal saka (HID enumeration fail)";
+        }
+        return result;
+    }
     std::set<std::pair<uint16_t, uint16_t>> seen;
     for (auto& d : result.devices) {
         if (d.connection == "smbus" || d.category == "ram") {
@@ -46,6 +58,9 @@ DetectionResult DetectionEngine::scan() const {
             // Model ka naam pakka hai, control verified nahi:
             // DETECTED ONLY / UNSUPPORTED, command kabhi nahi.
             DeviceRecord found = id.identification->device;
+            // Identification kabhi supported nahi hoti, record jo bhi kahe.
+            if (mayReceiveCommands(found.status))
+                found.status = CompatibilityStatus::DetectedOnly;
             found.present = true;
             found.vid = h.vid;
             found.pid = h.pid;

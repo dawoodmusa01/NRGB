@@ -165,11 +165,18 @@ private:
 };
 
 // Named family skeletons. Har ek apni family descriptor se banta hai.
+// Family id catalogue mein na mile to khaali descriptor (koi claim
+// nahi) -- nullptr deref se crash kabhi nahi.
+inline DriverFamilyDescriptor skeletonDescriptorOrEmpty(const char* familyId) {
+    const DriverFamilyDescriptor* d = findDriverFamily(familyId);
+    return d ? *d : DriverFamilyDescriptor{};
+}
 #define URGB_SKELETON_DRIVER(ClassName, FamilyId)                              \
     class ClassName : public SkeletonDriver {                                  \
     public:                                                                    \
         explicit ClassName(std::shared_ptr<IHidTransport> transport)           \
-            : SkeletonDriver(*findDriverFamily(FamilyId), std::move(transport)) {}\
+            : SkeletonDriver(skeletonDescriptorOrEmpty(FamilyId),              \
+                             std::move(transport)) {}                          \
     }
 URGB_SKELETON_DRIVER(AsusAuraFamilyDriver, "asus-aura-usb");       // 19AF real AuraDriver ka hai, ye usay claim nahi karta
 URGB_SKELETON_DRIVER(MsiMysticDriver, "msi-mystic-light");

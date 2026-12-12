@@ -25,6 +25,11 @@
 //   nrgb-settings.json, and only act when the user ticks them.
 // - Tray icon (N logo) with Open / Effects on-off / Exit, double-click
 //   opens. Minimize/close go to the tray only when ticked.
+// - Profile dropdown (core ProfileStore in profiles\): load, save,
+//   new, rename, delete, import, export, set default. Check Again
+//   re-runs detection + the read-only probe. Errors raise a toast
+//   and land in the Settings activity log (nrgb.log beside the EXE);
+//   settings/profile persistence failures are shown, never hidden.
 // - Screen text is English only. Layout is the approved redesign:
 //   dark navy, sidebar Home/Settings/About, Control Center, cards,
 //   purple toggles; the 1280x820 design canvas scales uniformly
@@ -57,6 +62,7 @@
 #include "urgb/json.hpp"
 #include "urgb/logger.hpp"
 #include "urgb/ownership.hpp"
+#include "urgb/profiles.hpp"
 #include "urgb/selection.hpp"
 #include "urgb/tray.hpp"
 #include "urgb/ui_model.hpp"
@@ -66,6 +72,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
+#include <fstream>
 #include <filesystem>
 #include <map>
 #include <memory>
@@ -100,6 +108,8 @@ const UINT WM_TRAY = WM_APP + 1;
 const int TIMER_APPLY = 1;
 const int TIMER_STEPPER = 2;
 const int TIMER_ANIM = 3;
+const int TIMER_TOAST = 4;
+const int TIMER_DEVICE = 5;
 
 // ---- core wiring (same shape as the Qt app's App struct) ----
 struct Core {
@@ -156,6 +166,24 @@ bool g_trackingMouse = false;
 std::map<std::string, double> g_toggleAnim;  // knob position 0..1
 bool g_animTimerRunning = false;
 UINT g_taskbarCreatedMsg = 0;
+// Profiles (core ProfileStore beside the EXE, in profiles\).
+std::unique_ptr<ProfileStore> g_profileStore;
+std::string g_activeProfile = "Default";
+std::vector<ProfileInfo> g_profileList;
+std::vector<std::string> g_profileWarnings;
+bool g_profileOpen = false;
+int g_profileEdit = 0;  // 0 none, 1 new, 2 rename
+std::string g_profileEditText;
+bool g_profileDeleteArmed = false;
+// Check Again / loading, device-list scroll, toast + activity log.
+bool g_checking = false;
+int g_rowScroll = 0;
+std::string g_toast;
+bool g_toastError = false;
+struct LogEntry { std::string time, level, message; };
+std::vector<LogEntry> g_log;
+RECT g_sizingStart{};
+bool g_sizing = false;
 HANDLE g_singleInstanceMutex = nullptr;
 
 struct Row {
@@ -172,8 +200,39 @@ struct Row {
 std::vector<Row> g_rows;
 
 void rebuildRows();
+bool applyCurrent();
+void refreshProfileList();
 void invalidate() {
     if (g_hwnd) InvalidateRect(g_hwnd, nullptr, FALSE);
+}
+std::string nowStamp() {
+    std::time_t t = std::time(nullptr);
+    std::tm tm = *std::localtime(&t);
+    char buf[32];
+    std::strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M:%S", &tm);
+    return buf;
+}
+// Every user-visible event lands in the activity log (Settings page)
+// and in nrgb.log beside the EXE. Errors also raise a toast banner so
+// a failure is never only a quiet status-line change.
+void addLog(const std::string& level, const std::string& message) {
+    g_log.push_back({nowStamp(), level, message});
+    if (g_log.size() > 200) g_log.erase(g_log.begin());
+    if (!g_exeDir.empty()) {
+        std::ofstream out(g_exeDir / "nrgb.log", std::ios::app);
+        if (out) out << g_log.back().time << " [" << level << "] "
+                     << message << "\n";
+    }
+}
+void showToast(const std::string& message, bool error) {
+    g_toast = message;
+    g_toastError = error;
+    if (g_hwnd) SetTimer(g_hwnd, TIMER_TOAST, 6000, nullptr);
+    invalidate();
+}
+void notifyError(const std::string& message) {
+    addLog("ERROR", message);
+    showToast(message, true);
 }
 bool halted() { return g_core && core().selection.controlHalted(); }
 bool safeMode() {
@@ -370,9 +429,24 @@ void loadSettingsAndLedCounts() {
         g_exeDir / "nrgb-settings.json");
     std::string error;
     bool recovered = false;
-    g_settingsManager->load(g_settings, error, recovered,
-                            g_settingsUsedDefaults);
+    bool loadOk = g_settingsManager->load(g_settings, error, recovered,
+                                         g_settingsUsedDefaults);
     normalizeAppSettings(g_settings);
+    // A settings persistence problem is shown, never swallowed:
+    // recovered-from-backup and corrupt-both-copies both reach the
+    // Settings status line and the activity log.
+    if (recovered) {
+        g_settingsStatus =
+            "Settings were recovered from the backup file because "
+            "nrgb-settings.json was damaged. Check the toggles below.";
+        addLog("WARN", g_settingsStatus);
+    } else if (!loadOk || (!error.empty() && g_settingsUsedDefaults)) {
+        g_settingsStatus =
+            "Settings could not be read, so safe defaults are in use "
+            "(startup and tray options off). Saving a toggle below "
+            "will write a fresh settings file.";
+        addLog("ERROR", g_settingsStatus);
+    }
     // LED counts from the same file; default 60, clamped 1..120.
     std::string text;
     Json json;
@@ -489,14 +563,14 @@ void loadDatabase() {
     }
 }
 
-void initCore() {
-    g_core = std::make_unique<Core>();
-    core().drivers.addDriver(core().aura);
-    loadDatabase();
+// One detection pass: database scan + read-only controller probe.
+// Startup and the user's Check Again button share this exact path,
+// so a re-check can never behave differently from first detection.
+// It never sends a lighting command and never clears a halt or
+// safe mode on its own.
+void scanAndProbe() {
     DetectionEngine detection(core().database, core().transport);
     core().selection.refresh(detection.scan());
-    // Read-only probe: firmware + config table queries only. This is
-    // what decides how many ARGB header rows exist.
     std::string error;
     bool ok = core().aura->probeHardware(g_probe, error);
     g_probeOk = ok && g_probe.discovered;
@@ -511,8 +585,6 @@ void initCore() {
     }
     g_controllerPresent =
         g_probe.present || core().selection.view(g_moboId).present;
-    // Nothing is pre-ticked: the user chooses what gets commands.
-    core().aura->setSelectedChannels({});
     if (!g_controllerPresent) {
         g_status =
             "Motherboard RGB controller not detected. ARGB headers are "
@@ -529,7 +601,184 @@ void initCore() {
                                                : " ARGB headers. ") +
                    "Tick a device, then choose an effect.";
     }
+    // Prune ticks for channels that no longer exist after a re-check
+    // (for example a header count that changed), so Select All and
+    // the selected count can never claim a vanished channel.
+    std::set<std::string> valid{"onboard"};
+    if (g_probeOk)
+        for (int i = 1; i <= g_probe.argbChannels; ++i)
+            valid.insert("argb" + std::to_string(i));
+    for (auto it = g_selectedChannels.begin();
+         it != g_selectedChannels.end();) {
+        if (!valid.count(*it)) {
+            g_appliedChannels.erase(*it);
+            it = g_selectedChannels.erase(it);
+        } else ++it;
+    }
+    if (g_selectedChannels.empty()) g_controlActive = false;
     rebuildRows();
+}
+
+void initCore() {
+    g_core = std::make_unique<Core>();
+    core().drivers.addDriver(core().aura);
+    loadDatabase();
+    if (g_settings.automaticDetection) {
+        scanAndProbe();
+    } else {
+        g_status =
+            "Automatic detection is off, so no devices were checked "
+            "yet. Press Check again to detect devices now.";
+        rebuildRows();
+    }
+    // Nothing is pre-ticked: the user chooses what gets commands.
+    core().aura->setSelectedChannels({});
+    g_selectedChannels.clear();
+    g_appliedChannels.clear();
+    g_controlActive = false;
+    rebuildRows();
+    addLog(g_controllerPresent ? "INFO" : "WARN", g_status);
+}
+
+// "Check Again": re-run detection and the read-only probe, and ask
+// the core to re-assess a safe-mode/conflict device. Ownership is
+// never claimed verified-free from here (the UI has no verified
+// ownership evidence), so a conflicted device honestly stays in
+// safe mode until the core can prove otherwise; the status line
+// and log say exactly that instead of pretending success.
+void checkAgain() {
+    if (g_checking) return;
+    g_checking = true;
+    g_status = "Checking connected devices again...";
+    invalidate();
+    if (g_hwnd) UpdateWindow(g_hwnd);  // loading state actually paints
+    scanAndProbe();
+    g_checking = false;
+    if (halted()) {
+        g_status =
+            "Checked again. Control is still stopped for motherboard "
+            "safety; press Reset control when the issue is fixed. "
+            "Nothing was sent.";
+        addLog("WARN", g_status);
+    } else if (safeMode()) {
+        bool cleared = core().selection.checkAgain(
+            g_moboId, OwnershipEvidence::UnknownOwnership);
+        g_status = cleared
+            ? "Checked again. Safe mode cleared; the device stays "
+              "deselected until you tick it yourself."
+            : "Checked again. This device is still in safe mode "
+              "(ownership conflict or unknown ownership), so N/RGB "
+              "will not send it commands. Close the other RGB "
+              "program's control, then check again.";
+        addLog(cleared ? "INFO" : "WARN", g_status);
+        if (!cleared) showToast("Still in safe mode - no commands sent.", true);
+    } else if (core().ownership.hasConflict(g_moboId)) {
+        const ConflictInfo* c = core().ownership.conflict(g_moboId);
+        g_status = "Checked again. A lighting conflict is still "
+                   "recorded" +
+                   (c && !c->application.empty()
+                        ? " with " + c->application
+                        : std::string()) +
+                   ". N/RGB will not fight it for control.";
+        addLog("WARN", g_status);
+        showToast("Lighting conflict still present.", true);
+    } else {
+        addLog("INFO", "Check again: " + g_status);
+    }
+    rebuildRows();
+    invalidate();
+}
+
+// ---- profiles (core ProfileStore; UI only) ----
+// A profile snapshot stores the motherboard entry plus one entry
+// per channel ("onboard", "argb1", ...) so the exact ticked
+// channels come back. Only detected, selectable channels are ever
+// restored; keyboard/mouse/RAM entries in an imported profile are
+// ignored on load and reported, never commanded.
+Profile profileSnapshot(const std::string& name) {
+    Profile profile;
+    profile.name = name;
+    EffectSettings settings = currentSettings();
+    DeviceProfileEntry mobo;
+    mobo.selected = !g_selectedChannels.empty();
+    mobo.settings = settings;
+    profile.devices[g_moboId] = mobo;
+    for (const auto& row : g_rows) {
+        if (row.category != "motherboard" && !row.isHeader) continue;
+        std::string key = row.category == "motherboard" ? "onboard" : row.key;
+        DeviceProfileEntry entry;
+        entry.selected = g_selectedChannels.count(key) != 0;
+        entry.settings = settings;
+        profile.devices[key] = entry;
+    }
+    return profile;
+}
+
+void refreshProfileList() {
+    g_profileList.clear();
+    g_profileWarnings.clear();
+    if (!g_profileStore) return;
+    g_profileStore->list(g_profileList, g_profileWarnings, g_activeProfile);
+}
+
+void initProfiles() {
+    g_profileStore = std::make_unique<ProfileStore>(g_exeDir / "profiles");
+    std::string error;
+    if (!g_profileStore->ensureDefault(error)) {
+        std::string msg =
+            "Profiles could not be prepared beside the app. Check "
+            "that the folder is writable.";
+        addLog("ERROR", msg);
+        g_settingsStatus = msg;
+    }
+    std::string wanted = g_settings.activeProfile;
+    if (!wanted.empty() && g_profileStore->exists(wanted))
+        g_activeProfile = wanted;
+    else {
+        std::string def = g_profileStore->defaultProfile();
+        g_activeProfile = def.empty() ? "Default" : def;
+    }
+    refreshProfileList();
+    for (const auto& w : g_profileWarnings)
+        addLog("WARN", "Profile file skipped: " + w);
+    // Restore the saved look (effect/colour/brightness/speed) from
+    // the active profile when automatic profile loading is on.
+    // Selection is NOT auto-ticked and nothing is sent: the user
+    // still chooses what receives commands.
+    if (g_settings.automaticProfileLoading) {
+        Profile profile;
+        bool recovered = false;
+        if (g_profileStore->load(g_activeProfile, profile, error,
+                                 recovered)) {
+            auto it = profile.devices.find(g_moboId);
+            if (it == profile.devices.end() && !profile.devices.empty())
+                it = profile.devices.begin();
+            if (it != profile.devices.end()) {
+                const EffectSettings& st = it->second.settings;
+                if (findAuraEffect(st.effect)) g_effect = st.effect;
+                g_brightness = std::clamp(st.brightness, 0, 100);
+                g_speed = std::clamp(st.speed, 0, 100);
+                g_colorIsWhite = st.color.r == 255 && st.color.g == 255 &&
+                                 st.color.b == 255;
+                if (!g_colorIsWhite) {
+                    double r = st.color.r / 255.0, g = st.color.g / 255.0,
+                           b = st.color.b / 255.0;
+                    double mx = std::max({r, g, b}), mn = std::min({r, g, b});
+                    if (mx > mn) {
+                        double d = mx - mn, h;
+                        if (mx == r) h = std::fmod((g - b) / d, 6.0);
+                        else if (mx == g) h = (b - r) / d + 2;
+                        else h = (r - g) / d + 4;
+                        g_hue = h / 6.0;
+                        if (g_hue < 0) g_hue += 1;
+                    }
+                }
+            }
+            if (recovered)
+                addLog("WARN", "Profile \"" + g_activeProfile +
+                                   "\" was recovered from its backup.");
+        }
+    }
 }
 
 // ---- device rows: only what detection/probe actually found ----
@@ -847,17 +1096,24 @@ void toggleSwitch(HDC dc, int x, int y, bool on, bool enabled,
             enabled ? TEXT : MUTED, 1);
 }
 void rainbowBar(HDC dc, int x, int y, int w, int h) {
-    static const COLORREF stops[] = {RGB(255, 0, 0), RGB(255, 165, 0),
-        RGB(255, 235, 0), RGB(0, 220, 80), RGB(0, 190, 255),
-        RGB(90, 80, 255), RGB(255, 0, 200), RGB(255, 0, 60)};
-    // 2px columns: half the fills, no visible banding after the
-    // supersampled downscale. Corners are trimmed to a rounded bar.
+    // True HSV hue gradient, column by column, so the colour under
+    // the knob is exactly the colour that will be sent (the old
+    // fixed stops drifted away from the HSV value mid-bar).
     for (int i = 0; i < w; i += 2) {
-        double t = (double)i / w * 7;
-        int k = (int)t;
-        double f = t - k;
-        if (k > 6) { k = 6; f = 1; }
-        COLORREF c = blend(stops[k], stops[k + 1], f);
+        double hue = (double)i / std::max(1, w);
+        double xx = 1.0 - std::fabs(std::fmod(hue * 6.0, 2.0) - 1.0);
+        double r = 0, g = 0, b = 0;
+        switch ((int)(hue * 6.0) % 6) {
+            case 0: r = 1; g = xx; break;
+            case 1: r = xx; g = 1; break;
+            case 2: g = 1; b = xx; break;
+            case 3: g = xx; b = 1; break;
+            case 4: r = xx; b = 1; break;
+            default: r = 1; b = xx; break;
+        }
+        COLORREF c = RGB((int)std::lround(r * 255),
+                         (int)std::lround(g * 255),
+                         (int)std::lround(b * 255));
         int inset = 0;
         int edge = std::min(i, w - i);
         if (edge < 12) inset = (12 - edge) * (12 - edge) / 24;
@@ -896,14 +1152,19 @@ void slider(HDC dc, int x, int y, int w, int pct) {
 }
 
 // ---- layout geometry (shared by paint and hit-testing) ----
-int rowPitch() {
-    int n = std::max(1, (int)g_rows.size());
-    return std::min(80, 466 / n);
+// Fixed comfortable row pitch; with more detected devices than fit
+// (dynamic header counts), the list scrolls instead of shrinking
+// rows until icons and text overlap.
+const int ROW_PITCH = 76;
+const int ROWS_TOP = 248;
+const int ROWS_BOTTOM = 712;
+int maxRowScroll() {
+    int content = (int)g_rows.size() * ROW_PITCH;
+    return std::max(0, content - (ROWS_BOTTOM - ROWS_TOP));
 }
 RECT rowRect(int i) {
-    int pitch = rowPitch();
-    int y = 248 + i * pitch;
-    return {266, y, 766, y + pitch - 12};
+    int y = ROWS_TOP + i * ROW_PITCH - g_rowScroll;
+    return {266, y, 766, y + ROW_PITCH - 12};
 }
 RECT rowToggleRect(int i) {
     RECT r = rowRect(i);
@@ -936,8 +1197,28 @@ RECT sliderHitRect(int which) {
     return which == 1 ? RECT{834, 406, 1220, 438}
                       : RECT{834, 486, 1220, 518};
 }
+RECT profileBoxRect() { return {1034, 106, 1224, 146}; }
+RECT checkAgainRect() { return {612, 728, 758, 764}; }
+// Profile panel: list (up to 6 visible) + action grid + name field.
+RECT profilePanelRect() { return {802, 168, 1252, 668}; }
+RECT profileItemRect(int i) {
+    return {826, 216 + i * 42, 1228, 216 + i * 42 + 38};
+}
+RECT profileEditRect() { return {826, 216, 1228, 258}; }
+RECT profileActionRect(int i) {
+    int col = i % 2, row = i / 2;
+    return {826 + col * 206, 486 + row * 44, 826 + col * 206 + 196,
+            486 + row * 44 + 38};
+}
+const int PROFILE_ACTIONS = 7;  // Save New Rename Delete Import Export Default
+// Settings: 7 toggles in two columns (tray/startup left, detection
+// and profile behaviour right).
 RECT settingsToggleRect(int i) {
-    return {1150, 230 + i * 96, 1202, 258 + i * 96};
+    int col = i < 4 ? 0 : 1;
+    int row = i < 4 ? i : i - 4;
+    int x = col == 0 ? 640 : 1150;
+    int y = 132 + row * 88;
+    return {x, y, x + 52, y + 28};
 }
 RECT resetButtonRect() { return {834, 724, 1014, 760}; }
 bool resetVisible() { return halted() || safeMode(); }
@@ -1028,9 +1309,13 @@ void paintHome(HDC dc) {
                  876, 106, 28, FW_BOLD, TEXT);
     line(dc, 1010, 84, 1010, 140, BORDER, 1);
     drawTextLine(dc, "Profile", 1034, 84, 14, FW_NORMAL, MUTED);
-    rrect(dc, 1034, 106, 190, 40, 10, CARD2, BORDER);
-    drawTextLine(dc, "Default", 1050, 116, 16, FW_NORMAL, TEXT);
-    chevron(dc, 1196, 126, MUTED, false);
+    rrect(dc, 1034, 106, 190, 40, 10,
+          hoverIn(profileBoxRect()) || g_profileOpen
+              ? blend(CARD2, PURPLE, 0.08) : CARD2,
+          g_profileOpen ? PURPLE : BORDER);
+    drawTextRect(dc, g_activeProfile, {1050, 116, 1178, 140}, 16,
+                 FW_NORMAL, TEXT, false);
+    chevron(dc, 1196, 126, MUTED, g_profileOpen);
 
     // devices card: dynamic rows, only detected devices
     cardShadow(dc, 246, 176, 540, 612, 16);
@@ -1058,9 +1343,11 @@ void paintHome(HDC dc) {
         line(dc, 718, 209, 732, 209, TEXT, 3);
     }
     line(dc, 274, 236, 758, 236, BORDER, 1);
+    g_rowScroll = std::clamp(g_rowScroll, 0, maxRowScroll());
     for (int i = 0; i < (int)g_rows.size(); i++) {
         const Row& row = g_rows[i];
         RECT rr = rowRect(i);
+        if (rr.bottom <= ROWS_TOP || rr.top >= ROWS_BOTTOM) continue;
         int cy = (rr.top + rr.bottom) / 2;
         bool rowHot = hoverIn(rr);
         rrect(dc, rr.left, rr.top, rr.right - rr.left, rr.bottom - rr.top,
@@ -1099,10 +1386,19 @@ void paintHome(HDC dc) {
         toggleSwitch(dc, tr.left, tr.top, row.toggleOn, row.toggleEnabled,
                      "row:" + row.key);
     }
+    if (maxRowScroll() > 0) {
+        int trackH = ROWS_BOTTOM - ROWS_TOP;
+        int thumbH = std::max(36, trackH * trackH /
+                                      ((int)g_rows.size() * ROW_PITCH));
+        int thumbY = ROWS_TOP + (trackH - thumbH) * g_rowScroll /
+                                    std::max(1, maxRowScroll());
+        rrect(dc, 772, ROWS_TOP, 5, trackH, 2, GREY, GREY);
+        rrect(dc, 772, thumbY, 5, thumbH, 2, PURPLE, PURPLE);
+    }
     if ((int)g_rows.size() < 4) {
         // Honest empty state instead of a big blank card (for example
         // in Windows Sandbox, where no controller exists at all).
-        int py = 248 + (int)g_rows.size() * rowPitch() + 6;
+        int py = 248 + (int)g_rows.size() * ROW_PITCH + 6;
         int ph = 706 - py;
         if (ph > 90) {
             rrect(dc, 266, py, 500, ph, 12, blend(CARD2, BG, 0.45), BORDER);
@@ -1115,7 +1411,7 @@ void paintHome(HDC dc) {
             drawTextLine(dc, head, 516 - hw / 2, mid - 26, 17, FW_BOLD, TEXT);
             const char* lines[2] = {
                 "Only devices found on this PC are shown.",
-                "Connect a supported device, then restart N/RGB."};
+                "Connect a supported device, then press Check again."};
             for (int i = 0; i < 2; i++) {
                 int lw = textWidth(dc, lines[i], 13, FW_NORMAL);
                 drawTextLine(dc, lines[i], 516 - lw / 2, mid + 4 + i * 20,
@@ -1125,14 +1421,25 @@ void paintHome(HDC dc) {
     }
     line(dc, 274, 722, 758, 722, BORDER, 1);
     drawTextRect(dc, "Only detected devices are shown.",
-                 {274, 736, 758, 754}, 13, FW_NORMAL, MUTED, false);
+                 {274, 736, 600, 754}, 13, FW_NORMAL, MUTED, false);
+    {
+        RECT cb = checkAgainRect();
+        rrect(dc, cb.left, cb.top, cb.right - cb.left,
+              cb.bottom - cb.top, 10,
+              hoverIn(cb) ? blend(PURPLE2, PURPLE, 0.35) : PURPLE2,
+              PURPLE);
+        const char* label = g_checking ? "Checking..." : "Check again";
+        int lw = textWidth(dc, label, 14, FW_BOLD);
+        drawTextLine(dc, label, (cb.left + cb.right - lw) / 2,
+                     cb.top + 8, 14, FW_BOLD, TEXT);
+    }
     std::string footer2 =
         g_probeOk
             ? "Headers detected: " +
                   std::to_string(g_probe.argbChannels) +
                   ". Fan/strip occupancy can't be detected."
             : "ARGB headers could not be detected, so none are shown.";
-    drawTextRect(dc, footer2, {274, 756, 758, 774}, 13, FW_NORMAL, MUTED,
+    drawTextRect(dc, footer2, {274, 756, 600, 774}, 13, FW_NORMAL, MUTED,
                  false);
 
     // lighting card
@@ -1254,50 +1561,167 @@ void paintHome(HDC dc) {
                          current ? TEXT : MUTED, false);
         }
     }
+    if (g_profileOpen) {
+        RECT panel = profilePanelRect();
+        cardShadow(dc, panel.left, panel.top, panel.right - panel.left,
+                   panel.bottom - panel.top, 14);
+        rrect(dc, panel.left, panel.top, panel.right - panel.left,
+              panel.bottom - panel.top, 14, RGB(19, 27, 49),
+              blend(BORDER, PURPLE, 0.35));
+        drawTextLine(dc, "Profiles", 826, 184, 17, FW_BOLD, TEXT);
+        drawTextRect(dc, "Click a profile to load it. Loading never "
+                         "turns lights off.",
+                     {920, 188, 1228, 208}, 12, FW_NORMAL, MUTED, false);
+        if (g_profileEdit) {
+            RECT er = profileEditRect();
+            rrect(dc, er.left, er.top, er.right - er.left,
+                  er.bottom - er.top, 10, CARD2, PURPLE);
+            std::string shown = g_profileEditText.empty()
+                ? (g_profileEdit == 1 ? "New profile name"
+                                      : "New name for this profile")
+                : g_profileEditText + "|";
+            drawTextRect(dc, shown, {er.left + 14, er.top + 10,
+                                     er.right - 12, er.bottom - 6},
+                         15, FW_NORMAL,
+                         g_profileEditText.empty() ? MUTED : TEXT, false);
+            drawTextRect(dc, "Type a name, press Enter to confirm, "
+                             "Esc to cancel.",
+                         {826, 268, 1228, 290}, 13, FW_NORMAL, MUTED,
+                         false);
+        } else {
+            int shown = 0;
+            for (const auto& info : g_profileList) {
+                if (shown >= 5) break;
+                RECT item = profileItemRect(shown++);
+                bool current = info.name == g_activeProfile;
+                if (current || hoverIn(item))
+                    rrect(dc, item.left, item.top, item.right - item.left,
+                          item.bottom - item.top, 9,
+                          current ? PURPLE2 : blend(CARD2, PURPLE, 0.10),
+                          current ? blend(PURPLE2, PURPLE, 0.4) : CARD2);
+                drawTextRect(dc, info.name,
+                             {item.left + 14, item.top + 9,
+                              item.right - 150, item.top + 29},
+                             15, current ? FW_BOLD : FW_NORMAL,
+                             current ? TEXT : MUTED, false);
+                std::string tags;
+                if (info.isDefault) tags += "Default";
+                if (info.recoveredFromBackup)
+                    tags += tags.empty() ? "Recovered" : " - Recovered";
+                if (!tags.empty()) {
+                    int tw = textWidth(dc, tags, 12, FW_BOLD);
+                    drawTextLine(dc, tags, item.right - 14 - tw,
+                                 item.top + 11, 12, FW_BOLD, AMBER);
+                }
+            }
+            if (g_profileList.empty())
+                drawTextRect(dc, "No profiles yet. Press New to create "
+                                 "one from the current look.",
+                             {826, 224, 1228, 268}, 14, FW_NORMAL, MUTED,
+                             true);
+            if ((int)g_profileList.size() > 5)
+                drawTextRect(dc, "+ " +
+                                 std::to_string(g_profileList.size() - 5) +
+                                 " more in the profiles folder",
+                             {826, 468, 1228, 486}, 12, FW_NORMAL, MUTED,
+                             false);
+            if (!g_profileWarnings.empty())
+                drawTextRect(dc, "Some profile files could not be read "
+                                 "and were skipped. See Settings log.",
+                             {826, 448, 1228, 468}, 12, FW_NORMAL, AMBER,
+                             false);
+        }
+        static const char* actions[PROFILE_ACTIONS] = {
+            "Save", "New", "Rename", "Delete",
+            "Import", "Export", "Set as default"};
+        for (int i = 0; i < PROFILE_ACTIONS; i++) {
+            RECT ar = profileActionRect(i);
+            bool danger = i == 3 && g_profileDeleteArmed;
+            rrect(dc, ar.left, ar.top, ar.right - ar.left,
+                  ar.bottom - ar.top, 9,
+                  danger ? RGB(61, 24, 24)
+                         : hoverIn(ar) ? blend(CARD2, PURPLE, 0.12) : CARD2,
+                  danger ? REDC : BORDER);
+            const char* label = danger ? "Confirm delete" : actions[i];
+            int lw = textWidth(dc, label, 14, FW_BOLD);
+            drawTextLine(dc, label, (ar.left + ar.right - lw) / 2,
+                         ar.top + 9, 14, FW_BOLD,
+                         danger ? REDC : TEXT);
+        }
+    }
 }
 
 void paintSettings(HDC dc) {
-    drawTextLine(dc, "Settings", 246, 96, 30, FW_BOLD, TEXT);
+    drawTextLine(dc, "Settings", 246, 28, 30, FW_BOLD, TEXT);
     drawTextLine(dc,
                  "Everything is optional - nothing turns on by itself "
                  "after install.",
-                 246, 136, 16, FW_NORMAL, MUTED);
-    cardShadow(dc, 246, 180, 1006, 420, 16);
-    rrect(dc, 246, 180, 1006, 420, 16, CARD, BORDER);
-    static const char* rows[4] = {"Start with Windows", "Start minimized",
-                                  "Minimize to tray", "Background mode"};
-    static const char* subs[4] = {
+                 246, 66, 15, FW_NORMAL, MUTED);
+    cardShadow(dc, 246, 100, 1006, 384, 16);
+    rrect(dc, 246, 100, 1006, 384, 16, CARD, BORDER);
+    static const char* rows[7] = {
+        "Start with Windows", "Start minimized", "Minimize to tray",
+        "Background mode", "Automatic detection",
+        "Automatic profile loading", "Event-driven detection"};
+    static const char* subs[7] = {
         "Open N/RGB automatically when Windows starts",
-        "Open minimized instead of showing the window "
-        "(in the tray if Minimize to tray is also on)",
+        "Open minimized instead of showing the window",
         "Minimizing hides N/RGB in the system tray",
-        "Closing the window keeps N/RGB running in the tray "
-        "(needs Minimize to tray)"};
-    bool values[4] = {g_settings.startWithWindows, g_settings.startMinimized,
-                      g_settings.minimizeToTray, g_settings.backgroundMode};
-    for (int i = 0; i < 4; i++) {
-        int y = 226 + i * 96;
-        if (i) line(dc, 278, y - 24, 1220, y - 24, BORDER, 1);
-        if (hoverIn({262, y - 14, 1236, y + 62}))
-            rrect(dc, 262, y - 14, 974, 76, 12, blend(CARD, PURPLE, 0.05),
-                  blend(CARD, PURPLE, 0.05));
-        drawTextLine(dc, rows[i], 278, y, 20, FW_BOLD, TEXT);
-        drawTextRect(dc, subs[i], {278, y + 30, 1130, y + 52}, 15,
-                     FW_NORMAL, MUTED, false);
+        "Closing keeps N/RGB in the tray (needs Minimize to tray)",
+        "Detect devices on start and when hardware changes",
+        "Restore the active profile look on start (nothing is sent)",
+        "React to device changes at once; Check again always works"};
+    bool values[7] = {g_settings.startWithWindows,
+                      g_settings.startMinimized,
+                      g_settings.minimizeToTray,
+                      g_settings.backgroundMode,
+                      g_settings.automaticDetection,
+                      g_settings.automaticProfileLoading,
+                      g_settings.eventDriven};
+    for (int i = 0; i < 7; i++) {
+        int col = i < 4 ? 0 : 1;
+        int row = i < 4 ? i : i - 4;
+        int x = col == 0 ? 278 : 788;
+        int y = 128 + row * 88;
+        if (row) line(dc, x, y - 18, x + 424, y - 18, BORDER, 1);
+        if (hoverIn({x - 12, y - 12, x + 436, y + 62}))
+            rrect(dc, x - 12, y - 12, 448, 74, 12,
+                  blend(CARD, PURPLE, 0.05), blend(CARD, PURPLE, 0.05));
+        drawTextRect(dc, rows[i], {x, y, x + 352, y + 26}, 17, FW_BOLD,
+                     TEXT, false);
+        drawTextRect(dc, subs[i], {x, y + 28, x + 352, y + 66}, 13,
+                     FW_NORMAL, MUTED, true);
         RECT tr = settingsToggleRect(i);
         toggleSwitch(dc, tr.left, tr.top, values[i], true,
                      "setting:" + std::to_string(i));
     }
-    drawTextRect(dc, g_settingsStatus, {246, 620, 1252, 664}, 15, FW_NORMAL,
-                 MUTED, true);
-    std::string ledNote =
-        g_probeOk
-            ? "ARGB header LED counts are set on the Home page, on each "
-              "header row (1 to 120, default 60)."
-            : "ARGB headers could not be detected, so there are no LED "
-              "counts to set.";
-    drawTextRect(dc, ledNote, {246, 676, 1252, 700}, 15, FW_NORMAL, MUTED,
-                 false);
+    line(dc, 736, 124, 736, 460, BORDER, 1);
+    drawTextRect(dc, g_settingsStatus, {246, 498, 1252, 542}, 14,
+                 FW_NORMAL, MUTED, true);
+    // Recent activity: the same entries written to nrgb.log.
+    cardShadow(dc, 246, 552, 1006, 236, 16);
+    rrect(dc, 246, 552, 1006, 236, 16, CARD, BORDER);
+    drawTextLine(dc, "Recent activity", 278, 570, 18, FW_BOLD, TEXT);
+    drawTextLine(dc, "Full log: nrgb.log beside the app", 278, 596, 12,
+                 FW_NORMAL, MUTED);
+    if (g_log.empty()) {
+        drawTextLine(dc, "Nothing recorded yet.", 278, 632, 14,
+                     FW_NORMAL, MUTED);
+    } else {
+        int shown = 0;
+        for (int i = (int)g_log.size() - 1; i >= 0 && shown < 5; --i) {
+            const LogEntry& e = g_log[i];
+            int y = 626 + shown * 30;
+            COLORREF c = e.level == "ERROR" ? REDC
+                         : e.level == "WARN" ? AMBER : GREEN;
+            drawTextLine(dc, e.time.substr(11), 278, y, 13, FW_NORMAL,
+                         MUTED);
+            drawTextLine(dc, e.level, 356, y, 12, FW_BOLD, c);
+            drawTextRect(dc, e.message, {424, y, 1220, y + 20}, 13,
+                         FW_NORMAL, TEXT, false);
+            shown++;
+        }
+    }
 }
 
 void paintAbout(HDC dc) {
@@ -1332,6 +1756,10 @@ void paintAbout(HDC dc) {
                  "Motherboard safety comes first. Lighting effects are "
                  "not visually verified yet.",
                  300, 562, 16, FW_NORMAL, AMBER);
+    drawTextLine(dc,
+                 "Settings, profiles and the activity log are stored "
+                 "beside the app.",
+                 300, 596, 16, FW_NORMAL, MUTED);
 }
 
 void paint(HDC dc) {
@@ -1377,6 +1805,19 @@ void paint(HDC dc) {
     if (g_page == 0) paintHome(dc);
     else if (g_page == 1) paintSettings(dc);
     else paintAbout(dc);
+    if (!g_toast.empty()) {
+        int w = std::min(560, textWidth(dc, g_toast, 14, FW_BOLD) + 56);
+        int x = DW - 28 - w, y = DH - 76;
+        cardShadow(dc, x, y, w, 48, 12);
+        rrect(dc, x, y, w, 48, 12,
+              g_toastError ? RGB(48, 22, 28) : RGB(20, 43, 41),
+              g_toastError ? REDC : GREEN);
+        ellipse(dc, x + 16, y + 19, 10, 10,
+                g_toastError ? REDC : GREEN,
+                g_toastError ? REDC : GREEN, 1);
+        drawTextRect(dc, g_toast, {x + 36, y + 7, x + w - 14, y + 44},
+                     14, FW_BOLD, TEXT, true);
+    }
 }
 
 // ---- applying lighting through the safety gate ----
@@ -1410,6 +1851,7 @@ void noteApplyFailure(const std::string& error) {
             "until you press Reset control.";
     }
     updateTrayTooltip();
+    notifyError(g_status);
     rebuildRows();
     invalidate();
 }
@@ -1647,6 +2089,291 @@ void toggleSelectAll() {
     }
 }
 
+// ---- profile actions (dropdown panel) ----
+std::string profileErrorEnglish(const std::string& raw) {
+    std::string e = lowerOf(raw);
+    if (contains(e, "pehle se maujood"))
+        return "A profile with that name already exists.";
+    if (contains(e, "default profile delete"))
+        return "The default profile cannot be deleted. Make another "
+               "profile the default first.";
+    if (contains(e, "nahi mila")) return "That profile was not found.";
+    if (contains(e, "unknown effect"))
+        return "This effect cannot be stored in a profile yet, so "
+               "the profile was not saved. Choose another effect "
+               "and try again.";
+    if (contains(e, "naam") || contains(e, "character") ||
+        contains(e, "lamba") || contains(e, "space"))
+        return "That profile name is not valid. Use letters, "
+               "numbers, spaces, - or _ (max 64 characters).";
+    if (contains(e, "json") || contains(e, "parhi"))
+        return "That file is not a valid N/RGB profile.";
+    if (contains(e, "delete nahi"))
+        return "The profile file could not be deleted.";
+    return "The profile action failed. Check that the app folder "
+           "is writable.";
+}
+void persistActiveProfile() {
+    g_settings.activeProfile = g_activeProfile;
+    std::string error;
+    if (!saveSettings(error)) notifyError(error);
+}
+void profileFail(const std::string& raw) {
+    g_status = profileErrorEnglish(raw);
+    notifyError(g_status);
+    refreshProfileList();
+    invalidate();
+}
+void loadProfileByName(const std::string& name) {
+    Profile profile;
+    std::string error;
+    bool recovered = false;
+    if (!g_profileStore->load(name, profile, error, recovered)) {
+        profileFail(error);
+        return;
+    }
+    // Settings from the motherboard entry (or first entry).
+    auto mainIt = profile.devices.find(g_moboId);
+    if (mainIt == profile.devices.end() && !profile.devices.empty())
+        mainIt = profile.devices.begin();
+    if (mainIt != profile.devices.end()) {
+        const EffectSettings& st = mainIt->second.settings;
+        if (findAuraEffect(st.effect)) g_effect = st.effect;
+        g_brightness = std::clamp(st.brightness, 0, 100);
+        g_speed = std::clamp(st.speed, 0, 100);
+        g_colorIsWhite =
+            st.color.r == 255 && st.color.g == 255 && st.color.b == 255;
+        if (!g_colorIsWhite) {
+            double r = st.color.r / 255.0, g = st.color.g / 255.0,
+                   b = st.color.b / 255.0;
+            double mx = std::max({r, g, b}), mn = std::min({r, g, b});
+            if (mx > mn) {
+                double d = mx - mn, h;
+                if (mx == r) h = std::fmod((g - b) / d, 6.0);
+                else if (mx == g) h = (b - r) / d + 2;
+                else h = (r - g) / d + 4;
+                g_hue = h / 6.0;
+                if (g_hue < 0) g_hue += 1;
+            }
+        }
+    }
+    // Selection: channel entries if present, else the motherboard
+    // entry means "all selectable channels" (global sync intent).
+    // Entries for devices that are not detected/selectable now are
+    // skipped and counted, never commanded.
+    rebuildRows();
+    std::set<std::string> selectable;
+    for (const auto& row : g_rows)
+        if (row.toggleEnabled)
+            selectable.insert(row.category == "motherboard" ? "onboard"
+                                                            : row.key);
+    bool hasChannelEntries = false;
+    for (const auto& [id, entry] : profile.devices)
+        if (id == "onboard" || id.rfind("argb", 0) == 0)
+            hasChannelEntries = true;
+    std::set<std::string> wanted;
+    int skipped = 0;
+    if (hasChannelEntries) {
+        for (const auto& [id, entry] : profile.devices) {
+            if (!entry.selected) continue;
+            if (id == g_moboId) continue;
+            if (selectable.count(id)) wanted.insert(id);
+            else skipped++;
+        }
+    } else if (mainIt != profile.devices.end() && mainIt->second.selected) {
+        wanted = selectable;
+    }
+    g_activeProfile = name;
+    g_profileOpen = false;
+    g_profileEdit = 0;
+    g_profileDeleteArmed = false;
+    persistActiveProfile();
+    refreshProfileList();
+    std::string note = "Profile \"" + name + "\" loaded";
+    if (recovered) note += " (recovered from its backup)";
+    note += ".";
+    if (skipped)
+        note += " " + std::to_string(skipped) +
+                " saved selection(s) were skipped because that "
+                "device is not detected or not selectable now.";
+    addLog("INFO", note);
+    if (wanted.empty()) {
+        // Loading a profile with nothing ticked must not turn
+        // lights off: deselect means restore, handled only when
+        // the user unticks. Here we only change the ticks.
+        g_selectedChannels.clear();
+        g_status = note + " Nothing is ticked, so nothing was sent.";
+        rebuildRows();
+        invalidate();
+        return;
+    }
+    g_selectedChannels = wanted;
+    if (!g_effectsEnabled) {
+        g_status = note + " Effects are paused, so nothing was sent yet.";
+        rebuildRows();
+        invalidate();
+        return;
+    }
+    if (applyCurrent()) {
+        g_status = note + " " + g_status;
+        rebuildRows();
+        invalidate();
+    }
+}
+void saveActiveProfile() {
+    std::string error;
+    if (!g_profileStore->save(profileSnapshot(g_activeProfile), error)) {
+        profileFail(error);
+        return;
+    }
+    g_status = "Profile \"" + g_activeProfile + "\" saved.";
+    addLog("INFO", g_status);
+    showToast(g_status, false);
+    refreshProfileList();
+    invalidate();
+}
+void confirmProfileEdit() {
+    std::string name = g_profileEditText;
+    while (!name.empty() && name.back() == ' ') name.pop_back();
+    size_t b = name.find_first_not_of(' ');
+    name = b == std::string::npos ? "" : name.substr(b);
+    std::string error;
+    if (g_profileEdit == 1) {  // new profile from current look
+        if (!g_profileStore->createFrom(name, profileSnapshot(name),
+                                        error)) {
+            profileFail(error);
+            return;
+        }
+        g_activeProfile = name;
+        persistActiveProfile();
+        g_status = "Profile \"" + name + "\" created and saved.";
+    } else if (g_profileEdit == 2) {  // rename active
+        std::string old = g_activeProfile;
+        if (!g_profileStore->rename(old, name, error)) {
+            profileFail(error);
+            return;
+        }
+        g_activeProfile = name;
+        persistActiveProfile();
+        g_status = "Profile renamed to \"" + name + "\".";
+    } else return;
+    g_profileEdit = 0;
+    g_profileEditText.clear();
+    addLog("INFO", g_status);
+    showToast(g_status, false);
+    refreshProfileList();
+    invalidate();
+}
+void deleteActiveProfile() {
+    if (!g_profileDeleteArmed) {
+        g_profileDeleteArmed = true;
+        g_status = "Press Delete again to permanently delete profile \"" +
+                   g_activeProfile + "\".";
+        invalidate();
+        return;
+    }
+    g_profileDeleteArmed = false;
+    std::string error;
+    std::string gone = g_activeProfile;
+    if (!g_profileStore->remove(gone, error)) {
+        profileFail(error);
+        return;
+    }
+    std::string def = g_profileStore->defaultProfile();
+    g_activeProfile = def.empty() ? "Default" : def;
+    persistActiveProfile();
+    g_status = "Profile \"" + gone + "\" deleted. Active profile: \"" +
+               g_activeProfile + "\".";
+    addLog("INFO", g_status);
+    showToast(g_status, false);
+    refreshProfileList();
+    invalidate();
+}
+void setActiveAsDefault() {
+    std::string error;
+    if (!g_profileStore->setDefault(g_activeProfile, error)) {
+        profileFail(error);
+        return;
+    }
+    g_status = "\"" + g_activeProfile + "\" is now the default profile.";
+    addLog("INFO", g_status);
+    showToast(g_status, false);
+    refreshProfileList();
+    invalidate();
+}
+// File dialogs via comdlg32 loaded at runtime, so the EXE needs no
+// extra link library beyond what CMake already links.
+bool pickProfileFile(bool save, std::string& path) {
+    struct Ofn {
+        DWORD lStructSize; HWND hwndOwner; HINSTANCE hInstance;
+        const char* lpstrFilter; char* lpstrCustomFilter;
+        DWORD nMaxCustFilter; DWORD nFilterIndex; char* lpstrFile;
+        DWORD nMaxFile; char* lpstrFileTitle; DWORD nMaxFileTitle;
+        const char* lpstrInitialDir; const char* lpstrTitle;
+        DWORD Flags; WORD nFileOffset; WORD nFileExtension;
+        const char* lpstrDefExt; LPARAM lCustData;
+        void* lpfnHook; const char* lpTemplateName;
+        void* pvReserved; DWORD dwReserved; DWORD FlagsEx;
+    };
+    using Fn = BOOL(WINAPI*)(Ofn*);
+    HMODULE dll = LoadLibraryA("comdlg32.dll");
+    if (!dll) return false;
+    Fn fn = nullptr;
+    FARPROC proc = GetProcAddress(
+        dll, save ? "GetSaveFileNameA" : "GetOpenFileNameA");
+    std::memcpy(&fn, &proc, sizeof(fn));
+    if (!fn) { FreeLibrary(dll); return false; }
+    char buf[1024] = {};
+    if (save) {
+        std::string suggested = g_activeProfile + ".json";
+        lstrcpynA(buf, suggested.c_str(), sizeof(buf));
+    }
+    Ofn ofn{};
+    ofn.lStructSize = sizeof(ofn);
+    ofn.hwndOwner = g_hwnd;
+    ofn.lpstrFilter = "N/RGB profile (*.json)\0*.json\0All files\0*.*\0";
+    ofn.lpstrFile = buf;
+    ofn.nMaxFile = sizeof(buf);
+    ofn.lpstrTitle = save ? "Export profile" : "Import profile";
+    ofn.Flags = 0x00000002 | 0x00000800 | (save ? 0x00000002 : 0x00001000);
+    ofn.lpstrDefExt = "json";
+    BOOL ok = fn(&ofn);
+    FreeLibrary(dll);
+    if (!ok) return false;  // user cancelled: not an error
+    path = buf;
+    return true;
+}
+void importProfileUi() {
+    std::string path;
+    if (!pickProfileFile(false, path)) return;
+    std::string imported, error;
+    if (!g_profileStore->importProfile(fs::path(path), false, imported,
+                                       error)) {
+        profileFail(error);
+        return;
+    }
+    g_status = "Profile \"" + imported + "\" imported. Select it "
+               "from the profile list to load it.";
+    addLog("INFO", g_status);
+    showToast(g_status, false);
+    refreshProfileList();
+    invalidate();
+}
+void exportProfileUi() {
+    std::string path;
+    if (!pickProfileFile(true, path)) return;
+    std::string error;
+    if (!g_profileStore->exportProfile(g_activeProfile, fs::path(path),
+                                       error)) {
+        profileFail(error);
+        return;
+    }
+    g_status = "Profile \"" + g_activeProfile + "\" exported.";
+    addLog("INFO", g_status);
+    showToast(g_status, false);
+    invalidate();
+}
+
 void resetControl() {
     // The click itself is the user's explicit reset. Ownership is not
     // claimed verified-free; the core refuses if a vendor conflict is
@@ -1680,6 +2407,8 @@ void changeLedCount(const std::string& key, const std::string& name,
     bool saved = saveSettings(error);
     g_status = name + " LED count set to " + std::to_string(next) +
                (saved ? " and saved." : ". " + error);
+    if (!saved) notifyError(g_status);
+    else addLog("INFO", g_status);
     if (saved && g_effect != "direct")
         g_status += " It applies to the Direct effect.";
     rebuildRows();
@@ -1691,14 +2420,22 @@ void changeLedCount(const std::string& key, const std::string& name,
 
 // ---- settings toggles ----
 void toggleSetting(int index) {
-    bool* fields[4] = {&g_settings.startWithWindows,
+    bool* fields[7] = {&g_settings.startWithWindows,
                        &g_settings.startMinimized,
                        &g_settings.minimizeToTray,
-                       &g_settings.backgroundMode};
-    static const char* labels[4] = {"Start with Windows", "Start minimized",
-                                    "Minimize to tray", "Background mode"};
-    bool before[4] = {g_settings.startWithWindows, g_settings.startMinimized,
-                      g_settings.minimizeToTray, g_settings.backgroundMode};
+                       &g_settings.backgroundMode,
+                       &g_settings.automaticDetection,
+                       &g_settings.automaticProfileLoading,
+                       &g_settings.eventDriven};
+    static const char* labels[7] = {
+        "Start with Windows", "Start minimized", "Minimize to tray",
+        "Background mode", "Automatic detection",
+        "Automatic profile loading", "Event-driven detection"};
+    bool before[7];
+    for (int i = 0; i < 7; i++) before[i] = *fields[i];
+    auto restore = [&] {
+        for (int i = 0; i < 7; i++) *fields[i] = before[i];
+    };
     *fields[index] = !*fields[index];
     bool turnedOn = *fields[index];
     normalizeAppSettings(g_settings);
@@ -1708,16 +2445,15 @@ void toggleSetting(int index) {
         g_settingsStatus =
             "Background mode needs Minimize to tray, so it stayed off. "
             "Turn on Minimize to tray first.";
+        addLog("WARN", g_settingsStatus);
         invalidate();
         return;
     }
     std::string error;
     if (!saveSettings(error)) {
-        g_settings.startWithWindows = before[0];
-        g_settings.startMinimized = before[1];
-        g_settings.minimizeToTray = before[2];
-        g_settings.backgroundMode = before[3];
+        restore();
         g_settingsStatus = error;
+        notifyError(error);
         invalidate();
         return;
     }
@@ -1729,12 +2465,20 @@ void toggleSetting(int index) {
         std::string regError;
         if (!applyStartWithWindowsPlan(
                 planStartWithWindows(g_settings, g_exePath), regError)) {
-            g_settings.startWithWindows = before[0];
+            restore();
             std::string ignored;
-            saveSettings(ignored);
-            g_settingsStatus =
-                "Start with Windows could not be changed in the Windows "
-                "registry, so the setting was put back.";
+            if (!saveSettings(ignored)) {
+                // Rollback save failed too: say both, hide neither.
+                g_settingsStatus =
+                    "Start with Windows could not be changed in the "
+                    "Windows registry, and putting the setting back "
+                    "also failed to save. " + ignored;
+            } else {
+                g_settingsStatus =
+                    "Start with Windows could not be changed in the "
+                    "Windows registry, so the setting was put back.";
+            }
+            notifyError(g_settingsStatus);
             invalidate();
             return;
         }
@@ -1746,6 +2490,10 @@ void toggleSetting(int index) {
         g_settingsStatus +=
             " Background mode was turned off too, because it needs "
             "Minimize to tray.";
+    if (index >= 4)
+        g_settingsStatus += " This applies from the next start; "
+                            "Check again on Home always works.";
+    addLog("INFO", g_settingsStatus);
     invalidate();
 }
 
@@ -1930,6 +2678,9 @@ bool isClickable(POINT p) {
             return true;
     if (g_page == 0) {
         if (g_effectOpen && inRect(p, effectPanelRect())) return true;
+        if (inRect(p, profileBoxRect()) || inRect(p, checkAgainRect()))
+            return true;
+        if (g_profileOpen && inRect(p, profilePanelRect())) return true;
         if (inRect(p, selectAllRect()) || inRect(p, effectRect()) ||
             inRect(p, colourBarRect()) || inRect(p, whiteSwatchRect()) ||
             inRect(p, sliderHitRect(1)) || inRect(p, sliderHitRect(2)))
@@ -1945,7 +2696,7 @@ bool isClickable(POINT p) {
                 return true;
         }
     } else if (g_page == 1) {
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < 7; i++)
             if (inRect(p, expandRect(settingsToggleRect(i), 8))) return true;
     } else if (inRect(p, aboutLinkRect())) {
         return true;
@@ -1986,6 +2737,9 @@ std::vector<HoverHit> hoverHits(POINT p) {
         add(100 + i, {12, 128 + i * 68, SW - 12, 182 + i * 68});
     if (g_page == 0) {
         add(200, selectAllRect());
+        add(201, profileBoxRect());
+        add(202, checkAgainRect());
+        if (g_profileOpen) add(203, profilePanelRect());
         for (int i = 0; i < (int)g_rows.size(); i++)
             add(300 + i, rowRect(i));  // covers stepper + toggle hover
         add(400, effectRect());
@@ -2001,9 +2755,12 @@ std::vector<HoverHit> hoverHits(POINT p) {
         add(700, sliderHitRect(1));
         add(701, sliderHitRect(2));
     } else if (g_page == 1) {
-        for (int i = 0; i < 4; i++) {
-            int y = 226 + i * 96;
-            add(800 + i, {262, y - 14, 1236, y + 62});  // covers toggle
+        for (int i = 0; i < 7; i++) {
+            int col = i < 4 ? 0 : 1;
+            int row = i < 4 ? i : i - 4;
+            int x = col == 0 ? 266 : 776;
+            int y = 116 + row * 88;
+            add(800 + i, {x, y, x + 448, y + 74});  // covers toggle
         }
     }
     return hits;
@@ -2146,6 +2903,13 @@ LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_SIZE:
         invalidate();
         return 0;
+    case WM_ENTERSIZEMOVE:
+        GetWindowRect(h, &g_sizingStart);
+        g_sizing = true;
+        return DefWindowProcA(h, m, w, l);
+    case WM_EXITSIZEMOVE:
+        g_sizing = false;
+        return DefWindowProcA(h, m, w, l);
     case WM_SIZING: {
         // Auto-scale both ways: whichever edge/corner is dragged,
         // the other dimension follows so the client area always
@@ -2167,8 +2931,20 @@ LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             scale = (double)clientW / DW;
         else if (heightDriven)
             scale = (double)clientH / DH;
-        else  // corner: follow whichever dimension moved most
-            scale = std::max((double)clientW / DW, (double)clientH / DH);
+        else if (g_sizing) {
+            // Corner: follow whichever dimension the user actually
+            // moved most since the drag began. (max() here made a
+            // corner drag unable to shrink the window at all.)
+            double startW = std::max(1.0, (double)(g_sizingStart.right -
+                                                   g_sizingStart.left - f.cx));
+            double startH = std::max(1.0, (double)(g_sizingStart.bottom -
+                                                   g_sizingStart.top - f.cy));
+            double moveW = std::fabs(std::log(clientW / startW));
+            double moveH = std::fabs(std::log(clientH / startH));
+            scale = moveW >= moveH ? (double)clientW / DW
+                                   : (double)clientH / DH;
+        } else
+            scale = std::min((double)clientW / DW, (double)clientH / DH);
         SIZE minWin = minWindowSize(h);
         double minScale = (double)(minWin.cx - f.cx) / DW;
         if (scale < minScale) scale = minScale;
@@ -2220,10 +2996,61 @@ LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             if (inRect(p, {12, 128 + i * 68, SW - 12, 182 + i * 68})) {
                 g_page = i;
                 g_effectOpen = false;
+                g_profileOpen = false;
+                g_profileEdit = 0;
                 invalidate();
                 return 0;
             }
         if (g_page == 0) {
+            if (inRect(p, profileBoxRect())) {
+                g_profileOpen = !g_profileOpen;
+                g_effectOpen = false;
+                g_profileDeleteArmed = false;
+                if (g_profileOpen) refreshProfileList();
+                invalidate();
+                return 0;
+            }
+            if (g_profileOpen) {
+                if (!g_profileEdit) {
+                    int shown = 0;
+                    for (const auto& info : g_profileList) {
+                        if (shown >= 5) break;
+                        if (inRect(p, profileItemRect(shown++))) {
+                            loadProfileByName(info.name);
+                            return 0;
+                        }
+                    }
+                }
+                for (int i = 0; i < PROFILE_ACTIONS; i++) {
+                    if (!inRect(p, profileActionRect(i))) continue;
+                    if (i != 3) g_profileDeleteArmed = false;
+                    if (i == 0) saveActiveProfile();
+                    else if (i == 1) {
+                        g_profileEdit = 1;
+                        g_profileEditText.clear();
+                        invalidate();
+                    } else if (i == 2) {
+                        g_profileEdit = 2;
+                        g_profileEditText = g_activeProfile;
+                        invalidate();
+                    } else if (i == 3) deleteActiveProfile();
+                    else if (i == 4) importProfileUi();
+                    else if (i == 5) exportProfileUi();
+                    else setActiveAsDefault();
+                    return 0;
+                }
+                if (!inRect(p, profilePanelRect())) {
+                    g_profileOpen = false;
+                    g_profileEdit = 0;
+                    invalidate();
+                    return 0;
+                }
+                return 0;  // clicks inside the panel stay in the panel
+            }
+            if (inRect(p, checkAgainRect())) {
+                checkAgain();
+                return 0;
+            }
             if (resetVisible() && inRect(p, resetButtonRect())) {
                 resetControl();
                 return 0;
@@ -2301,7 +3128,7 @@ LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     return 0;
                 }
         } else if (g_page == 1) {
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < 7; i++)
                 if (inRect(p, expandRect(settingsToggleRect(i), 8))) {
                     toggleSetting(i);
                     return 0;
@@ -2340,13 +3167,48 @@ LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         invalidateHoverChange(oldHover, g_hover);
         return 0;
     }
-    case WM_KEYDOWN:
-        if (w == VK_ESCAPE && g_effectOpen) {
-            g_effectOpen = false;
+    case WM_CHAR:
+        if (g_profileOpen && g_profileEdit) {
+            if (w == VK_BACK) {
+                if (!g_profileEditText.empty())
+                    g_profileEditText.pop_back();
+            } else if (w == VK_RETURN) {
+                confirmProfileEdit();
+                return 0;
+            } else if (w >= 32 && w < 127 &&
+                       g_profileEditText.size() < 64) {
+                g_profileEditText += (char)w;
+            }
             invalidate();
             return 0;
         }
         return DefWindowProcA(h, m, w, l);
+    case WM_KEYDOWN:
+        if (w == VK_ESCAPE && (g_effectOpen || g_profileOpen)) {
+            g_effectOpen = false;
+            if (g_profileEdit) g_profileEdit = 0;
+            else g_profileOpen = false;
+            invalidate();
+            return 0;
+        }
+        return DefWindowProcA(h, m, w, l);
+    case WM_MOUSEWHEEL: {
+        if (g_page == 0 && maxRowScroll() > 0) {
+            int delta = GET_WHEEL_DELTA_WPARAM(w);
+            g_rowScroll = std::clamp(g_rowScroll - delta / 2, 0,
+                                     maxRowScroll());
+            invalidateDesignRect({246, 176, 786, 788});
+            return 0;
+        }
+        return DefWindowProcA(h, m, w, l);
+    }
+    case WM_DEVICECHANGE:
+        // Event-driven detection: hardware arrived/left, re-check
+        // once after a short settle delay. Manual Check again and
+        // the safety gates are unaffected.
+        if (g_settings.automaticDetection && g_settings.eventDriven)
+            SetTimer(h, TIMER_DEVICE, 900, nullptr);
+        return TRUE;
     case WM_LBUTTONUP:
         if (g_stepperDir != 0) {
             g_stepperDir = 0;
@@ -2371,6 +3233,13 @@ LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 g_applyDirty = false;
                 applyCurrent();
             }
+        } else if (w == TIMER_TOAST) {
+            KillTimer(h, TIMER_TOAST);
+            g_toast.clear();
+            invalidate();
+        } else if (w == TIMER_DEVICE) {
+            KillTimer(h, TIMER_DEVICE);
+            if (IsWindowVisible(h) && !g_checking) checkAgain();
         } else if (w == TIMER_STEPPER && g_stepperDir != 0) {
             for (const auto& row : g_rows)
                 if (row.key == g_stepperKey) {
@@ -2390,11 +3259,14 @@ LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 toggleRects["row:" + g_rows[i].key] =
                     expandRect(rowToggleRect(i), 6);
             }
-            bool settingValues[4] = {g_settings.startWithWindows,
+            bool settingValues[7] = {g_settings.startWithWindows,
                                      g_settings.startMinimized,
                                      g_settings.minimizeToTray,
-                                     g_settings.backgroundMode};
-            for (int i = 0; i < 4; i++) {
+                                     g_settings.backgroundMode,
+                                     g_settings.automaticDetection,
+                                     g_settings.automaticProfileLoading,
+                                     g_settings.eventDriven};
+            for (int i = 0; i < 7; i++) {
                 targets["setting:" + std::to_string(i)] = settingValues[i];
                 toggleRects["setting:" + std::to_string(i)] =
                     expandRect(settingsToggleRect(i), 6);
@@ -2445,6 +3317,8 @@ LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         KillTimer(h, TIMER_APPLY);
         KillTimer(h, TIMER_STEPPER);
         KillTimer(h, TIMER_ANIM);
+        KillTimer(h, TIMER_TOAST);
+        KillTimer(h, TIMER_DEVICE);
         trayRemove();
         PostQuitMessage(0);
         return 0;
@@ -2494,6 +3368,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmdLine, int show) {
 
     loadSettingsAndLedCounts();
     initCore();
+    initProfiles();
+    rebuildRows();
     // Registry is only re-applied when the user has saved a choice
     // before. On first run (defaults) an installer's Start-with-
     // Windows tick is left exactly as it is, and nothing is added.

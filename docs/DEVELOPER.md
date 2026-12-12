@@ -1,6 +1,6 @@
 # N/RGB — Developer Documentation
 
-Version 0.9.0 · 2026-12-12 · C++20 + Qt 6 Widgets · Windows 10/11
+Version 0.9.0 · 2026-12-12 · C++20, standalone Win32 UI (optional Qt 6 Widgets UI) · Windows 10/11
 
 Owner: Musa01.
 
@@ -12,14 +12,21 @@ and extend the code without breaking its safety rules.
 
 ## Architecture
 
-Two parts, strictly separated:
+Three parts, strictly separated:
 
 - **Core library** (`cpp/`, target `urgb_core`) — pure C++20, no Qt
-  dependency, builds and unit-tests on any machine (developed/tested
-  with g++ 13.3 on Linux; MSVC on the Windows PC).
-- **Qt UI** (`cpp/app/ui_main.cpp`, target `nrgb_ui`, output `NRGB.exe`)
-  — built only where Qt 6 is found. CMake skips it with a clear
-  message otherwise; the core and tests never depend on Qt.
+  dependency, builds and unit-tests on any machine (Linux g++,
+  MinGW-w64 cross-build, MSVC on the Windows PC).
+- **Win32 UI** (`cpp/app/win32_main.cpp`, target `nrgb_win32`, output
+  `win32/<Config>/NRGB.exe`) — **the shipped Windows app**,
+  standalone: no Qt, no third-party DLLs, statically linked under
+  MinGW. `cpp/app/main.cpp` (target `urgb_foundation`) ships beside
+  it on Windows as `NRGB-core.exe`, a console core check.
+- **Qt UI** (`cpp/app/ui_main.cpp`, target `nrgb_ui`, output
+  `qt/<Config>/NRGB.exe`) — optional, built only where Qt 6 is
+  found and `NRGB_ENABLE_QT_UI` is ON. It is staged separately
+  (`dist\windows-qt\`) so it can never overwrite the standalone
+  build; the core, the Win32 app and the tests never depend on Qt.
 
 A Python prototype (`src/noor_argb.py`, `src/devices.py`,
 `src/hidwin.py`) predates the C++ app and holds verified protocol
@@ -35,7 +42,7 @@ not the shipping app.
 | Logging | `urgb/logger.hpp/.cpp` | Structured local log; no telemetry, ever |
 | Config / profiles | `urgb/config.hpp/.cpp` | Profile + config managers; atomic write (temp + rename), `.bak` backup, corrupt-file recovery to previous valid copy, validation |
 | Device database | `urgb/device_database.hpp/.cpp`, `data/device-database.json` | Verified records only; VID/PID lookup; invented statuses rejected |
-| Research catalog | `data/research-catalog.json` | 19 manufacturer ecosystems, all `UNKNOWN HARDWARE` — research notes, **not** support claims |
+| Research catalog | `data/research-catalog.json` | 387 entries, 133 manufacturers, all `UNKNOWN HARDWARE` — research notes, **not** support claims |
 | Detection | `urgb/detection.hpp/.cpp` | HID enumerate, VID/PID match; unknown HID = `UNKNOWN HARDWARE`; SMBus records are never probed |
 | HID transport | `urgb/hid_transport.hpp`, `cpp/src/hid_transport_win.cpp` | Windows SetupAPI + hid.dll; enumerate/open/read/write/feature reports, overlapped IO with timeout; no polling. Non-Windows builds get a null transport and detection honestly reports "could not detect" |
 | Drivers | `urgb/driver.hpp/.cpp`, `urgb/aura_driver.hpp/.cpp`, `urgb/peripheral_drivers.hpp/.cpp` | Isolated per-device backends; ownership gate checked before every write; exception isolation (one driver failing never crashes the app); bounded retries with backoff; per-device write queue with cancel (deselect/conflict/shutdown) |
@@ -50,49 +57,106 @@ out of scope and is not shown at all. Exact model names live only
 in the database/logs, never on screen. The app, installer and
 shortcuts use the N logo (`assets/nrgb.ico`, `assets/nrgb-logo.png`).
 
-## Build (Windows PC)
+## Build
 
-Prerequisites: Visual Studio 2022 (MSVC, C++ workload), CMake ≥ 3.20,
-Qt 6 (Widgets, MSVC build). No other third-party runtime; the app is
-fully offline (no account, telemetry, ads, cloud).
+The version comes from the root `VERSION` file — CMake reads it
+(single source of truth; the NSIS installer reads the same file,
+the Inno Setup `MyAppVersion` is a literal copy to keep in sync).
+Warnings are on for every target (`/W4 /permissive-` on MSVC,
+`-Wall -Wextra -Wpedantic` elsewhere; `-DNRGB_WARNINGS_AS_ERRORS=ON`
+to make them fatal). Debug and Release outputs go to separate
+`win32/<Config>/` and `qt/<Config>/` folders and never overwrite
+each other.
+
+### Windows PC (exact commands)
+
+Prerequisites: CMake 3.20+, Visual Studio 2022 (C++ workload) or
+MinGW-w64 g++ on PATH. Qt 6 Widgets is needed only for the
+optional Qt UI.
 
 ```bat
-cmake -S . -B build -G "Visual Studio 17 2022" -A x64 ^
-      -DCMAKE_PREFIX_PATH=C:\Qt\6.x.x\msvc2022_64
-cmake --build build --config Release
+build_windows_release.bat              :: Release, standalone
+build_windows_release.bat Debug        :: Debug, standalone
+build_windows_release.bat Release qt   :: Release + optional Qt UI
 ```
 
-Targets: `urgb_core` (library), `urgb_foundation` (console check that
-prints the honest state of the 4 database records), `nrgb_ui`
-(`NRGB.exe`, only when Qt6 is found), plus nine test executables.
+The script configures `build-win64\`, builds, runs CTest, and
+stages `dist\windows\` (standalone `NRGB.exe` + `NRGB-core.exe`,
+`data\`, `docs\`, `LICENSE`, `VERSION`, `CHANGELOG.md` — the
+installer source), `dist\portable\NRGB\` (same files plus
+`README.txt`), and with `qt` also `dist\windows-qt\` (Qt
+`NRGB.exe` plus `windeployqt` output, kept apart from the
+standalone build). For `qt`, set `CMAKE_PREFIX_PATH` if Qt is not
+under `C:\Qt\6.*\msvc2022_64`. Delete `build-win64\` when
+switching compiler (MSVC <-> MinGW).
 
-Deploy Qt DLLs next to the exe before packaging/portable use:
+Manual equivalent, standalone Release with MSVC:
 
 ```bat
-mkdir build\deploy
-copy build\Release\NRGB.exe build\deploy\
-windeployqt --release build\deploy\NRGB.exe
+cmake -S . -B build-win64 -G "NMake Makefiles" ^
+      -DCMAKE_BUILD_TYPE=Release -DNRGB_ENABLE_QT_UI=OFF
+cmake --build build-win64 --parallel
+ctest --test-dir build-win64 -C Release --output-on-failure
 ```
 
-Status honesty: v0.9.0 is the first test build; hardware lighting
-control has not been verified on real hardware yet and sending
-colours to hardware is still disabled in that build (see
-`docs/RELEASE-NOTES-v0.9.0.md`). Core + tests were independently rebuilt on Linux (GNU C++ 14.2, C++20, `-Wall -Wextra`) with no compiler warnings after the review fix. Still to verify on
-the Windows PC: MSVC compile of `hid_transport_win.cpp`, Qt UI
-build, visual match against Musa01's layout photo, AURA
-colour/effect + header-count hardware test, and a Defender scan of
-the installer.
+Targets: `urgb_core` (library), `nrgb_win32` (shipped app),
+`urgb_foundation` (`NRGB-core.exe` on Windows), `nrgb_ui`
+(optional Qt UI), plus the test executables
+(`-DNRGB_BUILD_TESTS=OFF` skips them).
+
+### Linux (native tests + MinGW cross-build)
+
+A genuine standalone Windows `.exe` **can** be produced from
+Linux with MinGW-w64; the shipped EXE is statically linked, so it
+needs no MinGW DLLs on the Windows PC:
+
+```sh
+# Native build + full test suite
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
+ctest --test-dir build --output-on-failure
+
+# Windows cross-build (standalone Win32 app + core check)
+cmake -S . -B build-mingw -DCMAKE_SYSTEM_NAME=Windows \
+      -DCMAKE_CXX_COMPILER=x86_64-w64-mingw32-g++ \
+      -DCMAKE_BUILD_TYPE=Release -DNRGB_ENABLE_QT_UI=OFF
+cmake --build build-mingw --parallel
+# -> build-mingw/win32/Release/NRGB.exe and NRGB-core.exe
+```
+
+Cross-built test executables cannot run on Linux; run tests in the
+native build. Copy the two cross-built EXEs into `dist/windows/`
+with `data/`, `docs/`, `LICENSE`, `VERSION` and `CHANGELOG.md`
+(the layout the .bat stages) before compiling an installer.
+
+Status honesty: v0.9.0 is the first test build. Colour/effect
+sending to the verified AURA controller is implemented and
+simulation-tested — not disabled — but visual confirmation on
+real hardware is still pending and no PC hardware test has been
+done for this build (see `docs/RELEASE-NOTES-v0.9.0.md` and
+`docs/KNOWN-LIMITATIONS.md`). Implemented, software-tested and
+hardware-verified are separate claims; never blur them in code
+comments, docs or release text. Still to verify on the Windows
+PC: MSVC compile, running the standalone app against real
+hardware, the AURA colour/effect + header-count visual test, the
+optional Qt UI build if it is ever shipped, and a Defender scan
+of the built installer.
 
 ## Tests
 
-```bat
-ctest --test-dir build -C Release --output-on-failure
+```sh
+ctest --test-dir build --output-on-failure
 ```
 
-(or run the test executables directly; stage 2/3 tests take
-`data/device-database.json` as an argument.)
+CTest runs every test with the **source tree as working
+directory** (set in `CMakeLists.txt`): `urgb_stage456_tests` loads
+`data/device-database.json` by relative path, and running it from
+the build directory used to fail 17 checks on a clean build while
+the same binary passed from the source directory. Stage 2/3 tests
+also receive the database path as an argument. If you run a test
+binary by hand, run it from the project root.
 
-Latest independent review (2026-12-12): ctest 9/9 passed with GNU C++ 14.2; see `NRGB-UI-REPORT.md` verification addendum for the exact review changes and limitations. Earlier stage-specific check counts below describe their original runs, not the aggregate current CTest count.
+There are currently 10 CTest suites (the simulation suite was added after an independent review on 2026-12-12 recorded ctest 9/9 with GNU C++ 14.2; see `NRGB-UI-REPORT.md`). Run `ctest` for the current result instead of trusting a count in a doc. The stage-specific check counts below describe their original runs, not the aggregate current count.
 
 - `urgb_tests` — Stage 1 foundation: 28/28 (JSON, profile
   save/load/backup/corruption recovery, ownership gate, driver
@@ -204,13 +268,22 @@ N/RGB itself is licensed under GPL-3.0; see the `LICENSE` file and
 
 ## Packaging
 
-- Installer: `installer/NRGB.nsi` (NSIS, current v0.9.0 build) and
-  `installer/NRGB.iss` (Inno Setup, earlier script) — see
-  `installer/README.md`. N logo, license page, Start menu shortcut,
-  uninstaller, optional desktop shortcut and optional autostart
-  (both default off), no vendor app interference, no
-  drivers/services.
-- Portable: `portable/README.txt`.
-- Version: `VERSION` file (currently 0.9.0, matching
-  `CMakeLists.txt` project version — keep them in sync) and
-  `CHANGELOG.md`.
+- Installers: `installer/NRGB.nsi` (NSIS, output
+  `dist\NRGB-Setup.exe`) and `installer/NRGB.iss` (Inno Setup 6,
+  output `dist\NRGB-Setup-Inno.exe`) — see `installer/README.md`.
+  Both package the staged standalone build in `dist\windows\`,
+  are English only, show the license page before any choices,
+  install per-user to `%LOCALAPPDATA%\Programs\NRGB` (settings
+  live beside the EXE, so no Program Files / admin install), and
+  offer optional desktop shortcut + optional autostart, both off
+  by default. No vendor app is closed or touched, no
+  drivers/services are installed, and uninstall keeps user
+  settings/profiles/logs. Ship only one installer; Defender-scan
+  it before sharing.
+- Portable: staged by `build_windows_release.bat` into
+  `dist\portable\NRGB\`; description in `portable/README.txt`.
+- Version: root `VERSION` file is the single source of truth
+  (CMake and the NSIS script read it). Literal copies to keep in
+  sync by hand: `MyAppVersion` in `installer/NRGB.iss`,
+  `cpp/app/nrgb.rc`, the About text, and a matching
+  `docs/RELEASE-NOTES-v<version>.md`. History in `CHANGELOG.md`.

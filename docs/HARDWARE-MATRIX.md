@@ -6,7 +6,12 @@ Copyright © 2026 Dawood Musa. All rights reserved.
 
 Rule: no device is claimed as supported until its real hardware
 communication and functionality have been verified on real hardware.
-This matrix is in three tiers, and the tiers must never be blurred:
+Three claims are kept separate throughout: **implemented** (code
+exists), **software-tested** (unit/mock/fake-controller simulation
+tests pass — never evidence of hardware compatibility), and
+**hardware-verified** (proven on the real device, visually
+confirmed, dated below). This matrix is in three tiers, and the
+tiers must never be blurred:
 
 1. **Verified records (4)** — the devices in Musa01's actual PC,
    `data/device-database.json` `"devices"`. The only
@@ -39,15 +44,20 @@ a device does **not** make it supported here — every protocol here
 stays unverified until proven on real hardware with Musa01 present.
 
 As of 2026-12-12, the visual test of changing colours on real
-hardware has **not** been done yet, and sending colours to hardware
-is still disabled in the v0.9.0 test build. Only detected devices
-are shown in the UI. RAM is out of scope and is not shown at all.
+hardware has **not** been done yet, and no PC hardware test has
+been done for this build. Sending colours to the one verified
+AURA controller is implemented and simulation-tested — it is not
+disabled — but it stays unproven until that visual test passes
+with Musa01 present. Only detected devices are shown in the UI.
+RAM is out of scope: a database record may exist for
+identification, but RAM is never shown in the UI, never probed
+and never controlled.
 
 ## Verified records (4)
 
 | Device (database record) | Connection / VID:PID | Status | What is verified | What remains | Date |
 |---|---|---|---|---|---|
-| ASUS TUF GAMING B850M-E WIFI AURA LED Controller (firmware `AULA3-AR32-0309`) — motherboard onboard RGB + ARGB headers | USB HID `0B05:19AF` | PARTIALLY SUPPORTED | Probe verified: firmware read, 3 ARGB channels from the config table. Onboard + each header is a separate channel/select; only the selected channel receives a packet (unit test). 15 hardware effects in the catalogue, all `tested=false`. Restore = Aura default rainbow (code). | Change colour/effect on real hardware and confirm visually; confirm the header count by probing on the PC; test each effect one by one with Musa01 present (remove any that glitch); deselect restore on real hardware; hot-plug on real USB. Whether a fan/strip is plugged into a header cannot be detected electrically and will never be claimed. | 2026-12-12 (probe first via the Python prototype; C++ driver Stage 2) |
+| ASUS TUF GAMING B850M-E WIFI AURA LED Controller (firmware `AULA3-AR32-0309`) — motherboard onboard RGB + ARGB headers | USB HID `0B05:19AF` | PARTIALLY SUPPORTED | Probe verified: firmware read, 3 ARGB channels from the config table. Onboard + each header is a separate channel/select; only the selected channel receives a packet (unit test). Off + 14 named hardware modes + direct-frame builder in the catalogue, all `tested=false` (implemented, simulation-tested, none hardware-verified). Restore = Aura default rainbow (code). | Change colour/effect on real hardware and confirm visually; confirm the header count by probing on the PC; test each effect one by one with Musa01 present (remove any that glitch); deselect restore on real hardware; hot-plug on real USB. Whether a fan/strip is plugged into a header cannot be detected electrically and will never be claimed. | 2026-12-12 (probe first via the Python prototype; C++ driver Stage 2) |
 | Glorious Model O (wired) — mouse | USB HID `258A:0036` | DETECTED ONLY | Config read verified: 520-byte report, effect=1 (rainbow) parsed. Presence is detected. | Writing colours: not implemented (it writes EEPROM). The write test will be done with Musa01 present; until then select is disabled, reason "write test pending". DPI/buttons/profile will never be touched. | 2026-12-12 |
 | Bloody MS68 — keyboard | USB HID `1956:BA11` | UNSUPPORTED | Presence is detected; no command is ever sent (refusal verified by unit test). | Protocol is not documented. The KeyDominator capture plan is in `docs/keyboard-ms68-capture-plan.md`; capture with Musa01 present, half a day or more, outcome not guaranteed. It stays unsupported until then. | 2026-12-12 |
 | G.Skill Trident Z5 Neo RGB DDR5 2x16GB 6000MHz (`F5-6000J3636F16G`) — RAM | SMBus (no VID/PID) | DETECTED ONLY | Only the record exists, with Musa01's restriction noted. RAM is out of scope and not shown in the UI. The detection engine never probes SMBus records (unit test). Select is disabled in code; it does not open via profile or Select All. | Everything remains — and stays that way until Musa01 himself says otherwise: no RAM test, no SMBus write, no PawnIO, no admin service. | 2026-12-12 |
@@ -139,8 +149,10 @@ only after a real hardware test.
 
 ## Hardware test checklist
 
-1. Qt6/MSVC build on the PC; visual comparison of the UI against
-   the layout photo.
+1. Run the standalone Win32 build on the PC; visual comparison of
+   the UI against the layout photo. (The optional Qt UI, if built,
+   is checked separately and never staged over the standalone
+   build.) Defender-scan the built installer before sharing it.
 2. AURA probe: confirm the header count.
 3. Change the colour/effect of each header + onboard one by one and
    confirm visually; remove any effect that glitches;

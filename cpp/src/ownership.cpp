@@ -2,8 +2,15 @@
 
 namespace urgb {
 void OwnershipManager::registerDevice(const DeviceRecord& device) {
+    if (device.id.empty()) return;
     devices_[device.id] = device;
     selected_.try_emplace(device.id, false);
+    // Record update par status gir jaye (ya RAM ban jaye) to purani
+    // selection khud khatam: mayWrite ke ilawa selected halat bhi
+    // sachhi rahe, aadhi ownership nahi.
+    if (!mayReceiveCommands(device.status) || device.category == "ram" ||
+        device.connection == "smbus")
+        selected_[device.id] = false;
 }
 void OwnershipManager::setConflict(ConflictInfo conflict) {
     std::string deviceId = conflict.deviceId;
@@ -21,6 +28,14 @@ const ConflictInfo* OwnershipManager::conflict(const std::string& deviceId) cons
 bool OwnershipManager::select(const std::string& deviceId, std::string& reason) {
     auto it = devices_.find(deviceId);
     if (it == devices_.end()) { reason = "unknown device"; return false; }
+    if (it->second.category == "ram" || it->second.connection == "smbus") {
+        reason = "RAM select disabled hai, test baaki";
+        return false;
+    }
+    if (!it->second.present) {
+        reason = "device laga hua nahi hai";
+        return false;
+    }
     if (!mayReceiveCommands(it->second.status)) {
         reason = std::string("device status is ") + toString(it->second.status) +
                  "; commands are not allowed";

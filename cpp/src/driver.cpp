@@ -39,6 +39,10 @@ FailureKind failureKindOf(IssueKind k, const std::string& error) {
 } // namespace
 
 void DriverManager::addDriver(std::shared_ptr<IDriver> driver) {
+    if (!driver) {  // nullptr driver identify par crash karta tha
+        logger_.error("driver", "null driver register refuse");
+        return;
+    }
     drivers_.push_back(std::move(driver));
 }
 
@@ -54,6 +58,8 @@ CommandRequest DriverManager::buildRequest(const DeviceRecord& device,
     req.devicePresent = device.present;
     req.settings = settings;
     req.verifiedEffects = device.effects;
+    req.brightnessSupported = device.brightnessSupport;
+    req.speedSupported = device.speedSupport;
     req.ledCount = device.ledCount;
     // SMBus verified/address yahan kabhi true nahi hota: RAM scope se
     // bahar hai aur blind SMBus hamesha refuse hai.
@@ -92,7 +98,13 @@ std::shared_ptr<IDriver> DriverManager::identifyDriver(const DeviceRecord& devic
         } catch (const std::exception& e) {
             error = std::string("driver exception isolated: ") + e.what();
             reportIssue(device, IssueKind::DriverException,
-                        driver->name() + " pehchan ke waqt fail: " + error +
+                        "driver pehchan ke waqt fail: " + error +
+                            " — control band, dobara koshish nahi hogi");
+            return nullptr;
+        } catch (...) {
+            error = "driver exception isolated: unknown exception";
+            reportIssue(device, IssueKind::DriverException,
+                        "driver pehchan ke waqt fail: " + error +
                             " — control band, dobara koshish nahi hogi");
             return nullptr;
         }
@@ -172,7 +184,13 @@ bool DriverManager::apply(const DeviceRecord& device, const EffectSettings& sett
             attemptError = std::string("driver exception isolated: ") + e.what();
             error = attemptError;
             reportIssue(device, IssueKind::DriverException,
-                        driver->name() + " fail: " + attemptError +
+                        "driver fail: " + attemptError +
+                            " — control band, dobara koshish nahi hogi");
+            return false;
+        } catch (...) {
+            error = "driver exception isolated: unknown exception";
+            reportIssue(device, IssueKind::DriverException,
+                        "driver fail: " + error +
                             " — control band, dobara koshish nahi hogi");
             return false;
         }
@@ -207,6 +225,17 @@ bool DriverManager::apply(const DeviceRecord& device, const EffectSettings& sett
 }
 
 bool DriverManager::restore(const DeviceRecord& device, std::string& error) {
+    if (shutdown_) { error = "application band ho rahi hai, restore write nahi"; return false; }
+    // Restore bhi ek write hai: vendor conflict / unknown ownership
+    // mein device vendor ke paas hai, us par restore command bhi
+    // nahi jayega. Restoration Unconfirmed rahegi, jhooti nahi.
+    if (ownership_.hasConflict(device.id)) {
+        error = "device vendor conflict ki wajah se read-only hai; "
+                "restore write nahi bheja gaya, restoration confirm nahi hua";
+        logger_.warn("safety", device.id + " restore refuse: " + error);
+        safety_.noteRestoration(device.id, "Unconfirmed");
+        return false;
+    }
     // Restore band control ke baad bhi ek dafa ho sakta hai (purani
     // roshni wapas), lekin baar baar kabhi nahi aur pehchan pakki
     // honay par hi. RAM ko restore command bhi kabhi nahi.
@@ -247,12 +276,23 @@ bool DriverManager::restore(const DeviceRecord& device, std::string& error) {
     } catch (const std::exception& e) {
         error = std::string("driver exception isolated: ") + e.what();
         reportIssue(device, IssueKind::DriverException,
-                    driver->name() + " restore fail: " + error +
+                    "driver restore fail: " + error +
                         " — restoration confirm nahi hua");
+        // Is restore ne khud halt kiya ho to doosri koshish band hai.
+        restoreAttemptedAfterHalt_.insert(device.id);
+        safety_.noteRestoration(device.id, "Unconfirmed");
+        return false;
+    } catch (...) {
+        error = "driver exception isolated: unknown exception";
+        reportIssue(device, IssueKind::DriverException,
+                    "driver restore fail: " + error +
+                        " — restoration confirm nahi hua");
+        restoreAttemptedAfterHalt_.insert(device.id);
         safety_.noteRestoration(device.id, "Unconfirmed");
         return false;
     }
     if (error.empty()) error = "restore fail";
+    restoreAttemptedAfterHalt_.insert(device.id);
     reportIssue(device, IssueKind::RestoreFailed,
                 "purani roshni wapas nahi aayi: " + error +
                     " — restoration confirm nahi hua, lighting jaisi hai "
@@ -312,6 +352,12 @@ bool DriverManager::queueApply(const DeviceRecord& device, const EffectSettings&
                     error + " — control band, dobara koshish nahi hogi");
         return false;
     }
+    // Queue ki hadd: be-lagaam queued writes memory bhi khayengi aur
+    // purani settings baad mein achanak lag bhi sakti hain.
+    if (queue_.size() >= 256) {
+        error = "write queue full hai; nayi queued write refuse";
+        return false;
+    }
     queue_.push_back({device, settings});
     return true;
 }
@@ -321,7 +367,11 @@ int DriverManager::processQueue(std::string& error) {
     auto pending = std::move(queue_);
     queue_.clear();
     for (size_t i = 0; i < pending.size(); ++i) {
-        if (shutdown_) break;  // baaki cancel, bheji nahi jayengi
+        if (shutdown_) {  // baaki cancel, bheji nahi jayengi
+            error = "shutdown: " + std::to_string(pending.size() - i) +
+                    " queued writes cancel";
+            break;
+        }
         auto& w = pending[i];
         std::string e;
         if (apply(w.device, w.settings, e)) {

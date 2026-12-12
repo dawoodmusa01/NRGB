@@ -35,7 +35,7 @@ static EffectParams params(EffectKind k) {
     return p;
 }
 
-int main() {
+int main(int argc, char** argv) {
     EffectsEngine engine;
 
     // --- Stage 4: catalogue ---
@@ -450,7 +450,19 @@ int main() {
     // apply par saaf error deta hai, transport ko haath nahi lagata.
     {
         namespace fs = std::filesystem;
-        auto findData = [](const char* name) {
+        // argv[1] data file ka path ho sakta hai (ctest doosre
+        // tests ko yehi deta hai) ya data directory. Us ke baad
+        // cwd-relative raaste fallback hain.
+        auto findData = [&](const char* name) {
+            if (argc > 1) {
+                fs::path given = argv[1];
+                if (given.filename() == name && fs::exists(given))
+                    return given;
+                if (fs::exists(given / name)) return given / name;
+                if (given.has_parent_path() &&
+                    fs::exists(given.parent_path() / name))
+                    return given.parent_path() / name;
+            }
             for (const char* dir : {"data", "../data", "../../data",
                                     "../../../data"}) {
                 fs::path p = fs::path(dir) / name;

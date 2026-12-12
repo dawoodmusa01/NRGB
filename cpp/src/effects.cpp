@@ -14,9 +14,29 @@ const std::vector<std::string>& effectCatalogue() {
 bool validateSettings(const DeviceRecord& device, EffectSettings& settings, std::string& error) {
     settings.brightness = std::clamp(settings.brightness, 0, 100);
     settings.speed = std::clamp(settings.speed, 0, 100);
-    if (!device.effects.empty() &&
-        std::find(device.effects.begin(), device.effects.end(), settings.effect) == device.effects.end()) {
+    // Verified effects khaali hon to koi effect verified nahi hai.
+    if (device.effects.empty()) {
+        error = "no verified effects for " + device.model;
+        return false;
+    }
+    if (std::find(device.effects.begin(), device.effects.end(), settings.effect) ==
+        device.effects.end()) {
         error = "effect '" + settings.effect + "' is not verified for " + device.model;
+        return false;
+    }
+    if (settings.direction != "forward" && settings.direction != "reverse" &&
+        settings.direction != "alternate") {
+        error = "unknown direction '" + settings.direction + "'";
+        return false;
+    }
+    // Brightness/speed sirf jahan record support kahe; neutral se
+    // alag value chup chaap ignore nahi hogi.
+    if (!device.brightnessSupport && settings.brightness != 100) {
+        error = "brightness is not supported on " + device.model;
+        return false;
+    }
+    if (!device.speedSupport && settings.speed != 50) {
+        error = "speed is not supported on " + device.model;
         return false;
     }
     return true;

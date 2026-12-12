@@ -77,6 +77,8 @@ const char* toString(SafetyError e) {
         case SafetyError::EffectNotVerified: return "effect-not-verified";
         case SafetyError::BrightnessOutOfRange: return "brightness-out-of-range";
         case SafetyError::SpeedOutOfRange: return "speed-out-of-range";
+        case SafetyError::BrightnessNotSupported: return "brightness-not-supported";
+        case SafetyError::SpeedNotSupported: return "speed-not-supported";
         case SafetyError::LedCountInvalid: return "led-count-invalid";
         case SafetyError::PayloadTooLarge: return "payload-too-large";
         case SafetyError::InvalidDirection: return "invalid-direction";
@@ -92,7 +94,7 @@ SafetyVerdict validateCommand(const CommandRequest& req) {
     if (req.deviceId.empty())
         return refuse(SafetyError::UnknownDevice, "device id khaali hai; refuse");
     // RAM gate sab se pehle: status kuch bhi ho, Dawood ke kehne tak band.
-    if (lower(req.category) == "ram")
+    if (lower(req.category) == "ram" || lower(req.category) == "memory")
         return refuse(SafetyError::RamGate,
                       "RAM control band hai jab tak Dawood khud na kahe; refuse");
     if (!mayReceiveCommands(req.status))
@@ -139,8 +141,10 @@ SafetyVerdict validateCommand(const CommandRequest& req) {
     if (!inCatalogue && !verifiedForDevice)
         return refuse(SafetyError::UnknownEffect,
                       "effect '" + req.settings.effect + "' catalogue mein nahi");
-    if (!req.verifiedEffects.empty() &&
-        std::find(req.verifiedEffects.begin(), req.verifiedEffects.end(),
+    // Verified effects ki fehrist khaali ho to koi effect verified
+    // nahi hai; catalogue mein hona hi kaafi nahi (supported claim
+    // sirf identity + driver + verified effects ke saath).
+    if (std::find(req.verifiedEffects.begin(), req.verifiedEffects.end(),
                   req.settings.effect) == req.verifiedEffects.end())
         return refuse(SafetyError::EffectNotVerified,
                       "effect '" + req.settings.effect +
@@ -150,12 +154,19 @@ SafetyVerdict validateCommand(const CommandRequest& req) {
                       "brightness 0..100 se bahar hai");
     if (req.settings.speed < 0 || req.settings.speed > 100)
         return refuse(SafetyError::SpeedOutOfRange, "speed 0..100 se bahar hai");
+    if (!req.brightnessSupported && req.settings.brightness != 100)
+        return refuse(SafetyError::BrightnessNotSupported,
+                      "brightness is device par supported nahi; refuse");
+    if (!req.speedSupported && req.settings.speed != 50)
+        return refuse(SafetyError::SpeedNotSupported,
+                      "speed is device par supported nahi; refuse");
     if (req.settings.direction != "forward" &&
         req.settings.direction != "reverse" &&
         req.settings.direction != "alternate")
         return refuse(SafetyError::InvalidDirection,
                       "direction '" + req.settings.direction + "' maloom nahi");
-    if (req.ledCount == 0 || req.ledCount > req.maxLedCount)
+    if (req.maxLedCount < 1 || req.ledCount < -1 || req.ledCount == 0 ||
+        req.ledCount > req.maxLedCount)
         return refuse(SafetyError::LedCountInvalid,
                       "LED count had se bahar hai; refuse");
     // ledCount -1 (unknown) static/hardware effect ke liye theek hai,
@@ -171,8 +182,9 @@ SafetyVerdict validateCommand(const CommandRequest& req) {
 int RetryPolicy::clampedRetries() const { return std::clamp(maxRetries, 0, 5); }
 int RetryPolicy::delayForAttempt(int attempt) const {
     if (attempt < 0) attempt = 0;
-    double d = baseDelayMs * std::pow(std::max(multiplier, 1.0), attempt);
-    return (int)std::min(d, (double)std::max(maxDelayMs, 0));
+    double d = std::max(baseDelayMs, 0) *
+               std::pow(std::clamp(multiplier, 1.0, 10.0), attempt);
+    return (int)std::min(d, (double)std::clamp(maxDelayMs, 0, 60000));
 }
 int RetryPolicy::totalBudgetMs() const {
     int total = 0;
@@ -298,6 +310,8 @@ IssueKind classifyFailure(const std::string& errorText) {
         return IssueKind::DeviceGone;
     if (has(s, "pehchan") || has(s, "identity") || has(s, "verified nahi"))
         return IssueKind::IdentityUncertain;
+    if (has(s, "jaanch mein fail") || has(s, "validation"))
+        return IssueKind::ValidationRefused;
     return IssueKind::TransportError;
 }
 

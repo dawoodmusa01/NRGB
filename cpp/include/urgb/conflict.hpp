@@ -77,6 +77,26 @@ struct DeviceConflictRecord {
     bool readOnly = true;
 };
 
+// Platform layer ke asal facts se ownership evidence. UI hamesha
+// UnknownOwnership bhej kar Check Again par atki na rahe: jo facts
+// asal mein maloom hon woh yahan do, faisla core karega.
+// - exclusive-access error / backend vendor-owned: asal conflict.
+// - backend verified-free: free.
+// - koi vendor app/service chal hi nahi raha AUR device identity
+//   probe ka jawab de raha hai: malik maujood hi nahi, verified free.
+// - vendor app chal raha hai lekin aur saboot nahi: running-only
+//   (conflict nahi, lekin safe mode se nikalne ka saboot bhi nahi).
+// - kuch maloom nahi: UnknownOwnership, write kabhi nahi.
+struct OwnershipProbeFacts {
+    bool vendorAppRunning = false;
+    bool vendorServiceRunning = false;
+    bool exclusiveAccessError = false;
+    bool backendReportsVendorOwned = false;
+    bool backendReportsFree = false;
+    bool identityProbeResponded = false;
+};
+OwnershipEvidence evidenceFromFacts(const OwnershipProbeFacts& facts);
+
 class ConflictManager {
 public:
     // Observation par faisla. Running-only par record nahi banta aur

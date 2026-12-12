@@ -92,6 +92,11 @@ static DeviceRecord auraRecord() {
     d.vid = 0x0B05;
     d.pid = 0x19AF;
     d.status = CompatibilityStatus::PartiallySupported;
+    for (const auto& e : auraEffects()) d.effects.push_back(e.name);
+    d.brightnessSupport = true;
+    d.speedSupport = true;
+    d.saveRestoreSupport = true;
+    d.present = true;
     return d;
 }
 
@@ -229,6 +234,7 @@ int main() {
         auto transport = std::make_shared<FakeTransport>();
         AuraDriver driver(transport);
         driver.adoptProbeResult(fakeProbe());
+        driver.setSelectedChannels({"onboard", "argb1"});
         std::string err;
         bool ok = driver.restore(auraRecord(), err);
         const auto& w = transport->session->writes;

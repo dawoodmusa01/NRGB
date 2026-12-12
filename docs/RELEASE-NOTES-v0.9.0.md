@@ -10,11 +10,20 @@ installer and shortcuts use the N logo.
 
 ## Important — read before installing
 
-- This is a **test build**. Hardware lighting control has **not** been
-  verified on real hardware yet; sending colours to hardware is still
-  disabled in this build.
+- This is a **test build**. Hardware lighting control is
+  implemented and covered by unit and fake-controller simulation
+  tests, but it has **not** been visually verified on real
+  hardware yet, and no PC hardware test has been done for this
+  build. Only the verified ASUS AURA motherboard controller may
+  receive commands; applying a colour is an experiment until the
+  visual test passes with the owner present.
 - Please scan the installer with Windows Defender (or your antivirus)
   before installing.
+- The installer is per-user (no administrator password), shows
+  the license page before any choices, and uninstalling keeps
+  your settings and profiles. A portable folder version of the
+  same standalone build is also available; it needs no Qt or
+  extra DLLs.
 - RAM control is out of scope, and RAM is not shown in the device
   list. Only devices that are actually detected are shown. Keyboard
   is unsupported. Mouse is detected only; its lighting test is

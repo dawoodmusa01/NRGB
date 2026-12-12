@@ -5,7 +5,10 @@ namespace urgb {
 bool parseMouseConfig(const std::vector<uint8_t>& config, MouseConfigInfo& out) {
     // Layout verified by prototype config read: effect at 53,
     // brightness byte at 56, color R/G/B at 57/59/58 (note G/B order).
-    if (config.size() < 60) return false;
+    // Poora 520-byte feature report lazmi hai; aadha config verified
+    // layout ka saboot nahi. Fail par purani parsed halat saaf.
+    out = MouseConfigInfo{};
+    if (config.size() < 520) return false;
     out.effect = config[53];
     out.brightnessByte = config[56];
     out.color = {config[57], config[59], config[58]};
@@ -14,7 +17,12 @@ bool parseMouseConfig(const std::vector<uint8_t>& config, MouseConfigInfo& out) 
 }
 
 bool GloriousMouseDriver::probe(const DeviceRecord& device, std::string& error) {
-    if (device.vid == kVid && device.pid == kPid) return true;
+    // Sirf DETECTED ONLY mouse record; supported dawa wala record is
+    // driver ka nahi (write band hai, claim jhoota hoga).
+    if (device.vid == kVid && device.pid == kPid &&
+        device.category == "mouse" && device.connection == "usb-hid" &&
+        !mayReceiveCommands(device.status))
+        return true;
     error = "not the verified Mouse record";
     return false;
 }
@@ -28,12 +36,19 @@ bool GloriousMouseDriver::readConfig(MouseConfigInfo& out, std::string& error) {
     const HidDeviceInfo* ctrl = nullptr;
     const HidDeviceInfo* data = nullptr;
     auto devices = transport_->enumerate();
+    int ctrlCount = 0, dataCount = 0;
     for (const auto& d : devices) {
         if (d.vid != kVid || d.pid != kPid) continue;
-        if (d.featureReportLength >= 520) data = &d;
-        else if (d.featureReportLength >= 6) ctrl = &d;
+        if (d.featureReportLength >= 520) { data = &d; ++dataCount; }
+        else if (d.featureReportLength >= 6) { ctrl = &d; ++ctrlCount; }
     }
     if (!ctrl || !data) { error = "Mouse nahi mila"; return false; }
+    // Ek se zyada candidate interface ho to pehchan mashkook hai:
+    // aakhri wala chup chaap chunna ghalat device par ja sakta hai.
+    if (ctrlCount > 1 || dataCount > 1) {
+        error = "mouse interface pehchan pakki nahi (kai candidate hain)";
+        return false;
+    }
     HidDeviceInfo ctrlCopy = *ctrl, dataCopy = *data;
     auto ctrlSession = transport_->open(ctrlCopy, error);
     if (!ctrlSession) return false;
@@ -62,7 +77,10 @@ bool GloriousMouseDriver::restore(const DeviceRecord& device, std::string& error
 }
 
 bool BloodyKeyboardDriver::probe(const DeviceRecord& device, std::string& error) {
-    if (device.vid == kVid && device.pid == kPid) return true;
+    if (device.vid == kVid && device.pid == kPid &&
+        device.category == "keyboard" && device.connection == "usb-hid" &&
+        !mayReceiveCommands(device.status))
+        return true;
     error = "not the Bloody MS68 record";
     return false;
 }
@@ -323,9 +341,10 @@ std::vector<const DriverFamilyDescriptor*> DetectorRegistry::matchCandidates(
         if (!exact) continue;
         // Usage criteria maloom ho to milna lazmi hai; maloom na ho
         // to dawa sirf VID/PID tak rehta hai.
-        if (fam.usagePage != 0 && usagePage != 0 && fam.usagePage != usagePage)
-            continue;
-        if (fam.usage != 0 && usage != 0 && fam.usage != usage) continue;
+        // Family ko usage maloom hai lekin enumerated device ka usage
+        // maloom nahi (0) to match pakka nahi: unknown != match.
+        if (fam.usagePage != 0 && fam.usagePage != usagePage) continue;
+        if (fam.usage != 0 && fam.usage != usage) continue;
         out.push_back(&fam);
     }
     return out;
@@ -387,8 +406,12 @@ bool SkeletonDriver::restore(const DeviceRecord& device, std::string& error) {
 
 bool SkeletonDriver::present() {
     if (!transport_) return false;
-    for (const auto& id : descriptor_.exactIds)
-        if (transport_->find(id.first, id.second) != nullptr) return true;
+    // Ek hi enumeration: find() har exact ID par poori enumeration
+    // dobara karta tha (kuch families mein 60 dafa).
+    auto devices = transport_->enumerate();
+    for (const auto& d : devices)
+        for (const auto& id : descriptor_.exactIds)
+            if (d.vid == id.first && d.pid == id.second) return true;
     return false;
 }
 

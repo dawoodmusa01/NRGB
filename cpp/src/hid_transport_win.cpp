@@ -21,16 +21,51 @@ std::string lastError(const char* what) {
     return std::string(what) + " failed, Win32 error " + std::to_string(GetLastError());
 }
 
+// Device path wide <-> UTF-8. Purana char-by-char cast non-ASCII path
+// ko kharab kar deta tha, phir open ghalat device par ja sakta tha.
+std::string wideToUtf8(const std::wstring& w) {
+    if (w.empty()) return {};
+    int n = WideCharToMultiByte(CP_UTF8, 0, w.data(), (int)w.size(),
+                                nullptr, 0, nullptr, nullptr);
+    if (n <= 0) return {};
+    std::string out((size_t)n, '\0');
+    WideCharToMultiByte(CP_UTF8, 0, w.data(), (int)w.size(), out.data(), n,
+                        nullptr, nullptr);
+    return out;
+}
+std::wstring utf8ToWide(const std::string& s) {
+    if (s.empty()) return {};
+    int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(),
+                                nullptr, 0);
+    if (n <= 0) return {};
+    std::wstring out((size_t)n, L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), out.data(), n);
+    return out;
+}
+
 class WinHidSession : public IHidSession {
 public:
     explicit WinHidSession(HANDLE handle) : handle_(handle) {}
     ~WinHidSession() override { if (handle_ != INVALID_HANDLE_VALUE) CloseHandle(handle_); }
 
     bool writeReport(const std::vector<uint8_t>& report, std::string& error) override {
-        return overlappedIo(true, const_cast<uint8_t*>(report.data()),
-                            (DWORD)report.size(), 2000, error) >= 0;
+        if (report.empty() || report.size() > 4096) {
+            error = "HID report size durust nahi";
+            return false;
+        }
+        int n = overlappedIo(true, const_cast<uint8_t*>(report.data()),
+                             (DWORD)report.size(), 2000, error);
+        // Aadha write kamyabi nahi hai: poora report gaya ho tab hi true.
+        if (n >= 0 && n != (int)report.size()) {
+            error = "HID write aadha gaya (" + std::to_string(n) + "/" +
+                    std::to_string(report.size()) + " bytes)";
+            return false;
+        }
+        return n >= 0;
     }
     bool readReport(std::vector<uint8_t>& report, int timeoutMs, std::string& error) override {
+        if (timeoutMs < 0) timeoutMs = 0;
+        if (timeoutMs > 10000) timeoutMs = 10000;
         report.assign(65, 0);
         int n = overlappedIo(false, report.data(), (DWORD)report.size(), timeoutMs, error);
         if (n < 0) return false;
@@ -39,6 +74,10 @@ public:
         return true;
     }
     bool setFeature(const std::vector<uint8_t>& report, std::string& error) override {
+        if (report.empty() || report.size() > 4096) {
+            error = "HID feature report size durust nahi";
+            return false;
+        }
         if (!HidD_SetFeature(handle_, const_cast<uint8_t*>(report.data()),
                              (ULONG)report.size())) {
             error = lastError("HidD_SetFeature");
@@ -48,6 +87,10 @@ public:
     }
     bool getFeature(uint8_t reportId, size_t size,
                     std::vector<uint8_t>& report, std::string& error) override {
+        if (size == 0 || size > 4096) {
+            error = "HID feature report size durust nahi";
+            return false;
+        }
         report.assign(size, 0);
         if (!report.empty()) report[0] = reportId;
         if (!HidD_GetFeature(handle_, report.data(), (ULONG)report.size())) {
@@ -76,11 +119,22 @@ private:
                     result = (int)transferred;
                 else
                     error = lastError("GetOverlappedResult");
-            } else {
-                CancelIo(handle_);
-                WaitForSingleObject(ov.hEvent, 200);
+            } else if (wait == WAIT_TIMEOUT) {
+                // Sirf yehi operation cancel karo (CancelIo poore
+                // handle ki saari IO maar deta tha) aur us ke khatam
+                // honay ka intezaar lazmi hai: OVERLAPPED stack par
+                // hai, pending IO ke saath function se nikalna
+                // use-after-free hai.
+                CancelIoEx(handle_, &ov);
+                DWORD done = 0;
+                GetOverlappedResult(handle_, &ov, &done, TRUE);
                 if (!write) result = 0;  // read timeout is not an error
                 else error = "HID write timed out";
+            } else {
+                error = lastError("WaitForSingleObject");
+                CancelIoEx(handle_, &ov);
+                DWORD done = 0;
+                GetOverlappedResult(handle_, &ov, &done, TRUE);
             }
         } else {
             error = lastError(write ? "WriteFile" : "ReadFile");
@@ -122,7 +176,7 @@ public:
             attrs.Size = sizeof(attrs);
             if (HidD_GetAttributes(h, &attrs)) {
                 HidDeviceInfo info;
-                info.path.assign(wpath.begin(), wpath.end());
+                info.path = wideToUtf8(wpath);
                 info.vid = attrs.VendorID;
                 info.pid = attrs.ProductID;
                 PHIDP_PREPARSED_DATA preparsed = nullptr;
@@ -145,7 +199,7 @@ public:
         return found;
     }
     std::unique_ptr<IHidSession> open(const HidDeviceInfo& info, std::string& error) override {
-        std::wstring wpath(info.path.begin(), info.path.end());
+        std::wstring wpath = utf8ToWide(info.path);
         HANDLE h = CreateFileW(wpath.c_str(), GENERIC_READ | GENERIC_WRITE,
                                FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
                                OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr);

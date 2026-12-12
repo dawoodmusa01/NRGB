@@ -8,10 +8,15 @@ namespace {
 struct Parser {
     const char* p;
     const char* end;
+    const char* begin;
     std::string& error;
+    int depth = 0;
+    static constexpr int kMaxDepth = 100;
     void ws() { while (p < end && (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r')) ++p; }
-    bool fail(const char* msg) { error = msg; return false; }
+    bool fail(const char* msg) { error = std::string(msg) + " at offset " + std::to_string((long long)(p - begin)); return false; }
     bool value(Json& out) {
+        if (++depth > kMaxDepth) { --depth; return fail("nesting too deep"); }
+        struct Guard { Parser& self; ~Guard() { --self.depth; } } guard{*this};
         ws();
         if (p >= end) return fail("unexpected end");
         switch (*p) {
@@ -32,10 +37,26 @@ struct Parser {
     bool number(Json& out) {
         const char* start = p;
         if (p < end && *p == '-') ++p;
-        bool any = false;
-        while (p < end && (std::isdigit((unsigned char)*p) || *p == '.' || *p == 'e' || *p == 'E' || *p == '+' || *p == '-')) { ++p; any = true; }
-        if (!any) return fail("bad number");
-        try { out = Json(std::stod(std::string(start, p))); } catch (...) { return fail("bad number"); }
+        if (p >= end) return fail("bad number");
+        if (*p == '0') ++p;
+        else if (*p >= '1' && *p <= '9') { while (p < end && std::isdigit((unsigned char)*p)) ++p; }
+        else return fail("bad number");
+        if (p < end && *p == '.') {
+            ++p;
+            if (p >= end || !std::isdigit((unsigned char)*p)) return fail("bad number");
+            while (p < end && std::isdigit((unsigned char)*p)) ++p;
+        }
+        if (p < end && (*p == 'e' || *p == 'E')) {
+            ++p;
+            if (p < end && (*p == '+' || *p == '-')) ++p;
+            if (p >= end || !std::isdigit((unsigned char)*p)) return fail("bad number");
+            while (p < end && std::isdigit((unsigned char)*p)) ++p;
+        }
+        try {
+            double v = std::stod(std::string(start, p));
+            if (!std::isfinite(v)) return fail("number out of range");
+            out = Json(v);
+        } catch (...) { return fail("bad number"); }
         return true;
     }
     bool string(std::string& out) {
@@ -65,7 +86,28 @@ struct Parser {
                             else return fail("bad unicode escape");
                         }
                         p += 4;
-                        if (cp < 0x80) out += (char)cp;
+                        if (cp >= 0xD800 && cp <= 0xDBFF) {
+                            // High surrogate: low surrogate lazmi hai.
+                            if (end - p < 7 || p[1] != '\\' || p[2] != 'u')
+                                return fail("lone surrogate");
+                            unsigned lo = 0;
+                            for (int i = 3; i <= 6; ++i) {
+                                char c = p[i]; lo <<= 4;
+                                if (c >= '0' && c <= '9') lo += c - '0';
+                                else if (c >= 'a' && c <= 'f') lo += 10 + c - 'a';
+                                else if (c >= 'A' && c <= 'F') lo += 10 + c - 'A';
+                                else return fail("bad unicode escape");
+                            }
+                            if (lo < 0xDC00 || lo > 0xDFFF) return fail("lone surrogate");
+                            p += 6;
+                            cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
+                            out += (char)(0xF0 | (cp >> 18));
+                            out += (char)(0x80 | ((cp >> 12) & 0x3F));
+                            out += (char)(0x80 | ((cp >> 6) & 0x3F));
+                            out += (char)(0x80 | (cp & 0x3F));
+                        } else if (cp >= 0xDC00 && cp <= 0xDFFF) {
+                            return fail("lone surrogate");
+                        } else if (cp < 0x80) out += (char)cp;
                         else if (cp < 0x800) { out += (char)(0xC0 | (cp >> 6)); out += (char)(0x80 | (cp & 0x3F)); }
                         else { out += (char)(0xE0 | (cp >> 12)); out += (char)(0x80 | ((cp >> 6) & 0x3F)); out += (char)(0x80 | (cp & 0x3F)); }
                         break;
@@ -73,7 +115,10 @@ struct Parser {
                     default: return fail("bad escape");
                 }
                 ++p;
-            } else { out += *p; ++p; }
+            } else {
+                if ((unsigned char)*p < 0x20) return fail("control character in string");
+                out += *p; ++p;
+            }
         }
         if (p >= end) return fail("unterminated string");
         ++p; return true;
@@ -99,6 +144,7 @@ struct Parser {
             ws();
             if (p >= end || *p != ':') return fail("expected :");
             ++p; Json v; if (!value(v)) return false;
+            if (obj.count(key)) return fail("duplicate object key");
             obj[std::move(key)] = std::move(v); ws();
             if (p < end && *p == ',') { ++p; continue; }
             if (p < end && *p == '}') { ++p; break; }
@@ -126,7 +172,13 @@ std::string escape(const std::string& s) {
 } // namespace
 
 bool Json::parse(const std::string& text, Json& out, std::string& error) {
-    Parser parser{text.data(), text.data() + text.size(), error};
+    const char* begin = text.data();
+    const char* finish = begin + text.size();
+    // Windows editors (Notepad) BOM laga dete hain; woh JSON ka hissa nahi.
+    if (text.size() >= 3 && (unsigned char)begin[0] == 0xEF &&
+        (unsigned char)begin[1] == 0xBB && (unsigned char)begin[2] == 0xBF)
+        begin += 3;
+    Parser parser{begin, finish, begin, error};
     if (!parser.value(out)) return false;
     parser.ws();
     if (parser.p != parser.end) { error = "trailing data"; return false; }
@@ -134,12 +186,14 @@ bool Json::parse(const std::string& text, Json& out, std::string& error) {
 }
 
 void Json::dumpTo(std::string& out, int indent, int depth) const {
+    if (depth > 100) { out += "null"; return; }
     auto pad = [&](int d) { if (indent >= 0) out.append(d * indent, ' '); };
     switch (type_) {
         case Type::Null: out += "null"; break;
         case Type::Bool: out += bool_ ? "true" : "false"; break;
         case Type::Number: {
-            if (std::isfinite(number_) && number_ == std::floor(number_) && std::abs(number_) < 1e15)
+            if (!std::isfinite(number_)) out += "null";
+            else if (number_ == std::floor(number_) && std::abs(number_) < 1e15)
                 out += std::to_string((long long)number_);
             else { char buf[40]; std::snprintf(buf, sizeof buf, "%.10g", number_); out += buf; }
             break;
@@ -175,6 +229,7 @@ void Json::dumpTo(std::string& out, int indent, int depth) const {
 }
 
 std::string Json::dump(int indent) const {
+    if (indent > 16) indent = 16;
     std::string out;
     dumpTo(out, indent, 0);
     return out;

@@ -268,6 +268,8 @@ for idx,(name,sub,fn,col,on,enabled,is_header) in enumerate(DEVICES):
 c.line([(274,716),(758,716)],BORDER,1)
 c.text((274,730),"Only detected devices are shown. Headers detected: 3.",font(12),fill=MUTED)
 c.text((274,752),"A connected fan or strip can't be detected.",font(12),fill=MUTED)
+c.rr([612,728,758,764],10,fill=(32,35,69),outline=PURPLE,width=int(1*S))
+c.text((685,738),"Check again",font(13.5,bold=True),anchor="ma")
 
 # lighting control
 card(c,[802,180,1252,792])
@@ -313,21 +315,26 @@ c.save("01-home-dashboard-small.png",880,564)
 
 # 2 Effects
 c=C(); sidebar(c,"Home"); window_chrome(c)
-title_block(c,"Effects","14 effects  \u2022  Current: Rainbow  \u2022  Hardware verification pending")
-effects=["Static","Rainbow","Breathing","Wave","Color Cycle","Gradient","Flash","Strobe","Pulse","Meteor","Reactive","Temperature","Music","Custom"]
+title_block(c,"Effects","16 effects  \u2022  Current: Rainbow  \u2022  Hardware verification pending")
+effects=["Rainbow","Static","Breathing","Spectrum Cycle","Wave","Chase","Chase Fade",
+ "Spectrum Chase","Spectrum Chase Fade","Chase Rainbow","Flashing","Random Flicker",
+ "Music","Spectrum Breathing","Direct","Off"]
 for i,name in enumerate(effects):
-    col,row=i%4,i//4; x=248+col*256; y=128+row*108; cur=name=="Rainbow"
-    c.rr([x,y,x+240,y+94],14,fill=CARD,outline=PURPLE2 if cur else BORDER,width=int((2 if cur else 1)*S))
+    col,row=i%4,i//4; x=248+col*256; y=128+row*92; cur=name=="Rainbow"
+    c.rr([x,y,x+240,y+80],14,fill=CARD,outline=PURPLE2 if cur else BORDER,width=int((2 if cur else 1)*S))
     for j in range(3):
         r,g,b=colorsys.hsv_to_rgb((i*0.09+j*0.14)%1,1,1)
-        c.ellipse([x+20+j*30,y+16,x+42+j*30,y+38],fill=(int(r*255),int(g*255),int(b*255)))
-    c.text((x+20,y+46),name,font(16,semi=True))
-    badge(c,x+max(118,24+c.tw(name,font(16,semi=True))),y+52,"CURRENT" if cur else "TEST PENDING",GREEN if cur else AMBER)
-card(c,[248,584,1248,756])
-c.text((276,604),"Effect settings",font(18,bold=True))
-c.text((276,646),"Colour",font(14,med=True)); rainbow_bar(c,276,680,430,28)
-c.text((748,646),"Brightness  100%",font(14,med=True)); slider(c,748,688,200,1.0)
-c.text((988,646),"Speed  50%",font(14,med=True)); slider(c,988,688,220,0.5)
+        c.ellipse([x+20+j*30,y+14,x+42+j*30,y+36],fill=(int(r*255),int(g*255),int(b*255)))
+    c.text((x+20,y+44),name,font(15,semi=True))
+    if cur:
+        badge(c,x+150,y+44,"CURRENT",GREEN)
+card(c,[248,512,1248,756])
+c.text((276,536),"Effect settings",font(18,bold=True))
+c.text((276,578),"Colour",font(14,med=True)); rainbow_bar(c,276,612,430,28)
+c.text((276,660),"#8000FF  \u00b7  Selected colour",font(12.5),fill=MUTED)
+c.text((748,578),"Brightness  100%",font(14,med=True)); slider(c,748,620,200,1.0)
+c.text((988,578),"Speed  50%",font(14,med=True)); slider(c,988,620,220,0.5)
+c.text((276,706),"Firmware effects use the controller's own colours and speed. Direct uses each header's LED count.",font(13),fill=MUTED)
 c.save("02-effects.png")
 
 # 3 Profiles
@@ -336,14 +343,14 @@ title_block(c,"Profiles","Saved device selection, effect, colour, brightness and
 card(c,[248,128,1248,330])
 c.text((276,152),"Default",font(23,bold=True))
 badge(c,392,156,"ACTIVE",GREEN); badge(c,500,156,"DEFAULT PROFILE",PURPLE2)
-c.text((276,200),"5 detected devices  \u2022  3 selected  \u2022  Rainbow  \u2022  Brightness 100%  \u2022  Speed 50%",font(14.5),fill=MUTED)
-for i,(label,primary) in enumerate([("Load",True),("Rename",False),("Duplicate",False),("Delete",False)]):
+c.text((276,200),"6 detected devices  \u2022  4 selected  \u2022  Rainbow  \u2022  Brightness 100%  \u2022  Speed 50%",font(14.5),fill=MUTED)
+for i,(label,primary) in enumerate([("Save",True),("Rename",False),("Set as default",False),("Delete",False)]):
     x=276+i*168
     c.rr([x,248,x+148,298],12,fill=PURPLE if primary else CARD2,outline=None if primary else BORDER,width=int(1*S))
     c.text((x+74,261),label,font(15,semi=True),anchor="ma")
 card(c,[248,354,1248,580])
 c.text((276,374),"Profile actions",font(18,bold=True))
-for i,label in enumerate(["New profile","Import","Export","Set as default"]):
+for i,label in enumerate(["New profile","Import","Export","Load"]):
     x=276+(i%2)*480; y=420+(i//2)*72
     c.rr([x,y,x+452,y+56],12,fill=CARD2,outline=BORDER,width=int(1*S))
     c.text((x+24,y+15),label,font(15.5,med=True))
@@ -361,15 +368,16 @@ for x,t in [(276,"Device"),(560,"Status"),(842,"Selectable"),(968,"Reason")]:
     c.text((x,152),t,font(13.5,bold=True),fill=MUTED)
 c.line([(276,186),(1220,186)],BORDER,1)
 reasons=["Hardware test pending","Connected fan or strip can't be detected",
- "Connected fan or strip can't be detected","No commands are sent to this device","Lighting test pending"]
-y=206
+ "Connected fan or strip can't be detected","Connected fan or strip can't be detected",
+ "No commands are sent to this device","Lighting test pending"]
+y=200
 for (name,sub,fn,col,on,enabled,is_header),reason in zip(DEVICES,reasons):
     fn(c,296,y+22,28,LILAC if enabled else FAINT)
     c.text((328,y+10),name,font(16,semi=True))
     badge(c,560,y+10,"UNSUPPORTED" if name=="Keyboard" else "DETECTED ONLY" if name=="Mouse" else "TEST PENDING",col)
     c.text((842,y+10),"Yes" if enabled else "No",font(15,med=True))
     c.text((968,y+10),reason,font(12.5),fill=MUTED)
-    y+=88; c.line([(276,y-16),(1220,y-16)],(28,35,70),1)
+    y+=76; c.line([(276,y-14),(1220,y-14)],(28,35,70),1)
 c.text((248,692),"Unknown or unverified hardware never receives a command.",font(14.5),fill=MUTED)
 c.text((248,718),"A device becomes supported only after real hardware testing.",font(14.5),fill=MUTED)
 c.save("04-compatibility.png")
@@ -400,8 +408,8 @@ c.text((1220,y),"2000 ms",font(15),anchor="ra")
 y+=48
 c.rr([276,y-6,476,y+42],12,fill=CARD2,outline=BORDER,width=int(1*S))
 c.text((376,y+6),"Reset settings",font(15,semi=True),anchor="ma")
-c.text((560,y),"Animation FPS cap",font(16,semi=True))
-c.text((1220,y),"30",font(15),anchor="ra")
+c.text((560,y),"Recent activity log",font(16,semi=True))
+c.text((1220,y),"nrgb.log",font(15),anchor="ra")
 c.save("05-settings.png")
 
 # 6 Logs
@@ -416,12 +424,13 @@ logs=[("2026-12-12 12:00:01","INFO",GREEN,"detection","Motherboard controller de
  ("2026-12-12 12:00:02","WARN",AMBER,"selection","Keyboard is unsupported \u2014 no command sent"),
  ("2026-12-12 12:00:02","WARN",AMBER,"selection","Mouse is detected only \u2014 lighting test pending"),
  ("2026-12-12 12:00:03","INFO",GREEN,"safety","Command validation passed for selected devices"),
- ("2026-12-12 12:00:04","WARN",AMBER,"safety","Hardware test pending \u2014 \u201cRGB ON\u201d is not claimed")]
+ ("2026-12-12 12:00:04","WARN",AMBER,"safety","Hardware test pending \u2014 \u201cRGB ON\u201d is not claimed"),
+ ("2026-12-12 12:01:10","INFO",GREEN,"profile","Profile \u201cDefault\u201d saved")]
 y=208
 for t,lvl,col,mod,msg in logs:
     c.text((276,y+6),t,font(13.5),fill=MUTED); badge(c,500,y,lvl,col)
     c.text((640,y+4),mod,font(14.5,med=True)); c.text((820,y+4),msg,font(14))
-    y+=72; c.line([(276,y-18),(1220,y-18)],(28,35,70),1)
+    y+=62; c.line([(276,y-16),(1220,y-16)],(28,35,70),1)
 c.text((248,692),"If anything goes wrong, control stops first and the issue is recorded here.",font(14.5),fill=MUTED)
 c.save("06-logs.png")
 
@@ -432,13 +441,17 @@ c.text((753,252),"N/RGB",font(40,bold=True),anchor="ma")
 c.text((753,306),"Version 0.9.0",font(15),fill=MUTED,anchor="ma")
 c.text((753,356),"Lightweight RGB control for Windows. Fully offline \u2014",font(15.5),fill=MUTED,anchor="ma")
 c.text((753,382),"no account, no telemetry, no advertisements.",font(15.5),fill=MUTED,anchor="ma")
-card(c,[448,438,1058,700])
+card(c,[448,438,1058,756])
 points=["Motherboard safety comes first","Only detected devices are shown",
  "Unknown hardware never receives a command",
  "Keyboard: unsupported  \u2022  Mouse: detected only","Hardware test pending"]
-y=466
+y=458
 for p in points:
     c.ellipse([482,y+6,494,y+18],fill=GREEN)
-    c.text((514,y),p,font(15.5,med=True)); y+=46
+    c.text((514,y),p,font(15.5,med=True)); y+=38
+c.line([(482,y+2),(1024,y+2)],BORDER,1)
+c.text((482,y+16),"Owner: Dawood Musa",font(15.5,bold=True))
+c.text((482,y+44),"Copyright (C) 2026 Dawood Musa",font(14),fill=MUTED)
+c.text((482,y+70),"Licensed under GPL-3.0 \u00b7 Credit to Dawood Musa is required",font(14),fill=MUTED)
 c.save("07-about.png")
 print("done")

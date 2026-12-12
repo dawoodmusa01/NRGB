@@ -73,7 +73,14 @@ bool validateAppSettings(const AppSettings& s, std::string& error) {
         error = "unknown log level: " + s.logLevel;
         return false;
     }
-    if (s.activeProfile.empty()) { error = "active profile empty hai"; return false; }
+    if (s.activeProfile.empty() || s.activeProfile.size() > 64 ||
+        s.activeProfile.find_first_of("/\\:*?\"<>|") != std::string::npos) {
+        error = "active profile naam durust nahi hai"; return false;
+    }
+    if (s.backgroundMode && !s.minimizeToTray) {
+        error = "background mode minimize-to-tray ke baghair nahi chal sakta";
+        return false;
+    }
     return true;
 }
 
@@ -125,23 +132,51 @@ Json settingsToJson(const AppSettings& s) {
 bool settingsFromJson(const Json& json, AppSettings& out, std::string& error) {
     if (!json.isObject()) { error = "settings object nahi hai"; return false; }
     AppSettings s;
-    if (auto* v = json.find("schemaVersion")) s.schemaVersion = (int)v->asNumber(1);
+    // Sakht type jaanch: ghalat type chup chaap default nahi banta.
+    auto getBool = [&](const char* key, bool& dst) {
+        const Json* v = json.find(key);
+        if (!v) return true;
+        if (v->type() != Json::Type::Bool) {
+            error = std::string(key) + " bool nahi hai"; return false;
+        }
+        dst = v->asBool();
+        return true;
+    };
+    auto getInt = [&](const char* key, int& dst) {
+        const Json* v = json.find(key);
+        if (!v) return true;
+        if (v->type() != Json::Type::Number ||
+            v->asNumber() != (int)v->asNumber()) {
+            error = std::string(key) + " integer nahi hai"; return false;
+        }
+        dst = (int)v->asNumber();
+        return true;
+    };
+    auto getString = [&](const char* key, std::string& dst) {
+        const Json* v = json.find(key);
+        if (!v) return true;
+        if (v->type() != Json::Type::String) {
+            error = std::string(key) + " string nahi hai"; return false;
+        }
+        dst = v->asString();
+        return true;
+    };
+    if (!getInt("schemaVersion", s.schemaVersion)) return false;
     if (s.schemaVersion != 1) { error = "unsupported settings schema"; return false; }
-    if (auto* v = json.find("startWithWindows")) s.startWithWindows = v->asBool(false);
-    if (auto* v = json.find("minimizeToTray")) s.minimizeToTray = v->asBool(false);
-    if (auto* v = json.find("startMinimized")) s.startMinimized = v->asBool(false);
-    if (auto* v = json.find("automaticDetection")) s.automaticDetection = v->asBool(true);
-    if (auto* v = json.find("automaticProfileLoading"))
-        s.automaticProfileLoading = v->asBool(true);
-    if (auto* v = json.find("backgroundMode")) s.backgroundMode = v->asBool(false);
-    if (auto* v = json.find("activeProfile")) s.activeProfile = v->asString();
-    if (auto* v = json.find("logLevel")) s.logLevel = v->asString();
-    if (auto* v = json.find("pollingIntervalMs"))
-        s.pollingIntervalMs = (int)v->asNumber(s.pollingIntervalMs);
-    if (auto* v = json.find("animationFpsCap"))
-        s.animationFpsCap = (int)v->asNumber(s.animationFpsCap);
-    if (auto* v = json.find("eventDriven")) s.eventDriven = v->asBool(true);
+    if (!getBool("startWithWindows", s.startWithWindows) ||
+        !getBool("minimizeToTray", s.minimizeToTray) ||
+        !getBool("startMinimized", s.startMinimized) ||
+        !getBool("automaticDetection", s.automaticDetection) ||
+        !getBool("automaticProfileLoading", s.automaticProfileLoading) ||
+        !getBool("backgroundMode", s.backgroundMode) ||
+        !getBool("eventDriven", s.eventDriven) ||
+        !getString("activeProfile", s.activeProfile) ||
+        !getString("logLevel", s.logLevel) ||
+        !getInt("pollingIntervalMs", s.pollingIntervalMs) ||
+        !getInt("animationFpsCap", s.animationFpsCap))
+        return false;
     normalizeAppSettings(s);
+    if (!validateAppSettings(s, error)) return false;
     out = s;
     return true;
 }
@@ -151,9 +186,12 @@ bool settingsFromJson(const Json& json, AppSettings& out, std::string& error) {
 AppSettingsManager::AppSettingsManager(fs::path file) : file_(std::move(file)) {}
 
 bool AppSettingsManager::save(const AppSettings& settings, std::string& error) {
+    // Hadd se bahar value chup chaap clamp karke "save ho gaya" nahi
+    // kehte: caller ko saaf error milta hai taake UI sach dikhaye.
+    // (Normalize sirf load par purani file ke liye hai.)
+    if (!validateAppSettings(settings, error)) return false;
     AppSettings normalized = settings;
-    normalizeAppSettings(normalized);
-    if (!validateAppSettings(normalized, error)) return false;
+    normalizeAppSettings(normalized);  // sirf log-level canonical form
     return atomicWriteFile(file_, settingsToJson(normalized).dump(2), error);
 }
 
@@ -182,15 +220,22 @@ bool AppSettingsManager::load(AppSettings& out, std::string& error, bool& recove
 }
 
 bool AppSettingsManager::reset(AppSettings& out, std::string& error) {
-    out = defaultAppSettings();
-    return save(out, error);
+    AppSettings defaults = defaultAppSettings();
+    if (!save(defaults, error)) return false;  // out purana hi rehta hai
+    out = defaults;
+    return true;
 }
 
 StartWithWindowsPlan planStartWithWindows(const AppSettings& settings,
                                           const std::string& executablePath) {
     StartWithWindowsPlan plan;
     plan.shouldRegister = settings.startWithWindows;
-    if (plan.shouldRegister && !executablePath.empty())
+    // Path mein quote ho to registry command injection ho sakta hai:
+    // aisa plan adhoora rehta hai, command nahi banta.
+    if (plan.shouldRegister && !executablePath.empty() &&
+        executablePath.find('"') == std::string::npos &&
+        executablePath.find('\n') == std::string::npos &&
+        executablePath.find('\r') == std::string::npos)
         plan.command = "\"" + executablePath + "\"" +
                        (settings.startMinimized ? " --minimized" : "");
     return plan;
@@ -241,7 +286,7 @@ ResourcePolicy resourcePolicy(const AppSettings& settings, bool windowVisible,
 IdleBenchmarkResult benchmarkIdleWork(int iterations,
                                       const std::function<void(int)>& work) {
     IdleBenchmarkResult result;
-    result.iterations = std::max(1, iterations);
+    result.iterations = std::clamp(iterations, 1, 1000000);
     double total = 0;
     double minMs = -1, maxMs = 0;
     for (int i = 0; i < result.iterations; ++i) {
