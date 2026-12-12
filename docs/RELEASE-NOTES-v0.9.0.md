@@ -2,8 +2,11 @@
 
 Copyright (C) 2026 Dawood Musa
 
+Owner: Musa01.
+
 This is the first test build of N/RGB, a lightweight, offline Windows
-app for motherboard and ARGB header lighting control.
+app for motherboard and ARGB header lighting control. The app,
+installer and shortcuts use the N logo.
 
 ## Important — read before installing
 
@@ -12,8 +15,14 @@ app for motherboard and ARGB header lighting control.
   disabled in this build.
 - Please scan the installer with Windows Defender (or your antivirus)
   before installing.
-- RAM control is out of scope. Keyboard is unsupported. Mouse is
-  detected only; its lighting test is pending.
+- RAM control is out of scope, and RAM is not shown in the device
+  list. Only devices that are actually detected are shown. Keyboard
+  is unsupported. Mouse is detected only; its lighting test is
+  pending.
+- Nothing turns on by itself after install: the desktop shortcut,
+  "Start with Windows", and tray behaviour are all optional and
+  **off by default**. Tick only what you want during setup or in
+  Settings.
 
 ## License — GPL-3.0
 

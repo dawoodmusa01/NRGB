@@ -1,124 +1,140 @@
 # N/RGB — Changelog
 
-Har version ke saath sach likha hai: jo verify hua wo, jo baaki hai
-wo bhi. Mock/unit tests hardware compatibility ka saboot nahi hain.
+Every version states the truth: what has been verified, and what is
+still pending. Mock/unit tests are not proof of hardware
+compatibility.
 
-<!-- Parent ke liye jagah: Stage 4+ ki entries yahan, sab se upar,
-     naye version number ke saath jodna. Neeche wali entries
-     Stage 1-3 + N/RGB UI tak ki hain (2026-12-12). -->
+<!-- Space for the parent: add Stage 4+ entries here, at the top, with
+     the new version number. The entries below cover Stages 1-3 plus
+     the N/RGB UI (2026-12-12). -->
 
 ## [Unreleased]
-- System tray: rang wala halat icon (hara chal raha, narangi safe
-  mode, surkh band), right-click menu Open/Effects/Exit, double
-  click se window wapas. Minimize par tray mein (taskbar se gayab),
-  X par background mode mein tray mein rehti hai.
-- Startup default ON (Dawood ki marzi): Windows ke saath khud start,
-  `--minimized` ke saath seedha tray mein. Settings page par asal
-  toggles (Start with Windows / Start Minimized / Minimize to Tray /
-  Background Mode), band karne ka option saaf. Registry HKCU Run key
-  settings ke mutabiq lagti/hat ti hai; installer mein autostart
-  checkbox default tick.
-- Tray tests 29 checks pass. Qt tray ka asal Windows test light ke
-  baad PC par hoga.
+- System tray: a colored state icon (green: running, orange: safe
+  mode, red: stopped), a right-click menu (Open / Effects / Exit),
+  and double-click to restore the window. Minimizing goes to the tray
+  (hidden from the taskbar) and closing with X keeps the app in the
+  tray in background mode — only when those options are enabled.
+- Startup and tray are optional and **off by default** (Musa01's
+  instruction): installing the app turns nothing on by itself, and
+  the installer's autostart checkbox is unchecked by default. The
+  Settings page has real toggles (Start with Windows / Start
+  Minimized / Minimize to Tray / Background Mode) with a clear way to
+  turn each one off. When the user enables startup, the app starts
+  with Windows and opens minimized in the tray via `--minimized`.
+  The HKCU Run registry key is added or removed to match the
+  settings.
+- Tray tests: 29 checks pass. The real Qt tray test on Windows will
+  be done on the PC once power is back.
 
 ## [0.9.0] - 2026-12-12
 - Stage 4 effects engine (14 effects), Stage 5 conflict protection,
   Stage 6 pages view-model, Stage 7 profiles/restoration,
   Stage 8 resource policy, Stage 9 safety/rollback,
-  Stage 10 tests kul 398 checks ctest 6/6, Stage 12 docs/installer script.
-- Hardware test, Qt/Windows build, installer build light ke baad PC par.
+  Stage 10 tests (398 checks in total, ctest 6/6), Stage 12
+  docs/installer script.
+- Hardware testing, the Qt/Windows build, and the installer build
+  will be done on the PC once power is back.
 
 
-<!-- Stage 4 (RGB Effects Engine) se aagay ke stages yahan aayenge. -->
+<!-- Stages after Stage 4 (RGB Effects Engine) will be added here. -->
 
 ## 0.4.0 — 2026-12-12 (N/RGB minimal UI + MSI safe mode)
 
-- Dawood ke photo walay layout par dashboard: dark navy, triangle
+- Dashboard following Musa01's photo layout: dark navy, triangle
   logo + N/RGB, sidebar Home/Settings/About, top status bar
   (All Systems OK, Selected Devices x/total, Profile Default),
   Devices card, Lighting Control card (effect dropdown, rainbow
   color bar, Brightness %, Speed %).
-- Naam har jagah N/RGB (UI, docs, installer `NRGB-Setup.exe` /
-  `NRGB.exe`); purana naam project se grep-verify karke hataya.
-- MSI safe mode asal code mein: sirf MSI Center chal raha hona
-  conflict nahi; verified conflict/unknown ownership par us device
-  ki writes band, queued writes cancel, ownership release, restore
-  koshish sachhi halat ke saath, SAFE MODE panel (Released +
-  Check Again), baaki devices chalte rahen, recovery par device
-  deselected hi rehta hai — user khud select karta hai.
-- Device states mukammal: DETECTED, SELECTED, CONTROL ACTIVE,
+- The name is N/RGB everywhere (UI, docs, installer `NRGB-Setup.exe` /
+  `NRGB.exe`); the old name was removed from the project and verified
+  by grep.
+- MSI safe mode in real code: MSI Center merely running is not a
+  conflict; on a verified conflict or unknown ownership, writes to
+  that device stop, queued writes are cancelled, ownership is
+  released, restoration is attempted with its true state reported,
+  a SAFE MODE panel is shown (Released + Check Again), the other
+  devices keep running, and after recovery the device stays
+  deselected — the user selects it again themselves.
+- Complete device states: DETECTED, SELECTED, CONTROL ACTIVE,
   DESELECTED, DEFAULT/FIRMWARE CONTROL, CONFLICT DETECTED,
   SAFE MODE, UNSUPPORTED, DISCONNECTED, UNKNOWN OWNERSHIP.
-  "RGB ON" sirf asal CONTROL ACTIVE par.
-- Tests: blueprint 67/67; kul 166/166, ctest 4/4 pass.
-- Baaki: Qt6 UI asal build + photo se visual muqabla, hardware rang
-  test, installer build + Defender scan — light aane ke baad PC par.
-  RAM band, keyboard unsupported, mouse write test baaki.
+  "RGB ON" is shown only for real CONTROL ACTIVE.
+- Tests: blueprint 67/67; 166/166 in total, ctest 4/4 pass.
+- Still pending: the real Qt6 UI build and visual comparison with
+  the photo, the hardware color test, and the installer build +
+  Defender scan — on the PC once power is back. RAM disabled,
+  keyboard unsupported, mouse write test pending.
 
 ## 0.3.0 — 2026-12-12 (Stage 3: Device Selection System)
 
-- SelectionManager: desired tick (profile mein save) aur active
-  ownership alag alag, ambiguous state nahi. Select = exclusive
-  ownership + global sync; deselect = commands band, ownership
-  release, previous/default lighting restore jahan supported,
-  warna saaf warning. Deselect kabhi RGB OFF nahi, firmware
-  reset/erase kabhi nahi.
-- Select All / Deselect All, category select/deselect, individual
-  select — har device ka natija alag, ek refuse ho to baaki nahi rukte.
-- Selection save/restore; absent device pending rehta hai, jhooti
-  active halat nahi. Hot-plug diff + disconnect recovery.
-- Pabandiyan code mein: RAM select hamesha disabled (status/profile
-  se nahi khulta, koi SMBus write nahi); mouse DETECTED ONLY aur
-  keyboard UNSUPPORTED select nahi hote; unknown ko command kabhi nahi.
-- UI naam generic (Motherboard, Mouse, RAM, Keyboard, ARGB Header
-  1...); model naam sirf database/logs mein. Headers utne hi jitne
-  detect hon (0/1/4 test shuda); fixed 3-header fallback hatayi.
-- Layout-ready UI view-model; ownership conflict bug theek (sirf
-  wohi device read-only hota hai).
-- Tests: Stage 3 ke 39/39; Stage 1 (28/28) aur Stage 2 (32/32)
+- SelectionManager: the desired tick (saved in the profile) and
+  active ownership are kept separate, so there is no ambiguous state.
+  Select = exclusive ownership + global sync; deselect = commands
+  stop, ownership is released, previous/default lighting is restored
+  where supported, otherwise a clear warning is shown. Deselecting
+  never turns RGB OFF, and a firmware reset/erase never happens.
+- Select All / Deselect All, category select/deselect, and
+  individual select — every device gets its own result, and one
+  device refusing does not stop the others.
+- Selection save/restore; an absent device stays pending, with no
+  false active state. Hot-plug diff + disconnect recovery.
+- Restrictions enforced in code: RAM selection is always disabled
+  (it cannot be opened by status/profile, and there are no SMBus
+  writes); the mouse (DETECTED ONLY) and keyboard (UNSUPPORTED)
+  cannot be selected; an unknown device never receives a command.
+- Generic UI names (Motherboard, Mouse, RAM, Keyboard, ARGB Header
+  1...); model names only in the database/logs. Exactly as many
+  headers as are detected (0/1/4 tested); the fixed 3-header
+  fallback was removed.
+- Layout-ready UI view-model; ownership conflict bug fixed (only
+  that one device becomes read-only).
+- Tests: Stage 3, 39/39; Stage 1 (28/28) and Stage 2 (32/32)
   regression pass.
 
 ## 0.2.0 — 2026-12-12 (Stage 2: Universal Hardware Support)
 
 - Native Windows HID transport (SetupAPI + hid.dll, overlapped IO
-  timeout, koi polling nahi, koi third-party runtime nahi).
-  Non-Windows par null transport, detection imaandari se
-  "pata nahi chal saka" kehti hai.
-- ASUS AURA C++ driver (`0B05:19AF`): onboard + ARGB headers alag
-  channels, har header alag select/deselect, sirf selected channel
-  ko packet. 15 hardware effects, sab `tested=false` / "test baaki".
-  Probe firmware + config table parhta hai (read-only). Header
-  occupancy detect nahi hoti — UI saaf kehti hai. Restore = Aura
-  default rainbow.
-- Mouse driver (Glorious Model O `258A:0036`): config read + parse
-  verify; write implement hi nahi (`kWriteEnabled=false`, EEPROM
-  ehtiyaat). Status DETECTED ONLY.
-- Keyboard (Bloody MS68 `1956:BA11`) UNSUPPORTED barqarar; capture
-  plan `docs/keyboard-ms68-capture-plan.md`.
-- RAM (G.Skill Trident Z5 Neo) DETECTED ONLY; detection SMBus record
-  kabhi probe nahi karta, koi SMBus write/PawnIO/admin service nahi.
-- Device database: sirf 4 verified records. Research catalog:
-  19 manufacturer ecosystems, sab UNKNOWN HARDWARE.
-- Tests: Stage 2 ke 31/31 (baad mein header-count test ke saath
-  32/32); Stage 1 regression 28/28.
-- Baaki: Windows HID transport MSVC compile verify, hardware rang
-  test — light aane ke baad PC par.
+  timeout, no polling, no third-party runtime). On non-Windows, a
+  null transport; detection honestly reports "could not be
+  determined".
+- ASUS AURA C++ driver (`0B05:19AF`): onboard RGB and ARGB headers as
+  separate channels, each header individually selectable/deselectable,
+  packets sent only to the selected channel. 15 hardware effects, all
+  `tested=false` / "testing pending". The probe reads the firmware
+  and config table (read-only). Header occupancy is not detected —
+  the UI says so plainly. Restore = AURA default rainbow.
+- Mouse driver (Glorious Model O `258A:0036`): configuration read +
+  parse verified; writing is not implemented at all
+  (`kWriteEnabled=false`, EEPROM caution). Status: DETECTED ONLY.
+- Keyboard (Bloody MS68 `1956:BA11`) remains UNSUPPORTED; capture
+  plan in `docs/keyboard-ms68-capture-plan.md`.
+- RAM (G.Skill Trident Z5 Neo) DETECTED ONLY; detection never probes
+  an SMBus record, and there are no SMBus writes, no PawnIO, and no
+  admin service.
+- Device database: only 4 verified records. Research catalog:
+  19 manufacturer ecosystems, all UNKNOWN HARDWARE.
+- Tests: Stage 2, 31/31 (later 32/32 with the header-count test);
+  Stage 1 regression 28/28.
+- Still pending: MSVC compile verification of the Windows HID
+  transport and the hardware color test — on the PC once power is
+  back.
 
 ## 0.1.0 — 2026-12-12 (Stage 1: Software Foundation)
 
-- `PROJECT-SPEC.md` (Dawood ki spec mehfooz) aur `STAGE-1-PLAN.md`
-  (architecture, OpenRGB license/suitability jaiza).
-- C++20 core library (Qt-free): types/statuses + command-permission
-  qaaida, dependency-free JSON, structured local logger (koi
-  telemetry nahi), profile/config managers (atomic write, .bak
-  backup, corrupt-file recovery), device database (invented status
-  reject), ownership/conflict manager (vendor app terminate karne
-  ka raasta code mein hai hi nahi), isolated driver interface
-  (ownership gate, exception isolation, bounded retries), effects
-  catalogue validation.
-- CMake: core + foundation + tests; Qt6 mile to UI target, na mile
-  to saaf message ke saath skip.
-- Device database ke 4 verified records; koi fake compatibility
-  claim nahi. OpenRGB code shamil nahi (GPL-2.0, license faislay
-  ke baghair copy/link nahi).
-- Tests: 28/28 pass (g++ 13.3, C++20, koi warning nahi).
+- `PROJECT-SPEC.md` (Musa01's specification preserved) and
+  `STAGE-1-PLAN.md` (architecture, OpenRGB license/suitability
+  review).
+- C++20 core library (Qt-free): types/statuses + the
+  command-permission rule, dependency-free JSON, a structured local
+  logger (no telemetry), profile/config managers (atomic write, .bak
+  backup, corrupt-file recovery), a device database (invented
+  statuses rejected), an ownership/conflict manager (there is no
+  code path that terminates a vendor app), an isolated driver
+  interface (ownership gate, exception isolation, bounded retries),
+  and effects catalogue validation.
+- CMake: core + foundation + tests; the UI target is built if Qt6 is
+  found, otherwise skipped with a clear message.
+- The device database's 4 verified records; no fake compatibility
+  claims. No OpenRGB code is included (GPL-2.0; no copying or linking
+  without a license decision).
+- Tests: 28/28 pass (g++ 13.3, C++20, no warnings).

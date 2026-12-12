@@ -1,41 +1,71 @@
-# N/RGB Installer — build tareeqa
+# N/RGB Installer — How to Build
 
-`NRGB.iss` Inno Setup script hai. **Asal installer file abhi bani
-nahi hai** — light jaane ki wajah se PC band hai. Light aane ke baad
-PC par ye steps honge:
+Owner: Musa01.
 
-## PC par chahiye hoga
+There are two installer scripts:
 
-1. **Inno Setup 6** (free, jrsoftware.org) — PC par install karna
-   hoga; ye sirf installer *banane* ke liye hai, N/RGB chalane ke
-   liye user ko nahi chahiye.
-2. Qt 6 + MSVC Release build aur `windeployqt` output
-   (`build\deploy\NRGB.exe` + Qt DLLs) — tafseel `docs/DEVELOPER.md`.
+- `NRGB.nsi` — NSIS (Modern UI 2), the current v0.9.0 installer.
+  N logo, license page, optional desktop shortcut and optional
+  startup (both default OFF), clean progress, and a finish page
+  with a "Launch N/RGB" tick.
+- `NRGB.iss` — the earlier Inno Setup script (Stage 12 packaging,
+  version 0.4.0). Keep it in sync if it is used again; do not ship
+  it as the v0.9.0 installer without updating it first.
 
-## Build
+## What is needed on the build PC
+
+1. **NSIS** (free, nsis.sourceforge.io) for `NRGB.nsi`, or
+   **Inno Setup 6** (free, jrsoftware.org) for `NRGB.iss`. These are
+   needed only to *build* the installer; users do not need them to
+   run N/RGB.
+2. The Windows Release build output. For NSIS that is
+   `dist\windows\NRGB.exe` and `dist\windows\NRGB-core.exe`, plus
+   `data\device-database.json`, `data\research-catalog.json`,
+   `docs\USER-MANUAL.md`, `docs\KNOWN-LIMITATIONS.md`,
+   `docs\RELEASE-NOTES-v0.9.0.md`, `LICENSE`, and the N-logo assets
+   in `assets\` (`nrgb.ico`, `wizard.bmp`, `header.bmp`). For Inno
+   Setup it is the Qt 6 + MSVC Release build with the `windeployqt`
+   output (`build\deploy\NRGB.exe` + Qt DLLs) — see
+   `docs/DEVELOPER.md`.
+
+## Build (NSIS, current)
+
+```bat
+cd installer
+makensis NRGB.nsi
+```
+
+The script writes `NRGB-Setup.exe` to the output path set by
+`OutFile` in `NRGB.nsi`. Afterwards a **Defender scan is mandatory**
+— the installer is not given to anyone until the scan passes.
+
+## Build (Inno Setup, earlier script)
 
 ```bat
 cd installer
 "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" NRGB.iss
 ```
 
-Output: `dist\NRGB-Setup.exe`. Us ke baad **Defender scan** lazmi hai
-— scan pass hue baghair installer kisi ko nahi diya jayega.
+Output: `dist\NRGB-Setup.exe`, followed by the same mandatory
+Defender scan.
 
-## Installer kya karta hai / nahi karta
+## What the installer does / does not do
 
-- Per-user install `%LOCALAPPDATA%\Programs\NRGB` mein; admin
-  password nahi maangta.
-- Start menu shortcut + uninstaller (Settings → Apps mein entry).
-- Desktop shortcut aur "Windows ke saath start" dono **optional
-  checkbox** hain, default band. Autostart tick ho to HKCU Run entry
-  banti hai, uninstall par khud hat jati hai.
-- Koi vendor app (MSI Center, Armoury Crate, iCUE, Synapse...)
-  band, disable ya uninstall **nahi** karta.
-- Koi driver, RAM/SMBus backend, PawnIO ya admin service install
-  **nahi** karta — Dawood ki pabandi ke mutabiq.
-- Uninstall app files/shortcut/autostart entry hatata hai; user ke
-  profiles/config chupke se nahi mitata.
+- NSIS build: installs to `%ProgramFiles%\NRGB` and requests
+  administrator rights. Inno Setup script: per-user install to
+  `%LOCALAPPDATA%\Programs\NRGB`, no administrator password.
+- Start menu shortcut (with the N logo) + uninstaller (entry in
+  Settings → Apps).
+- Desktop shortcut and "Start with Windows" are both **optional
+  options, off by default**. If autostart is ticked, an HKCU Run
+  entry is created; uninstalling removes it again.
+- It does **not** close, disable or uninstall any vendor app
+  (MSI Center, Armoury Crate, iCUE, Synapse, ...).
+- It does **not** install any driver, RAM/SMBus backend, PawnIO or
+  admin service — per Musa01's restriction. RAM is out of scope.
+- Uninstalling removes the app files, shortcuts and autostart
+  entry; it does not silently delete the user's profiles/config.
 
-Version badle to `NRGB.iss` ka `MyAppVersion`, root `VERSION` file
-aur `CMakeLists.txt` — teeno sync rakho. `AppId` kabhi mat badlo.
+When the version changes, keep the installer version, the root
+`VERSION` file and `CMakeLists.txt` in sync (currently 0.9.0).
+Never change the Inno Setup `AppId`.

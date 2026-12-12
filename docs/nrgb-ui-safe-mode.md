@@ -1,56 +1,27 @@
 # N/RGB — Minimal UI + MSI Mystic Light Safe Mode
 
-App ka naam har jagah **N/RGB** hai: window title, sidebar logo ke saath
-naam, installer (`NRGB-Setup.exe`, slash file naam mein nahi chal sakta),
-docs. Purana naam kahin istemal nahi hota.
+The app name everywhere is **N/RGB**: window title, name alongside the sidebar logo, installer (`NRGB-Setup.exe`; a slash cannot be used in a file name), and documentation. The old name is not used anywhere.
 
-## Layout (Dawood ki photo wala, bilkul waisa hi)
-- Gehra dark navy background, left sidebar: triangle logo + N/RGB,
-  Home (purple selected), Settings, About. Upar right green dot Running.
-- Top bar card: green tick, All Systems OK / RGB Controller Ready,
-  Selected Devices (selected / total), Profile Default dropdown.
-- Left card Devices: Select All tick, har device icon + generic naam +
-  chhoti tafseel (Motherboard/ARGB Header, RAM/DDR5, Keyboard/USB,
-  Mouse/USB), purple toggle switch, halat ka text. RGB ON green sirf
-  jab asal CONTROL ACTIVE ho; warna blueprint state likhi aati hai
-  (DETECTED, SELECTED, UNSUPPORTED, SAFE MODE waghera).
-- Right card Lighting Control: effect dropdown (Rainbow, rang wala
-  daira), poori rainbow color bar, Brightness slider %, Speed slider %.
-- Koi charts, analytics, decorative cards, news ya cloud nahi.
-- Sirf asal detected devices dikhte hain; ARGB headers utne hi jitne
-  detect hon (1 to 1, 4 to 4). Specific model naam UI par kabhi nahi.
-- RAM section mein dikhta hai lekin toggle disabled, test baaki,
-  Dawood ke kehne par hi test hoga. Keyboard UNSUPPORTED, mouse write
-  test baaki — halat sachhi dikhti hai, RGB ON ka jhoota dawa nahi.
+## Layout (matching Musa01's photo, exactly as shown)
+- Deep dark navy background, left sidebar: triangle logo + N/RGB, Home (selected in purple), Settings, About. A green Running dot at the top right.
+- Top bar card: green tick, All Systems OK / RGB Controller Ready, Selected Devices (selected / total), Profile Default dropdown.
+- Left card, Devices: Select All tick, each device icon + generic name + short detail (Motherboard/ARGB Header, RAM/DDR5, Keyboard/USB, Mouse/USB), purple toggle switch, status text. RGB ON is green only when control is actually CONTROL ACTIVE; otherwise the blueprint state is shown (DETECTED, SELECTED, UNSUPPORTED, SAFE MODE, etc.).
+- Right card, Lighting Control: effect dropdown (Rainbow, coloured wheel), full rainbow colour bar, Brightness slider %, Speed slider %.
+- No charts, analytics, decorative cards, news, or cloud.
+- Only actually detected devices are shown; ARGB headers are shown in the number detected (1 if 1, 4 if 4). A specific model name is never shown in the UI.
+- RAM is shown in its section but its toggle is disabled; testing is pending and will happen only at Musa01's instruction. The keyboard is UNSUPPORTED, mouse write testing is pending — status is shown truthfully, with no false claim of RGB ON.
 
 ## Device states
 DETECTED, SELECTED, CONTROL ACTIVE, DESELECTED,
 DEFAULT/FIRMWARE CONTROL, CONFLICT DETECTED, SAFE MODE, UNSUPPORTED,
-DISCONNECTED, UNKNOWN OWNERSHIP. CONTROL ACTIVE sirf asal write kamyab
-honay par; sirf tick/ownership par SELECTED.
+DISCONNECTED, UNKNOWN OWNERSHIP. CONTROL ACTIVE only on an actually successful write; on tick/ownership alone, SELECTED.
 
 ## MSI Mystic Light safe mode
-- Sirf MSI Center chal raha hona conflict ka saboot NAHI. Conflict sirf
-  verified ownership check, backend status ya exclusive-access error se
-  pakka hota hai. Ownership pata na chale to us device ke liye SAFE MODE.
-- Asal conflict par: us device ki writes foran band, queued writes
-  cancel, ownership release, firmware/default restore koshish
-  (Confirmed / Unconfirmed / Unsupported — verified na ho to success
-  nahi dikhta), device SAFE MODE — MSI CONFLICT, controls disable,
-  baaki devices chalte rahen, diagnostic log likha jata hai.
-- Safe mode panel: "SAFE MODE — MSI CONFLICT", "N/RGB control:
-  Released", "Hardware status: Ownership conflict", "RGB restoration:
-  ...", "Check Again" button.
-- Recovery: Check Again par ownership recheck; conflict khatam ho to
-  safe mode khatam lekin device deselected hi rehta hai, MSI settings
-  overwrite nahi hotin, user khud dobara select karta hai. Khud
-  ownership wapas kabhi nahi li jati, reconnect par bhi nahi.
-- Kabhi nahi: MSI Center/Mystic Light process band karna, services ya
-  startup disable karna, MSI software uninstall/modify karna,
-  simultaneous writes, blind SMBus, failed write ki repeated retry,
-  ek device ke conflict par poori app band karna. Ye raaste code mein
-  hain hi nahi.
+- MSI Center merely running is NOT proof of a conflict. A conflict is confirmed only by a verified ownership check, backend status, or exclusive-access error. If ownership cannot be determined, SAFE MODE applies for that device.
+- On an actual conflict: writes to that device stop immediately, queued writes are cancelled, ownership is released, a firmware/default restoration is attempted (Confirmed / Unconfirmed / Unsupported — success is not shown if not verified), the device enters SAFE MODE — MSI CONFLICT, controls are disabled, other devices keep running, and a diagnostic log is written.
+- Safe mode panel: "SAFE MODE — MSI CONFLICT", "N/RGB control: Released", "Hardware status: Ownership conflict", "RGB restoration: ...", "Check Again" button.
+- Recovery: Check Again rechecks ownership; if the conflict has ended, safe mode ends but the device remains deselected, MSI settings are not overwritten, and the user selects it again themselves. Ownership is never taken back automatically, not even on reconnect.
+- Never: closing the MSI Center/Mystic Light process, disabling services or startup, uninstalling/modifying MSI software, simultaneous writes, blind SMBus, repeated retry of a failed write, or shutting down the whole app over one device's conflict. These paths do not exist in the code.
 
 ## Deselect
-Commands band, pending writes cancel, ownership release, firmware/
-default restore jahan supported. Deselect ka matlab RGB OFF kabhi nahi.
+Commands stop, pending writes are cancelled, ownership is released, firmware/default is restored where supported. Deselect never means RGB OFF.

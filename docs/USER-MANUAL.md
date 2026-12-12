@@ -1,195 +1,219 @@
-# N/RGB — User Manual (Dawood ke liye)
+# N/RGB — User Manual
 
-Version 0.4.0 · 2026-12-12
+Version 0.9.0 (first test build) · 2026-12-12 · by Musa01
 
-Ye manual saada alfaaz mein hai. Jo cheez abhi test nahi hui, wo saaf
-likhi hai — koi jhoota dawa nahi.
+This manual uses plain language. Anything that has not been tested
+yet is stated clearly — there are no false claims.
 
-## N/RGB kya hai
+## What N/RGB is
 
-N/RGB ek halki si Windows app hai jo aap ke PC ki RGB lights control
-karti hai, baghair Armoury Crate / SignalRGB jaisi bhaari apps ke.
-Koi account nahi, internet nahi chahiye, koi ads ya telemetry nahi.
-App device ko sirf tab likhti hai jab aap kuch apply karte hain —
-background mein lagataar polling nahi hoti.
+N/RGB is a lightweight Windows app for controlling the RGB lighting
+on your PC, without heavy apps such as Armoury Crate or SignalRGB.
+There is no account, no internet connection is required, and there
+are no ads or telemetry. The app writes to a device only when you
+apply something; it does not poll hardware continuously in the
+background.
 
-## Tray aur startup
+The app, installer and shortcuts use the **N logo** — look for the
+N icon in the sidebar, on the installer, and on any shortcut.
 
-- Startup aur tray OPTIONAL hai: install honay se kuch khud on
-  nahi hota. Installer ka checkbox bhi default untick hai.
-- Agar aap Settings mein "Start with Windows" tick karen to PC on
-  hotay hi N/RGB khud start ho jayegi; "Start Minimized" tick ho
-  to minimize hokar side par system tray (ghari ke paas wale
-  chhote icons) mein khulegi. Tick hatane par ye band ho jata hai,
-  registry entry bhi hat jati hai.
-- "Minimize to Tray" tick ho tab hi minimize karne par window
-  tray mein jati hai; warna aam minimize hota hai.
-- Tray icon par hara nuqta matlab chal rahi hai, narangi matlab
-  SAFE MODE (control ruka hua), surkh matlab band.
-- Tray icon par double click karne se window wapas khul jati hai.
-  Right click menu mein Open, Effects on/off aur Exit hai.
-  "Background Mode" tick ho tab hi X dabane par tray mein rehti
-  hai; warna X se asal band ho jati hai.
-- Settings mein saaf toggles hain: "Start with Windows",
-  "Start Minimized", "Minimize to Tray" aur "Background Mode" —
-  sab default OFF hain, jo chahiye sirf usi par tick lagayen.
+## Startup and tray (optional, off by default)
 
-## Pehle sachhai — abhi kya test baaki hai
+- Startup and tray behaviour are **optional**. Installing N/RGB does
+  not turn anything on by itself, and the installer's startup and
+  desktop-shortcut options are **unticked by default**.
+- If you tick "Start with Windows" in Settings, N/RGB starts when
+  the PC starts. If "Start Minimized" is also ticked, it opens
+  minimized to the system tray (the small icons near the clock).
+  Unticking removes the startup entry from the registry.
+- The window minimizes to the tray only if "Minimize to Tray" is
+  ticked; otherwise it minimizes normally.
+- The tray icon dot is green while running, orange in SAFE MODE
+  (control paused), and red when stopped.
+- Double-click the tray icon to reopen the window. The right-click
+  menu offers Open, Effects on/off, and Exit. Closing with X keeps
+  the app in the tray only if "Background Mode" is ticked;
+  otherwise X closes the app completely.
+- Settings has clear toggles — "Start with Windows", "Start
+  Minimized", "Minimize to Tray" and "Background Mode" — and **all
+  of them are OFF by default**. Tick only what you want.
 
-- **Motherboard RGB + ARGB headers:** controller pehchana gaya hai
-  (probe verify), lekin rang asal mein badal kar aankh se confirm
-  karna abhi baaki hai. Light jaane ki wajah se PC band tha; light
-  aane ke baad ye test aap ke saamne hoga.
-- **RAM:** abhi control nahi hoti. List mein RAM dikhegi lekin us ka
-  toggle band (disabled) hoga, saath "test baaki" likha hoga. Jab tak
-  aap khud na kahen, RAM par koi test nahi hoga.
-- **Keyboard:** abhi support nahi hai. List mein "UNSUPPORTED" note ke
-  saath dikhega, usay koi command nahi jata.
-- **Mouse:** pehchana jata hai aur us ki setting parhi ja sakti hai,
-  lekin rang likhna abhi band hai — "write test baaki" likha aayega.
-  Ye test bhi aap ke saamne hoga, us ke baad hi mouse control khulega.
-- **Installer:** installer script tayyar hai, lekin asal installer
-  file PC par light aane ke baad banegi aur Defender scan bhi tabhi
-  hoga. Tab tak install ka tareeqa neeche likha hai, lekin file abhi
-  bani nahi hai.
+## The honest status — what still needs testing
 
-## Install karna
+- **Motherboard RGB + ARGB headers:** the controller has been
+  identified (probe verified), but changing colours on real
+  hardware and confirming them visually is still pending. In this
+  test build, sending colours to hardware is still disabled until
+  that test is done with Musa01 present.
+- **RAM:** out of scope. RAM is **not shown in the device list at
+  all**, is not controlled, and no RAM test will be run unless
+  Musa01 explicitly asks for one.
+- **Keyboard:** not supported yet. If detected, it is shown with an
+  "UNSUPPORTED" note and receives no commands.
+- **Mouse:** detected, and its configuration can be read, but
+  writing colours is still disabled — the write test is pending.
+  Mouse control opens only after that test, done with Musa01
+  present.
+- **Installer:** scan `NRGB-Setup.exe` with Windows Defender (or
+  your antivirus) before installing.
 
-1. `NRGB-Setup.exe` par double click karen.
-2. Setup aap ke apne user folder mein install karega
-   (`%LOCALAPPDATA%\Programs\NRGB`) — admin password nahi maangega.
-3. Ek option aayega: **"Windows ke saath khud start ho"** — ye
-   optional hai, default band hai. Chahen to tick karen, na chahen to
-   rehne den. Baad mein bhi badla ja sakta hai.
-4. Finish par Start menu mein **N/RGB** ka shortcut ban jayega.
+## Installing
 
-Setup koi doosri RGB app (Armoury Crate, MSI Center waghera) band,
-disable ya uninstall nahi karta. Koi driver ya admin service bhi
-install nahi hoti — RAM/SMBus wala koi driver bilkul nahi.
+1. Double-click `NRGB-Setup.exe` (N logo) and approve the Windows
+   administrator prompt if shown.
+2. Read the GPL-3.0 license page, then choose the optional extras:
+   **Desktop shortcut** and **Start with Windows**. Both are
+   optional and **off by default** — tick only what you want. These
+   can be changed later.
+3. Confirm the install folder and let setup finish. The finish page
+   offers a "Launch N/RGB" tick.
+4. A Start menu shortcut is created under **N-RGB**, together with
+   an uninstall shortcut. A desktop shortcut is created only if you
+   ticked that option.
 
-Portable version chahen to `portable/README.txt` dekhen — wo install
-kiye baghair folder se chalta hai.
+Setup does not close, disable or uninstall any other RGB app
+(Armoury Crate, MSI Center, etc.). It installs no driver and no
+admin service — in particular, no RAM/SMBus driver of any kind.
 
-## Pehli dafa chalana
+For the portable version, see `portable/README.txt` — it runs from
+a folder without installing.
 
-1. Start menu se **N/RGB** kholen.
-2. Left side **Devices** card mein aap ke devices generic naamon se
-   dikhenge: Motherboard, ARGB Header 1, ARGB Header 2, ... Mouse,
-   Keyboard, RAM. (Model ke asal naam screen par nahi aate.)
-3. ARGB headers utne hi dikhenge jitne asal mein detect hon. Agar
-   header detect na ho to saaf likha aayega "ARGB headers detect nahi
-   ho sake" — andazay se ginati nahi dikhayi jati.
-4. Upar status bar mein "All Systems OK", selected devices ki ginati
-   (masalan 1 / 6) aur profile ka naam (Default) dikhega.
+## First run
 
-Ek baat samajh len: ARGB header mein fan ya strip laga hai ya nahi,
-ye software detect nahi kar sakta — ARGB ki data line ek-tarfa hoti
-hai. Is liye header ke saath "detect nahi ho saka" likha aata hai.
-Kis header par kya laga hai, ye ek ek header ka rang badal kar aap
-khud confirm karenge (light aane ke baad walay test mein).
+1. Open **N/RGB** from the Start menu (or the desktop shortcut, if
+   you chose one). The sidebar shows the N logo next to "N/RGB".
+2. The **Devices** card on the left shows **only devices that are
+   actually detected**, under generic names: Motherboard, ARGB
+   Header 1, ARGB Header 2, ..., Mouse, Keyboard. A device that is
+   not detected is not shown, and RAM is never shown. Exact model
+   names never appear on screen.
+3. Exactly as many ARGB headers are shown as are actually detected.
+   If no header is detected, the app says so plainly ("ARGB headers
+   could not be detected") — it never shows a guessed count.
+4. The status bar at the top shows "All Systems OK", the count of
+   selected devices (for example 1 / 6), and the profile name
+   (Default).
 
-## Device select / deselect karna
+One thing to understand: software cannot detect whether a fan or
+strip is plugged into an ARGB header — the ARGB data line is
+one-way. That is why a header is labelled "could not be detected".
+Which header has what plugged into it is confirmed by changing one
+header's colour at a time during the hardware test.
 
-Har device ke saamne ek toggle (tick) hai. Yehi is app ka asal kaam hai:
+## Selecting and deselecting devices
 
-- **Select (tick ON):** device N/RGB ke control mein aa jata hai.
-  Rang/effect sirf selected devices par lagta hai.
-- **Deselect (tick OFF):** us device ko commands foran band ho jate
-  hain, control chhod diya jata hai, aur jahan mumkin ho wahan purani
-  ya default lighting wapas aa jati hai. Deselect ka matlab light
-  band karna nahi hai. Agar purani lighting wapas laana mumkin na ho
-  to app saaf warning dikhayegi.
-- **Select All / Deselect All** se saaray devices ek saath on/off ho
-  sakte hain. Jo device select ho hi nahi sakta (RAM, keyboard,
-  mouse — test baaki), wo skip ho jayega aur wajah likhi aayegi;
-  baaki devices rukenge nahi.
+Every shown device has a toggle. This is the core of the app:
 
-Jo device is waqt laga hi nahi, us ka tick yaad rehta hai — wapas
-lagne par selection khud recover ho jati hai, agar koi conflict na ho.
+- **Select (toggle ON):** the device comes under N/RGB control.
+  Colours and effects apply only to selected devices.
+- **Deselect (toggle OFF):** commands to that device stop
+  immediately, control is released, and where possible the previous
+  or default lighting returns. Deselecting does not mean turning
+  the light off. If the previous lighting cannot be restored, the
+  app shows a clear warning.
+- **Select All / Deselect All** switches all shown devices at once.
+  A device that cannot be selected (keyboard, or mouse while its
+  write test is pending) is skipped with the reason shown; the
+  other devices are not blocked.
 
-## Rang aur effect badalna
+The toggle of a device that is currently unplugged is remembered —
+when it is plugged back in, the selection recovers by itself if
+there is no conflict.
 
-1. Pehle wo device select karen jis ka rang badalna hai.
-2. Right side **Lighting Control** card mein effect chunen:
+## Changing colour and effect
+
+1. Select the device whose colour you want to change.
+2. In the **Lighting Control** card on the right, choose an effect:
    Off, Static, Breathing, Flashing, Spectrum Cycle, Rainbow,
    Spectrum Breathing, Chase Fade, Spectrum Chase Fade, Chase,
    Spectrum Chase, Wave, Chase Rainbow Pulse, Random Flicker, Music.
-   Ye motherboard controller ke apne hardware modes hain, is liye
-   background mein CPU/RAM nahi lagta.
-3. Rang chunen, **Brightness** aur **Speed** slider se set karen.
-4. Sirf selected device/header badlega — baaki waisay ke waisay rahenge.
+   These are the motherboard controller's own hardware modes, so
+   they use no background CPU or memory.
+3. Choose a colour and set **Brightness** and **Speed** with the
+   sliders.
+4. Only the selected device/header changes — everything else stays
+   as it was.
 
-Note: jo effect asal hardware par abhi test nahi hua, us ke saath
-"test baaki" likha aayega. Music mode ko audio feed aam tor par
-Armoury Crate deta tha; akele mode lagane se shayad kuch na ho — test
-mein pata chalega, aur jo effect glitch karega wo hata diya jayega.
-"Default wapas" se lighting Aura default rainbow par wapas chali
-jati hai.
+Note: an effect that has not yet been tested on real hardware is
+labelled "test pending". Music mode normally received its audio
+feed from Armoury Crate; on its own it may do nothing — the
+hardware test will tell, and any effect that glitches will be
+removed. "Restore default" returns the lighting to the Aura
+default rainbow. Remember that in this v0.9.0 test build, sending
+colours to hardware is still disabled pending that test.
 
-## Profile
+## Profiles
 
-Upar profile ka naam dikhta hai (abhi **Default**). Aap ki selection —
-konsa device tick hai, konsa nahi — profile mein save ho jati hai, taake
-app dobara khulne par wohi halat wapas mile. Jo device profile mein
-select tha lekin ab laga nahi, wo pending rehta hai; app jhooti
-"active" halat nahi dikhati. RAM, keyboard ya unknown device profile
-se bhi select nahi hote — pabandi har raastay par hai.
+The profile name is shown at the top (currently **Default**). Your
+selection — which devices are ticked and which are not — is saved
+in the profile, so reopening the app restores the same state. A
+device that was selected in the profile but is no longer plugged in
+stays pending; the app never shows a false "active" state. Keyboard
+and unknown devices cannot be selected through a profile either —
+the restriction applies on every path. RAM is out of scope and is
+not shown, so it never appears in a profile.
 
-## Safe mode — jab koi doosri app device use kar rahi ho
+## Safe mode — when another app is using a device
 
-Agar koi doosri RGB app (masalan MSI Center / Mystic Light) usi device
-ko control kar rahi ho, ya ye pata na chale ke device kis ke control
-mein hai, to N/RGB us device ke liye **SAFE MODE** mein chala jata hai:
+If another RGB app (for example MSI Center / Mystic Light) is
+controlling the same device, or it cannot be determined who
+controls it, N/RGB enters **SAFE MODE** for that device:
 
-- Us device ko likhna band ho jata hai, control chhod diya jata hai.
-- Screen par SAFE MODE panel aata hai: wajah, "N/RGB control:
-  Released", aur **Check Again** button.
-- Baaki devices aam tor par chalte rehte hain — poori app band nahi hoti.
-- N/RGB doosri app ko kabhi khud band, disable ya uninstall nahi karta.
-  Sirf MSI Center ka chal raha hona conflict nahi hai; conflict tab hai
-  jab wo asal mein usi device ko control kar raha ho.
+- Writing to that device stops and control is released.
+- A SAFE MODE panel appears: the reason, "N/RGB control:
+  Released", and a **Check Again** button.
+- Other devices keep working normally — the whole app does not
+  shut down.
+- N/RGB never closes, disables or uninstalls the other app itself.
+  MSI Center merely running is not a conflict; a conflict exists
+  only when it is actually controlling the same device.
 
-Conflict khatam ho jaye to **Check Again** dabayen. Safe mode khatam ho
-jayega, lekin device deselected hi rahega — aap khud dobara select
-karenge. App khud chupke se control wapas nahi leti.
+Once the conflict is over, press **Check Again**. Safe mode ends,
+but the device stays deselected — you select it again yourself.
+The app never silently takes control back.
 
-## Uninstall karna
+## Uninstalling
 
-1. Windows **Settings → Apps → Installed apps** mein **N/RGB** chunen,
-   **Uninstall** dabayen. (Ya Start menu mein N/RGB ke saath wala
-   uninstall shortcut use karen.)
-2. Uninstaller app ki files aur shortcut hata dega. Agar install ke
-   waqt "Windows ke saath start" wala option tick kiya tha, wo entry
-   bhi hat jayegi.
-3. Uninstall kisi doosri RGB app ya driver ko haath nahi lagata.
+1. In Windows **Settings → Apps → Installed apps**, choose
+   **N/RGB** and press **Uninstall**. (Or use the uninstall
+   shortcut in the Start menu.)
+2. The uninstaller removes the app files and shortcuts, including
+   the desktop shortcut if you created one. If you ticked "Start
+   with Windows" during install, that entry is removed too.
+3. Uninstalling does not touch any other RGB app or driver.
 
-## Masla ho to kya karen
+## Troubleshooting
 
-- **Device list mein nahi dikh raha:** device ki USB cable/connection
-  check karen, phir app band karke dobara kholen. Unknown device ko
-  app kabhi command nahi bhejti — ye hifazat hai, bug nahi.
-- **ARGB headers detect nahi ho sake:** motherboard ka RGB controller
-  jawab nahi de raha. PC restart karke dekhen. Agar Armoury Crate ya
-  koi Aura service device pakde hue hai to usay khud band karke phir
-  N/RGB kholen (N/RGB usay khud band nahi karega).
-- **SAFE MODE aa gaya:** upar wala hissa parhen — doosri app ka
-  control khatam karke **Check Again** dabayen, phir device khud
-  select karen.
-- **Rang nahi badla:** pehle check karen device select (tick ON) hai
-  aur halat "CONTROL ACTIVE" hai. "RGB ON" sirf asal control par
-  dikhta hai. Phir bhi na badle to ye hardware test wala masla ho
-  sakta hai — note kar len konsa device/effect tha, Noor ko batayen.
-- **RAM / keyboard / mouse ka toggle band hai:** ye kharabi nahi —
-  RAM test aap ke kehne par hoga, keyboard abhi unsupported hai,
-  mouse ka write test baaki hai.
-- **App khul hi nahi rahi:** PC restart karke dekhen. Phir bhi na
-  khule to uninstall karke dobara install karen. Profile/selection
-  ki file kharab ho jaye to app purani sahi copy se khud recover
-  karne ki koshish karti hai.
+- **A device is not in the list:** only detected devices are shown,
+  so check the device's USB cable/connection, then close and reopen
+  the app. RAM is never shown — that is by design, not a fault.
+  The app never sends commands to an unknown device; that is a
+  safety feature, not a bug.
+- **ARGB headers could not be detected:** the motherboard RGB
+  controller is not responding. Try restarting the PC. If Armoury
+  Crate or an Aura service is holding the device, close it yourself
+  and then open N/RGB (N/RGB will not close it for you).
+- **SAFE MODE appeared:** read the safe-mode section above — end
+  the other app's control, press **Check Again**, then select the
+  device yourself.
+- **The colour did not change:** first check the device is selected
+  (toggle ON) and its state is "CONTROL ACTIVE". "RGB ON" is shown
+  only for real control. In this test build, sending colours to
+  hardware is still disabled pending the hardware test, so no
+  change is expected yet. Note which device/effect it was and tell
+  Musa01.
+- **The keyboard or mouse toggle is disabled:** that is not a
+  fault — the keyboard is unsupported and the mouse write test is
+  pending.
+- **The app will not open:** restart the PC and try again. If it
+  still will not open, uninstall and reinstall. If the
+  profile/selection file is corrupt, the app tries to recover from
+  the previous valid copy by itself.
 
-## Aakhri baat
+## Final word
 
-Ye version 0.4.0 hai — bunyaad, device pehchan, select/deselect aur
-UI tayyar hain aur unit tests pass hain, lekin asal hardware par rang
-badalne ka visual test light aane ke baad aap ke saamne hoga. Us test
-ke baghair koi device "fully supported" nahi kaha jayega.
+This is version 0.9.0, the first test build — the foundation,
+device detection, select/deselect and the UI are ready and the unit
+tests pass, but the visual test of changing colours on real
+hardware will be done with Musa01 present. Until that test passes,
+no device will be called "fully supported".

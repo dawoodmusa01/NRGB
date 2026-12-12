@@ -1,40 +1,45 @@
 # N/RGB — Hardware Compatibility Test Matrix
 
-Aakhri update: 2026-12-12 · Version 0.4.0
+Last updated: 2026-12-12 · Version 0.9.0 · Owner: Musa01
 
-Qaaida: koi device supported claim nahi hota jab tak us ki asal
-hardware communication aur functionality verify na ho jaye. Is matrix
-mein sirf **4 verified records** hain (Dawood ke asal PC ke devices,
-`data/device-database.json`). Baaki tamam manufacturers research
-catalog (`data/research-catalog.json`) mein `UNKNOWN HARDWARE` hain —
-brand ka naam hona model support nahi hai.
+Rule: no device is claimed as supported until its real hardware
+communication and functionality have been verified. This matrix
+contains only **4 verified records** (the devices in Musa01's actual
+PC, `data/device-database.json`). All other manufacturers are
+`UNKNOWN HARDWARE` in the research catalog
+(`data/research-catalog.json`) — a brand name is not model support.
 
-Light jaane ki wajah se PC band hai, is liye 2026-12-12 tak asal
-hardware par rang badalne ka visual test **nahi hua**. Jo verify hua
-wo neeche saaf hai; jo baaki hai wo bhi.
+As of 2026-12-12, the visual test of changing colours on real
+hardware has **not** been done yet, and sending colours to hardware
+is still disabled in the v0.9.0 test build. What has been verified
+is stated plainly below; so is what remains.
+
+Only detected devices are shown in the UI. RAM is out of scope and
+is not shown at all.
 
 ## Verified records (4)
 
-| Device (database record) | Connection / VID:PID | Status | Kya verify hua | Kya baaki hai | Tareekh |
+| Device (database record) | Connection / VID:PID | Status | What is verified | What remains | Date |
 |---|---|---|---|---|---|
-| ASUS TUF GAMING B850M-E WIFI AURA LED Controller (firmware `AULA3-AR32-0309`) — motherboard onboard RGB + ARGB headers | USB HID `0B05:19AF` | PARTIALLY SUPPORTED | Probe verify: firmware parha gaya, config table se 3 ARGB channels mile. Onboard + har header alag channel/select; sirf selected channel ko packet jata hai (unit test). 15 hardware effects catalogue mein, sab `tested=false`. Restore = Aura default rainbow (code). | Rang/effect asal hardware par badal kar visual confirm; header ginati PC par probe se pakki karna; har effect ek ek karke Dawood ke saamne test (glitch wala hatana); deselect restore asal par; hot-plug asal USB par. Header mein fan/strip laga hai ya nahi — electrically detect nahi hota, kabhi claim nahi hoga. | 2026-12-12 (probe pehle Python prototype se; C++ driver Stage 2) |
-| Glorious Model O (wired) — mouse | USB HID `258A:0036` | DETECTED ONLY | Config parhna verify: 520-byte report, effect=1 (rainbow) parse hua. Presence detect hoti hai. | Rang likhna: implement hi nahi kiya (EEPROM likhta hai). Write test Dawood ke saamne hoga; tab tak select disabled, wajah "write test baaki". DPI/buttons/profile kabhi nahi chhede jayenge. | 2026-12-12 |
-| Bloody MS68 — keyboard | USB HID `1956:BA11` | UNSUPPORTED | Presence detect hoti hai; command kabhi nahi jata (unit test se refuse verify). | Protocol documented nahi. KeyDominator capture plan `docs/keyboard-ms68-capture-plan.md` mein hai; capture Dawood ke saamne, aadha din ya zyada, nateeja pakka nahi. Tab tak unsupported hi rahega. | 2026-12-12 |
-| G.Skill Trident Z5 Neo RGB DDR5 2x16GB 6000MHz (`F5-6000J3636F16G`) — RAM | SMBus (koi VID/PID nahi) | DETECTED ONLY | Sirf record maujood hai, Dawood ki pabandi note ke saath. Detection engine SMBus record ko kabhi probe nahi karta (unit test). Select code mein disabled; profile/Select All se bhi nahi khulta. | Sab kuch baaki — aur tab tak baaki rahega jab tak Dawood khud na kahe: koi RAM test nahi, koi SMBus write nahi, PawnIO nahi, admin service nahi. | 2026-12-12 |
+| ASUS TUF GAMING B850M-E WIFI AURA LED Controller (firmware `AULA3-AR32-0309`) — motherboard onboard RGB + ARGB headers | USB HID `0B05:19AF` | PARTIALLY SUPPORTED | Probe verified: firmware read, 3 ARGB channels from the config table. Onboard + each header is a separate channel/select; only the selected channel receives a packet (unit test). 15 hardware effects in the catalogue, all `tested=false`. Restore = Aura default rainbow (code). | Change colour/effect on real hardware and confirm visually; confirm the header count by probing on the PC; test each effect one by one with Musa01 present (remove any that glitch); deselect restore on real hardware; hot-plug on real USB. Whether a fan/strip is plugged into a header cannot be detected electrically and will never be claimed. | 2026-12-12 (probe first via the Python prototype; C++ driver Stage 2) |
+| Glorious Model O (wired) — mouse | USB HID `258A:0036` | DETECTED ONLY | Config read verified: 520-byte report, effect=1 (rainbow) parsed. Presence is detected. | Writing colours: not implemented (it writes EEPROM). The write test will be done with Musa01 present; until then select is disabled, reason "write test pending". DPI/buttons/profile will never be touched. | 2026-12-12 |
+| Bloody MS68 — keyboard | USB HID `1956:BA11` | UNSUPPORTED | Presence is detected; no command is ever sent (refusal verified by unit test). | Protocol is not documented. The KeyDominator capture plan is in `docs/keyboard-ms68-capture-plan.md`; capture with Musa01 present, half a day or more, outcome not guaranteed. It stays unsupported until then. | 2026-12-12 |
+| G.Skill Trident Z5 Neo RGB DDR5 2x16GB 6000MHz (`F5-6000J3636F16G`) — RAM | SMBus (no VID/PID) | DETECTED ONLY | Only the record exists, with Musa01's restriction noted. RAM is out of scope and not shown in the UI. The detection engine never probes SMBus records (unit test). Select is disabled in code; it does not open via profile or Select All. | Everything remains — and stays that way until Musa01 himself says otherwise: no RAM test, no SMBus write, no PawnIO, no admin service. | 2026-12-12 |
 
 ## Research catalog — UNKNOWN HARDWARE (19)
 
-Ye entries sirf research ke liye hain. In mein se kisi model ki
-hardware communication verify nahi hui, inhein koi command kabhi
-nahi jata, aur UI mein ye supported nahi dikhte. Per-model research
-aur asal hardware test ke baad hi koi entry database record banegi.
+These entries are for research only. Hardware communication has
+not been verified for any of these models, they never receive a
+command, and they are not shown as supported in the UI. An entry
+becomes a database record only after per-model research and a real
+hardware test.
 
-| Manufacturer / ecosystem | Categories (research scope) | Status | Tareekh |
+| Manufacturer / ecosystem | Categories (research scope) | Status | Date |
 |---|---|---|---|
 | MSI Mystic Light | motherboard, gpu, ram, fan | UNKNOWN HARDWARE | 2026-12-12 |
 | Gigabyte RGB Fusion | motherboard, gpu, ram | UNKNOWN HARDWARE | 2026-12-12 |
 | ASRock Polychrome | motherboard, ram | UNKNOWN HARDWARE | 2026-12-12 |
-| ASUS Aura Sync (dusre models) | motherboard, gpu, ram, peripheral | UNKNOWN HARDWARE | 2026-12-12 |
+| ASUS Aura Sync (other models) | motherboard, gpu, ram, peripheral | UNKNOWN HARDWARE | 2026-12-12 |
 | Corsair iCUE | ram, fan, aio, keyboard, mouse, headset | UNKNOWN HARDWARE | 2026-12-12 |
 | Logitech G HUB / Lightsync | keyboard, mouse, headset, speaker | UNKNOWN HARDWARE | 2026-12-12 |
 | Razer Synapse / Chroma | keyboard, mouse, mousepad, headset, controller | UNKNOWN HARDWARE | 2026-12-12 |
@@ -51,21 +56,26 @@ aur asal hardware test ke baad hi koi entry database record banegi.
 | Sapphire TriXX / Nitro+ RGB | gpu | UNKNOWN HARDWARE | 2026-12-12 |
 | PowerColor DevilZone RGB | gpu | UNKNOWN HARDWARE | 2026-12-12 |
 
-Note: HyperX Cloud Core Wireless headset is project mein sirf audio
-hai — us par koi RGB claim nahi. MSI safe-mode logic mock unit tests
-se verify hai (67/67 blueprint tests), lekin asal MSI hardware par
-test nahi hua — Dawood ke PC par MSI board hai hi nahi, motherboard
-ASUS hai. Mock test hardware compatibility ka saboot nahi hai.
+Note: the HyperX Cloud Core Wireless headset is audio only in this
+project — there is no RGB claim for it. The MSI safe-mode logic is
+verified by mock unit tests (67/67 blueprint tests), but it has not
+been tested on real MSI hardware — Musa01's PC has no MSI board;
+the motherboard is ASUS. A mock test is not evidence of hardware
+compatibility.
 
-## Light aane ke baad hardware test checklist
+## Hardware test checklist
 
-1. PC par Qt6/MSVC build; UI ka photo layout se visual muqabla.
-2. AURA probe: header ginati pakki karna.
-3. Ek ek header + onboard ka rang/effect badal kar visual confirm;
-   jo effect glitch kare, hataana; `tested=true` sirf confirm ke baad.
-4. Select/deselect asal restore confirm; hot-plug asal USB par.
-5. Mouse write test Dawood ke saamne (EEPROM ehtiyaat ke saath).
-6. Installer build + Defender scan.
-7. RAM: sirf tab jab Dawood khud kahe. Keyboard: capture plan ke mutabiq.
-8. Har natija is matrix mein tareekh ke saath update karna — status
-   tabhi badlega jab test asal mein pass ho.
+1. Qt6/MSVC build on the PC; visual comparison of the UI against
+   the layout photo.
+2. AURA probe: confirm the header count.
+3. Change the colour/effect of each header + onboard one by one and
+   confirm visually; remove any effect that glitches;
+   `tested=true` only after confirmation.
+4. Confirm select/deselect restore on real hardware; hot-plug on
+   real USB.
+5. Mouse write test with Musa01 present (with EEPROM caution).
+6. Defender scan of the installer.
+7. RAM: only if Musa01 himself asks. Keyboard: per the capture
+   plan.
+8. Record every result in this matrix with its date — a status
+   changes only when a test actually passes.

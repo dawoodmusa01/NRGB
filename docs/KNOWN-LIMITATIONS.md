@@ -1,95 +1,109 @@
-# N/RGB — Known Limitations (saari hadein, saaf)
+# N/RGB — Known Limitations
 
-Version 0.4.0 · 2026-12-12
+Version 0.9.0 · 2026-12-12 · Owner: Musa01
 
-Ye file wo sab likhti hai jo N/RGB abhi **nahi** karta ya jo abhi
-verify nahi hua. Koi cheez yahan se hatayegi to sirf asal test ke
-baad, tareekh ke saath.
+This file states everything N/RGB does **not** do yet, or that has
+not been verified yet. An item is removed from here only after a
+real test, with its date.
 
-## Hardware test baaki hai (light gayi hai, PC band hai)
+## Hardware testing is still pending
 
-- Rang/effect asal hardware par badal kar visual confirm **nahi
-  hua**. AURA probe (firmware + config table, 3 ARGB channels) aur
-  mouse config read verify hain; us se aagay ka dawa nahi.
-- ARGB header ginati PC par probe chala kar pakki karni hai. UI mein
-  headers utne hi aate hain jitne detect hon; detect na hon to ek
-  bhi nahi — fixed ginati kabhi nahi dikhayi jati.
-- Qt6 UI ka asal Windows build aur layout photo se visual muqabla
-  baaki hai. UI code aur dashboard model test shuda hain, screen par
-  dekha nahi gaya.
-- Windows HID transport (`hid_transport_win.cpp`) MSVC par compile
-  verify nahi hua (development Linux par hui). Windows build ka dawa
-  PC build ke baad hi hoga.
-- Installer script tayyar hai, lekin asal `NRGB-Setup.exe` build aur
-  Defender scan light aane ke baad PC par honge. Portable package bhi
-  usi build se banega.
-- Resource targets (idle RAM 30–60 MB, CPU 0–1%) sirf targets hain —
-  benchmark asal Windows app par hoga, abhi koi dawa nahi.
+- Changing colour/effect on real hardware and confirming it
+  visually has **not** been done. The AURA probe (firmware + config
+  table, 3 ARGB channels) and the mouse config read are verified;
+  nothing beyond that is claimed. In the v0.9.0 test build, sending
+  colours to hardware is still disabled.
+- The ARGB header count still has to be confirmed by running the
+  probe on the PC. The UI shows exactly as many headers as are
+  detected; if none are detected, none are shown — a fixed count is
+  never displayed. Only detected devices are shown at all.
+- The Qt6 UI still needs its real Windows build and a visual
+  comparison against the layout photo. The UI code and dashboard
+  model are tested; the screen has not been inspected yet.
+- The Windows HID transport (`hid_transport_win.cpp`) has not been
+  compile-verified under MSVC (development was on Linux). A Windows
+  build claim comes only after the PC build.
+- Scan the installer with Windows Defender (or your antivirus)
+  before installing. The portable package still has to be assembled
+  and checked from a verified build.
+- Resource targets (idle memory 30–60 MB, CPU 0–1%) are only
+  targets — benchmarking happens on the real Windows app; nothing
+  is claimed yet.
 
-## Devices ki hadein
+## Device limitations
 
-- **Sirf 4 verified records hain** (`data/device-database.json`):
-  ASUS AURA controller (PARTIALLY SUPPORTED), Glorious Model O mouse
-  (DETECTED ONLY), Bloody MS68 keyboard (UNSUPPORTED), G.Skill RAM
-  (DETECTED ONLY, band). Baaki 19 manufacturer ecosystems research
-  catalog mein `UNKNOWN HARDWARE` hain — universal compatibility ka
-  koi dawa nahi, brand support model support nahi.
-- **RAM control nahi hoti.** Dawood ki pabandi: jab tak wo khud na
-  kahe, koi RAM test nahi, SMBus write nahi, PawnIO nahi, admin
-  service nahi. RAM select code mein disabled hai; profile ya
-  Select All se bhi nahi khulta.
-- **Keyboard unsupported hai.** Bloody MS68 ka protocol documented
-  nahi; capture plan maujood hai lekin capture baaki hai (aadha din
-  ya zyada, nateeja pakka nahi). Keyboard ko koi command nahi jata.
-- **Mouse sirf parha jata hai.** Config read verify hai; rang likhna
-  implement hi nahi kiya kyun ke wo EEPROM likhta hai. Write test
-  Dawood ke saamne hoga; tab tak mouse select disabled hai.
-- **ARGB header occupancy detect nahi hoti.** Kis header mein
-  fan/strip laga hai, ye electrically pata nahi chal sakta (data line
-  ek-tarfa hai). UI saaf "detect nahi ho saka" kehti hai; confirm
-  rang badal kar khud karna hoga.
-- **Effects sab "test baaki" hain.** 15 AURA hardware modes catalogue
-  mein hain, koi bhi asal par confirm nahi. Jo glitch karega, hata
-  diya jayega. Music mode ko audio feed aam tor par Armoury Crate
-  deta tha — akele shayad kuch na ho, test mein pata chalega.
-- **Reactive / Temperature effects nahi hain** — un ke liye lagataar
-  polling/streaming chahiye jo low-resource waday ke khilaf hai.
-  Per-LED / per-key control bhi abhi nahi hai.
-- **GPU, AIO, fan controller, headset, mousepad waghera** — koi
-  verified support nahi; sab research catalog mein unknown hain.
-  HyperX headset is project mein sirf audio hai, RGB claim nahi.
+- **There are only 4 verified records**
+  (`data/device-database.json`): ASUS AURA controller (PARTIALLY
+  SUPPORTED), Glorious Model O mouse (DETECTED ONLY), Bloody MS68
+  keyboard (UNSUPPORTED), G.Skill RAM (DETECTED ONLY, out of
+  scope). The other 19 manufacturer ecosystems are
+  `UNKNOWN HARDWARE` in the research catalog — there is no claim of
+  universal compatibility, and brand support is not model support.
+- **RAM is not controlled and not shown.** RAM is out of scope:
+  Musa01's restriction is that until he himself says otherwise,
+  there is no RAM test, no SMBus write, no PawnIO and no admin
+  service. RAM does not appear in the device list, and RAM select
+  is disabled in code; it does not open via profile or Select All.
+- **The keyboard is unsupported.** The Bloody MS68 protocol is not
+  documented; a capture plan exists but the capture is still
+  pending (half a day or more, outcome not guaranteed). The
+  keyboard receives no commands.
+- **The mouse is read-only.** Config read is verified; writing
+  colours is not implemented because it writes EEPROM. The write
+  test will be done with Musa01 present; until then mouse select
+  is disabled.
+- **ARGB header occupancy cannot be detected.** Whether a fan or
+  strip is plugged into a header cannot be determined electrically
+  (the data line is one-way). The UI says "could not be detected"
+  plainly; confirmation is done by changing the colour yourself.
+- **All effects are "test pending".** The 15 AURA hardware modes
+  are in the catalogue; none is confirmed on real hardware. Any
+  that glitches will be removed. Music mode normally received its
+  audio feed from Armoury Crate — on its own it may do nothing;
+  the test will tell.
+- **There are no Reactive / Temperature effects** — they need
+  continuous polling/streaming, which goes against the
+  low-resource promise. There is no per-LED / per-key control yet
+  either.
+- **GPU, AIO, fan controller, headset, mousepad, etc.** — no
+  verified support; all are unknown in the research catalog. The
+  HyperX headset is audio only in this project, with no RGB claim.
 
-## Conflict / safe mode ki hadein
+## Conflict / safe-mode limitations
 
-- MSI safe mode logic mock unit tests se verify hai, asal MSI
-  hardware par test nahi hua (Dawood ke PC par MSI board nahi hai).
-- "Check Again" ka asal ownership check backend PC par verify hoga;
-  tab tak UI unknown ownership bhejti hai aur safe mode barqarar
-  rehta hai — jhoota "free hai" dawa nahi kiya jata.
-- N/RGB kisi vendor app (MSI Center, Armoury Crate, iCUE, Synapse
-  waghera) ko kabhi band/disable/uninstall nahi karta, aur
-  simultaneous control ka koi waada nahi — conflict par device
-  safe mode mein jata hai, baaki devices chalte rehte hain.
-- Deselect par purani/default lighting restore jahan supported ho
-  wahan hoti hai; supported na ho ya fail ho to warning aati hai —
-  restore ki guarantee har device par nahi hai.
+- The MSI safe-mode logic is verified by mock unit tests; it has
+  not been tested on real MSI hardware (Musa01's PC has no MSI
+  board).
+- The real ownership check behind "Check Again" still has to be
+  verified on the PC backend; until then the UI reports unknown
+  ownership and safe mode stays in place — no false "it is free"
+  claim is made.
+- N/RGB never closes, disables or uninstalls a vendor app (MSI
+  Center, Armoury Crate, iCUE, Synapse, etc.), and simultaneous
+  control is never promised — on conflict the device enters safe
+  mode while the other devices keep working.
+- On deselect, the previous/default lighting is restored where
+  supported; where it is not supported or fails, a warning is
+  shown — restoration is not guaranteed on every device.
 
-## Software ki hadein
+## Software limitations
 
-- Profile system ki bunyaad hai (selection save/restore, Default
-  profile, corrupt file par purani sahi copy se recovery), lekin
-  profile banane/rename/import/export wala poora UI abhi nahi bana.
-- Settings page abhi placeholder hai (Start with Windows / tray
-  options installer aur config mein hain, UI se badalna baaki hai).
-- Unknown device ko command bhejne ka raasta code mein band hai —
-  naya device tabhi chalega jab us ka verified record aur driver
-  bane. Ye hifazat hai, lekin is ka matlab hai naye hardware par
-  foran support nahi milega.
-- Mock devices sirf unit tests mein hain (166/166 pass, 2026-12-12);
-  ye hardware compatibility ka saboot nahi hain.
-- OpenRGB code shamil nahi hai (GPL-2.0; license faislay ke baghair
-  copy/link nahi hoga) — is liye OpenRGB ki device list N/RGB ki
-  support list nahi hai.
-- App Windows 10/11 ke liye hai; Linux/macOS version nahi hai
-  (core library wahan test hoti hai, lekin hardware transport
-  Windows ka hai).
+- The profile system foundation exists (selection save/restore,
+  Default profile, recovery from the previous valid copy if the
+  file is corrupt), but the full UI for creating, renaming,
+  importing and exporting profiles is not built yet.
+- Startup and tray behaviour are optional and off by default; the
+  installer options for the desktop shortcut and "Start with
+  Windows" are also off by default.
+- The path for sending a command to an unknown device is closed in
+  code — a new device works only once it has a verified record and
+  a driver. That is a safety feature, but it also means new
+  hardware does not get support immediately.
+- Mock devices exist only in unit tests (166/166 passing,
+  2026-12-12); they are not evidence of hardware compatibility.
+- No OpenRGB code is included (GPL-2.0; it will not be copied or
+  linked without a licensing decision) — so OpenRGB's device list
+  is not N/RGB's support list.
+- The app is for Windows 10/11; there is no Linux/macOS version
+  (the core library is tested there, but the hardware transport is
+  Windows-only).

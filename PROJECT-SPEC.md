@@ -1,188 +1,211 @@
-# Universal RGB Ecosystem Controller — Project Specification (Dawood, 2026-12-12)
+# Universal RGB Ecosystem Controller — Project Specification (Musa01, 2026-12-12)
 
-Ye Dawood ki bheji hui specification ka mehfooz khulasa hai. Asal spec chat
-mein aayi thi; ye file us ke lazmi nuqaat ko project ke andar rakhti hai
-taake har stage usi ke mutabiq ho.
+This is a preserved summary of the specification Musa01 sent. The
+original specification arrived in chat; this file keeps its mandatory
+points inside the project so that every stage follows it.
 
 ## Objective
-Ek complete, lightweight, professional Windows RGB control application jo
-mukhtalif manufacturers ke supported RGB hardware ko ek unified interface
-se control kare. Ye real working software hai, UI prototype/mockup nahi.
+A complete, lightweight, professional Windows RGB control application
+that controls supported RGB hardware from different manufacturers
+through one unified interface. This is real, working software, not a
+UI prototype or mockup.
 
-Priorities: hardware compatibility, stability, bohat kam RAM/CPU, hardware
-damage bilkul nahi, RGB software conflicts nahi, asaan device
-select/deselect, asaan configuration, persistent profiles, safe hardware
-ownership aur restoration.
+Priorities: hardware compatibility, stability, very low RAM/CPU use,
+absolutely no hardware damage, no conflicts with other RGB software,
+easy device select/deselect, easy configuration, persistent profiles,
+safe hardware ownership, and restoration.
 
-**Qaaida:** Koi device supported claim nahi hoga jab tak us ki asal
-hardware communication aur functionality verify na ho jaye.
+**Rule:** No device will be claimed as supported until its real
+hardware communication and functionality have been verified.
 
 ## Stage 1 — Software Foundation
-- C++20, Qt 6 Widgets, Windows 10/11, native Windows APIs jahan zaroori.
-- USB/HID communication. SMBus sirf validated, safe, supported backends se.
-- JSON configuration aur profiles. Modular hardware driver architecture.
-- Lightweight: Electron/web runtime/cloud service nahi. Mukammal offline.
-  Koi account, internet, telemetry, ads ya cloud login nahi.
-- Layers: UI, Device Detection Engine, Device Database, Hardware Driver
-  Manager, RGB Effects Engine, Device Ownership Manager, Conflict
-  Detection Engine, Profile Manager, Configuration Manager, Recovery aur
-  Logging Engine.
-- Har hardware backend isolated; ek driver fail ho to poori app crash nahi.
-- OpenRGB ke documented compatibility/protocol ecosystem ko research
-  reference ke tor par evaluate karna hai: SDK/reusable components,
-  licensing aur technical suitability pehle jaanchna, code blindly copy
-  nahi karna.
+- C++20, Qt 6 Widgets, Windows 10/11, native Windows APIs where
+  needed.
+- USB/HID communication. SMBus only through validated, safe,
+  supported backends.
+- JSON configuration and profiles. Modular hardware driver
+  architecture.
+- Lightweight: no Electron/web runtime/cloud service. Fully offline.
+  No account, internet, telemetry, ads, or cloud login.
+- Layers: UI, Device Detection Engine, Device Database, Hardware
+  Driver Manager, RGB Effects Engine, Device Ownership Manager,
+  Conflict Detection Engine, Profile Manager, Configuration Manager,
+  Recovery and Logging Engine.
+- Every hardware backend is isolated; one driver failing must not
+  crash the whole app.
+- OpenRGB's documented compatibility/protocol ecosystem is to be
+  evaluated as a research reference: its SDK/reusable components,
+  licensing, and technical suitability are to be assessed first; code
+  must not be copied blindly.
 
 ## Stage 2 — Universal Hardware Support
 Modular compatibility: motherboards (ASUS Aura, MSI Mystic Light,
 Gigabyte RGB Fusion, ASRock Polychrome, 5V 3-pin ARGB, 12V 4-pin RGB),
-RAM (DDR4/DDR5 RGB: Corsair, G.Skill Trident Z, Kingston Fury, TeamGroup,
-ADATA XPG), GPUs (ASUS ROG/TUF, MSI, Gigabyte AORUS, Sapphire Nitro+,
-PowerColor), peripherals (keyboards, per-key, mice, mousepads, headsets,
-speakers, microphones, controllers), cooling/case (ARGB fans, case
-lighting, AIO, pump, LED strips, fan controllers, LCD).
+RAM (DDR4/DDR5 RGB: Corsair, G.Skill Trident Z, Kingston Fury,
+TeamGroup, ADATA XPG), GPUs (ASUS ROG/TUF, MSI, Gigabyte AORUS,
+Sapphire Nitro+, PowerColor), peripherals (keyboards, per-key, mice,
+mousepads, headsets, speakers, microphones, controllers), and
+cooling/case (ARGB fans, case lighting, AIO, pump, LED strips, fan
+controllers, LCD).
 Manufacturers: ASUS, MSI, Gigabyte, ASRock, Corsair, Logitech, Razer,
-SteelSeries, HyperX, Cooler Master, NZXT, Lian Li, Thermaltake, DeepCool.
+SteelSeries, HyperX, Cooler Master, NZXT, Lian Li, Thermaltake,
+DeepCool.
 
-Brand support = universal model support nahi. Hardware database mein:
-manufacturer, exact model, revision, category, connection type, USB
-VID/PID, supported effects, LED count, zone count, brightness/speed
-support, save/restore capability, firmware limitations, known issues,
-driver version, compatibility status.
+Brand support does not mean universal model support. The hardware
+database holds: manufacturer, exact model, revision, category,
+connection type, USB VID/PID, supported effects, LED count, zone
+count, brightness/speed support, save/restore capability, firmware
+limitations, known issues, driver version, and compatibility status.
 
 Statuses: `FULLY SUPPORTED`, `PARTIALLY SUPPORTED`, `DETECTED ONLY`,
 `UNSUPPORTED`, `CONFLICT DETECTED`, `UNKNOWN HARDWARE`.
-Unknown device ko unverified command kabhi nahi bhejna.
+An unknown device must never be sent an unverified command.
 
-## Stage 3 — Device Selection (lazmi core feature)
-Har detected device ka individual Select/Deselect control.
-- Select: exclusive ownership jahan zaroori, configuration available,
-  global sync mein shamil, selection profile mein save.
-- Deselect: RGB commands foran band, ownership release, previous ya
-  firmware-default lighting restore jahan supported, lighting bila wajah
-  off nahi, device reset/firmware erase nahi, unrelated settings nahi
-  chhedna, manufacturer software mein dakhal nahi. Restoration supported
-  na ho to wazeh warning.
-- Select All / Deselect All, category select/deselect, individual,
-  selection save/restore, auto detection, hot-plug, disconnect recovery.
-- Wazeh ON/OFF interface, ambiguous state nahi.
+## Stage 3 — Device Selection (mandatory core feature)
+An individual Select/Deselect control for every detected device.
+- Select: exclusive ownership where required, configuration
+  available, included in global sync, selection saved in the profile.
+- Deselect: RGB commands stop immediately, ownership is released,
+  previous or firmware-default lighting is restored where supported,
+  lighting is not turned off without reason, there is no device
+  reset/firmware erase, unrelated settings are not touched, and there
+  is no interference with manufacturer software. If restoration is
+  not supported, a clear warning is shown.
+- Select All / Deselect All, category select/deselect, individual
+  selection, selection save/restore, auto detection, hot-plug,
+  disconnect recovery.
+- A clear ON/OFF interface, with no ambiguous state.
 
 ## Stage 4 — RGB Effects Engine
-Static, Rainbow, Breathing, Wave, Color Cycle, Gradient, Flash, Strobe,
-Pulse, Meteor, Reactive, Temperature-based, Music Sync, Custom.
-Har effect sirf device ke supported settings dikhaye. Global: color
-picker, HEX/RGB input, brightness 0–100%, speed 0–100%, direction, color
-count/sequence, LED zones, individual LED jahan supported. Per-device aur
-synchronized effects. Animation CPU na khaye; hardware-side animation
-preferred.
+Static, Rainbow, Breathing, Wave, Color Cycle, Gradient, Flash,
+Strobe, Pulse, Meteor, Reactive, Temperature-based, Music Sync,
+Custom.
+Each effect shows only the settings the device supports. Global
+controls: color picker, HEX/RGB input, brightness 0–100%, speed
+0–100%, direction, color count/sequence, LED zones, and individual
+LED control where supported. Per-device and synchronized effects.
+Animation must not consume CPU; hardware-side animation is preferred.
 
-## Stage 5 — MSI aur Software Conflict Protection (strict)
-Conflicts detect karna: MSI Center, Mystic Light, Armoury Crate, ASUS
-Aura Services, Gigabyte Control Center, RGB Fusion, ASRock Polychrome,
-Corsair iCUE, Logitech G HUB, Razer Synapse, SteelSeries GG, Cooler
-Master MasterPlus+, NZXT CAM, Windows Dynamic Lighting, doosri RGB apps.
+## Stage 5 — MSI and Software Conflict Protection (strict)
+Conflicts to detect: MSI Center, Mystic Light, Armoury Crate, ASUS
+Aura Services, Gigabyte Control Center, RGB Fusion, ASRock
+Polychrome, Corsair iCUE, Logitech G HUB, Razer Synapse, SteelSeries
+GG, Cooler Master MasterPlus+, NZXT CAM, Windows Dynamic Lighting,
+and other RGB apps.
 Rules:
-1. Manufacturer software chupke se terminate kabhi nahi.
-2. MSI Center uninstall/disable kabhi nahi.
-3. Motherboard BIOS settings kabhi change nahi.
-4. Unrelated manufacturer services disable nahi.
-5. Ek hi hardware par concurrent writes kabhi nahi.
-6. Likhne se pehle existing ownership detect karna.
+1. Never secretly terminate manufacturer software.
+2. Never uninstall or disable MSI Center.
+3. Never change motherboard BIOS settings.
+4. Do not disable unrelated manufacturer services.
+5. Never write concurrently to the same hardware.
+6. Detect existing ownership before writing.
 7. Device-level conflict notifications.
 8. Safe read-only mode.
-9. Official vendor bridges sirf documented/available hon to.
-10. Verified testing ke baghair conflict-free simultaneous operation ka
-    waada nahi.
-MSI Center ke wo functions chalte rahen jo explicitly supported
-ownership mechanism se transfer na hue hon. Conflict Manager: app name,
-conflicting process/service, affected device, reason, current owner,
-available resolution, safe recovery. Ek device conflict ho to baaki
-independent devices controllable rahen; poori app block na ho.
+9. Official vendor bridges only where documented and available.
+10. No promise of conflict-free simultaneous operation without
+    verified testing.
+MSI Center functions that have not been transferred through an
+explicitly supported ownership mechanism keep running. The Conflict
+Manager reports: app name, conflicting process/service, affected
+device, reason, current owner, available resolution, and safe
+recovery. If one device is in conflict, the other independent devices
+remain controllable; the whole app is not blocked.
 
 ## Stage 6 — User Interface
-Premium, clean, modern dark interface. Navigation: Dashboard, Devices,
-Lighting, Effects, Profiles, Compatibility, Settings, Logs.
-Dashboard: motherboard info, connected/selected/conflict counts, current
-profile/effect, quick brightness. Devices: har device card (image/icon,
-manufacturer, model, connection, detection status, selection control,
-RGB status, supported effects, conflict status). Lighting: global +
-individual controls, picker, brightness, speed, effect. Profiles:
-create/rename/duplicate/delete/import/export/default/auto-restore.
+A premium, clean, modern dark interface. Navigation: Dashboard,
+Devices, Lighting, Effects, Profiles, Compatibility, Settings, Logs.
+Dashboard: motherboard info, connected/selected/conflict counts,
+current profile/effect, quick brightness. Devices: a card per device
+(image/icon, manufacturer, model, connection, detection status,
+selection control, RGB status, supported effects, conflict status).
+Lighting: global + individual controls, picker, brightness, speed,
+effect. Profiles: create/rename/duplicate/delete/import/export/
+default/auto-restore.
 Settings: start with Windows (optional), minimize to tray, start
 minimized, auto detection, auto profile loading, background mode,
 hardware access permissions, logging level, reset settings.
-UI mein unnecessary animations nahi.
+No unnecessary animations in the UI.
 
-## Stage 7 — Profile aur Restoration
-Profiles store karen: device identification, selection state, effect,
-colors, brightness, speed, direction, LED zones, supported settings.
-Atomic file writes, load se pehle validation, automatic backups, corrupt
-profile par previous valid recovery, user config chupke se overwrite nahi.
-Shutdown par animations band, ownership release, lighting restore jahan
-supported, config safe save. Restart par detect, selection restore,
-ownership check, profiles load, lighting sirf validation + ownership ke
-baad apply.
+## Stage 7 — Profiles and Restoration
+Profiles store: device identification, selection state, effect,
+colors, brightness, speed, direction, LED zones, and supported
+settings.
+Atomic file writes, validation before loading, automatic backups,
+recovery to the previous valid profile if one is corrupt, and never
+secretly overwriting the user's config.
+On shutdown: animations stop, ownership is released, lighting is
+restored where supported, and the config is saved safely. On restart:
+detect devices, restore selection, check ownership, load profiles,
+and apply lighting only after validation and ownership are confirmed.
 
 ## Stage 8 — Resource Optimization
-Targets (claim nahi, benchmark se sabit honge): idle RAM 30–60 MB,
-idle CPU 0–1%. Unnecessary background services nahi, continuous polling
-nahi, event-driven detection, USB polling limited, efficient animation
-timers, hardware-side effects, unnecessary disk writes nahi, multiple
-devices ke saath responsive. Actual RAM/CPU napna hai; target ko achieved
-report nahi karna baghair benchmark ke.
+Targets (not claims; they will be proven by benchmark): idle RAM
+30–60 MB, idle CPU 0–1%. No unnecessary background services, no
+continuous polling, event-driven detection, limited USB polling,
+efficient animation timers, hardware-side effects, no unnecessary
+disk writes, and responsiveness with multiple devices. Actual RAM/CPU
+must be measured; a target must not be reported as achieved without a
+benchmark.
 
-## Stage 9 — Safety aur Recovery
-Hardware-specific command validation, 5V/12V sahi pehchan, blind SMBus
-writes nahi, arbitrary firmware modification nahi, unsupported register
-writes nahi, unsafe driver install nahi, automatic BIOS modification
-nahi, USB disconnect recovery, communication timeout, driver crash
-isolation, configuration rollback, safe shutdown, detailed error logging.
-Failure par infinite retry loop nahi; bounded retries + backoff.
+## Stage 9 — Safety and Recovery
+Hardware-specific command validation, correct 5V/12V identification,
+no blind SMBus writes, no arbitrary firmware modification, no
+unsupported register writes, no unsafe driver installation, no
+automatic BIOS modification, USB disconnect recovery, communication
+timeouts, driver crash isolation, configuration rollback, safe
+shutdown, and detailed error logging.
+No infinite retry loop on failure; bounded retries with backoff.
 
-## Stage 10 — Testing aur QA
-Interface sahi dikhna completion nahi. Test suite: detection, individual
-select/deselect, Select All, Deselect All, default restoration, profile
-save/load, restart restoration, USB disconnect/reconnect, ownership
-conflicts, MSI Center coexistence, Armoury Crate coexistence, effects,
-brightness/speed, multiple simultaneous devices, long-duration stability,
-config corruption recovery, high device counts, Windows startup/shutdown,
-low-resource performance. Asal physical hardware par test jahan mumkin;
-mock devices sirf unit tests ke liye, compatibility ka saboot nahi.
-Hardware compatibility test matrix. Tests weaken/remove/skip nahi karne.
-Har failed test document hoga.
+## Stage 10 — Testing and QA
+A correct-looking interface is not completion. Test suite: detection,
+individual select/deselect, Select All, Deselect All, default
+restoration, profile save/load, restart restoration, USB
+disconnect/reconnect, ownership conflicts, MSI Center coexistence,
+Armoury Crate coexistence, effects, brightness/speed, multiple
+simultaneous devices, long-duration stability, config corruption
+recovery, high device counts, Windows startup/shutdown, and
+low-resource performance. Test on real physical hardware where
+possible; mock devices are for unit tests only and are not proof of
+compatibility.
+A hardware compatibility test matrix. Tests must not be weakened,
+removed, or skipped. Every failed test will be documented.
 
 ## Stage 11 — Development Workflow
-Complete stages mein kaam. Har stage: existing project inspect, technical
-plan, complete stage implement, tests, failures inspect, confirmed defects
-fix, regression tests, stage report, phir ruk kar approval ka intezaar.
-Unrelated changes nahi. Separate project directory. Noor SOUL/MEMORY/
-IDENTITY files modify nahi karni. Unrelated projects overwrite nahi.
-Unimplemented functionality complete claim nahi karni.
+Work in complete stages. Each stage: inspect the existing project,
+write a technical plan, implement the complete stage, run tests,
+inspect failures, fix confirmed defects, run regression tests, write
+a stage report, then stop and wait for approval.
+No unrelated changes. A separate project directory. The Noor
+SOUL/MEMORY/IDENTITY files must not be modified. Unrelated projects
+must not be overwritten. Unimplemented functionality must not be
+claimed as complete.
 
 ## Stage 12 — Final Delivery
-Complete source, working Windows application, release executable, portable
-version agar practical, installer, uninstaller, hardware compatibility
-database, driver/backend documentation, user manual, developer
-documentation, test reports, known limitations, performance benchmarks,
-version information. Final report: (1) benefits/completed features,
-(2) losses/limitations/remaining risks, (3) kya change hua aur agla plan.
+Complete source, a working Windows application, a release executable,
+a portable version if practical, an installer, an uninstaller, the
+hardware compatibility database, driver/backend documentation, a user
+manual, developer documentation, test reports, known limitations,
+performance benchmarks, and version information. The final report:
+(1) benefits/completed features, (2) losses/limitations/remaining
+risks, (3) what changed and the next plan.
 
 ## Final Acceptance
-Stable, lightweight, safe, modular, genuinely functional. Fake detection
-nahi, fake compatibility claims nahi, doosri RGB software ka forced
-takeover nahi, uncontrolled hardware writes nahi, MSI Center automatic
-disable nahi. Select/deselect reliably kaam kare. Universal compatibility
-tab tak declare nahi jab tak hardware verify na ho.
+Stable, lightweight, safe, modular, and genuinely functional. No fake
+detection, no fake compatibility claims, no forced takeover of other
+RGB software, no uncontrolled hardware writes, no automatic disabling
+of MSI Center. Select/deselect works reliably. Universal
+compatibility will not be declared until the hardware is verified.
 
-**Workflow qaaida:** Stage 1 se shuru, Stage 1 mukammal karke approval ke
-liye rukna hai. Approval ke baghair agla stage nahi.
+**Workflow rule:** Start with Stage 1, complete Stage 1, and stop for
+approval. No next stage without approval.
 
-## Dawood ki khaas pabandiyan (is project par)
-- RAM par test bilkul nahi jab tak Dawood khud na kahe. RAM/SMBus par
-  koi likhai nahi, PawnIO install nahi, admin service nahi — jab tak wo
-  na kahe.
-- Virus na ho, glitch na ho, low resource, kisi app se conflict na bane.
-- Proper application: install/uninstall wala hisaab.
-- Har device select/deselect tick lazmi.
-- Multiple ARGB headers alag alag; auto-detect halat jahan asal mein
-  parha ja sake, andaza nahi.
+## Musa01's specific restrictions (for this project)
+- Absolutely no testing on RAM until Musa01 says so himself. No
+  RAM/SMBus writes, no PawnIO installation, and no admin service —
+  until he says so.
+- No viruses, no glitches, low resource use, and no conflicts with
+  any app.
+- A proper application: with a proper install/uninstall setup.
+- A select/deselect tick for every device is mandatory.
+- Multiple ARGB headers, each separate; auto-detection state shown
+  only where it can actually be read, never guessed.

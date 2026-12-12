@@ -1,9 +1,11 @@
 # N/RGB — Developer Documentation
 
-Version 0.4.0 · 2026-12-12 · C++20 + Qt 6 Widgets · Windows 10/11
+Version 0.9.0 · 2026-12-12 · C++20 + Qt 6 Widgets · Windows 10/11
+
+Owner: Musa01.
 
 Read `PROJECT-SPEC.md` first — it is the binding specification
-(stages, conflict rules, resource targets, Dawood's restrictions).
+(stages, conflict rules, resource targets, Musa01's restrictions).
 Stage reports (`STAGE-1/2/3-REPORT.md`, `NRGB-UI-REPORT.md`) record
 what is actually done and verified; this file describes how to build
 and extend the code without breaking its safety rules.
@@ -42,9 +44,11 @@ not the shipping app.
 | Effects | `urgb/effects.hpp/.cpp` | Effect catalogue; per-device verified-effect validation; brightness/speed clamp; HEX color parse |
 | UI model | `urgb/ui_model.hpp/.cpp` | Layout-independent dashboard view-model (sidebar, top bar, device rows, header count, safe-mode panel, lighting panel). Presentation changes never touch selection/hardware logic |
 
-UI names are generic by Dawood's instruction: Motherboard, Mouse,
-RAM, Keyboard, ARGB Header 1... Exact model names live only in the
-database/logs, never on screen.
+UI names are generic by Musa01's instruction: Motherboard, Mouse,
+Keyboard, ARGB Header 1... Only detected devices are shown; RAM is
+out of scope and is not shown at all. Exact model names live only
+in the database/logs, never on screen. The app, installer and
+shortcuts use the N logo (`assets/nrgb.ico`, `assets/nrgb-logo.png`).
 
 ## Build (Windows PC)
 
@@ -70,13 +74,15 @@ copy build\Release\NRGB.exe build\deploy\
 windeployqt --release build\deploy\NRGB.exe
 ```
 
-Status honesty: as of 2026-12-12 the Qt UI and the Windows HID
-transport have **not** been compiled on Windows yet (power outage,
-PC off). Core + tests build clean on Linux (g++ 13.3, C++20,
-`-Wall -Wextra`, no warnings). First Windows build must verify:
-MSVC compile of `hid_transport_win.cpp`, Qt UI build, visual match
-against Dawood's layout photo, AURA colour/effect + header-count
-hardware test, installer build, Defender scan.
+Status honesty: v0.9.0 is the first test build; hardware lighting
+control has not been verified on real hardware yet and sending
+colours to hardware is still disabled in that build (see
+`docs/RELEASE-NOTES-v0.9.0.md`). Core + tests build clean on Linux
+(g++ 13.3, C++20, `-Wall -Wextra`, no warnings). Still to verify on
+the Windows PC: MSVC compile of `hid_transport_win.cpp`, Qt UI
+build, visual match against Musa01's layout photo, AURA
+colour/effect + header-count hardware test, and a Defender scan of
+the installer.
 
 ## Tests
 
@@ -87,7 +93,7 @@ ctest --test-dir build -C Release --output-on-failure
 (or run the test executables directly; stage 2/3 tests take
 `data/device-database.json` as an argument.)
 
-Current suite (2026-12-12, all passing, 166/166, ctest 4/4):
+Recorded suite (2026-12-12, all passing, 166/166, ctest 4/4):
 
 - `urgb_tests` — Stage 1 foundation: 28/28 (JSON, profile
   save/load/backup/corruption recovery, ownership gate, driver
@@ -120,22 +126,22 @@ in the stage report.
    version/status to `data/device-database.json`. Status starts at
    `DETECTED ONLY` (or `UNSUPPORTED`) and only rises after real
    hardware communication **and** functionality are verified with
-   Dawood. Brand support is not model support; the research catalog
+   Musa01. Brand support is not model support; the research catalog
    stays `UNKNOWN HARDWARE` until a specific model is verified.
 3. **Driver class.** Implement the driver interface
    (`urgb/driver.hpp`) as an isolated backend: every write passes the
    ownership gate; exceptions are contained; retries are bounded
    with backoff; deselect/conflict/shutdown cancels queued writes.
    Effects are declared per-device with `tested=false` until visually
-   confirmed on hardware ("test baaki" in the UI).
+   confirmed on hardware ("test pending" in the UI).
 4. **Selection gates.** If the device must not be selectable yet
-   (write test pending, Dawood's restriction), enforce it in the
+   (write test pending, Musa01's restriction), enforce it in the
    selection layer by category/connection — not just by hiding a UI
    toggle — so profiles and Select All cannot bypass it (see the RAM
    gate in `selection.cpp`).
 5. **Tests.** Packet shape, parse, refusal paths, only-selected
    writes, database record, detection. Then hardware verification
-   with Dawood, then update `docs/HARDWARE-MATRIX.md` and the
+   with Musa01, then update `docs/HARDWARE-MATRIX.md` and the
    database status in the same change.
 6. **Restore path.** Deselect must stop commands, release ownership,
    and restore previous/firmware-default lighting where supported —
@@ -145,15 +151,17 @@ in the stage report.
 
 ## Safety rules (non-negotiable)
 
-From `PROJECT-SPEC.md` and Dawood's standing restrictions. These are
+From `PROJECT-SPEC.md` and Musa01's standing restrictions. These are
 enforced in code, not just documented:
 
-- **RAM:** no test, no SMBus write, no PawnIO, no admin service —
-  until Dawood himself says so. RAM select is disabled in the
-  selection layer; the gate does not open on status change or via
-  profile. The detection engine never probes SMBus records.
+- **RAM:** out of scope and not shown in the UI. No test, no SMBus
+  write, no PawnIO, no admin service — until Musa01 himself says
+  so. RAM select is disabled in the selection layer; the gate does
+  not open on status change or via profile. The detection engine
+  never probes SMBus records.
 - **Unknown hardware** never receives an unverified command.
   Unsupported devices are detected and labelled, never written to.
+  Only detected devices are shown in the UI.
 - **Vendor software** (MSI Center, Armoury Crate, iCUE, Synapse, ...)
   is never terminated, disabled, or uninstalled by N/RGB — there is
   no code path for it. Conflict handling is device-level safe mode:
@@ -172,12 +180,14 @@ enforced in code, not just documented:
   detected electrically — the UI says so), no invented header count
   (headers shown = headers detected; zero detected = none shown),
   "RGB ON" only on real CONTROL ACTIVE, resource targets
-  (idle 30–60 MB RAM, 0–1% CPU) are targets until benchmarked.
+  (idle 30–60 MB memory, 0–1% CPU) are targets until benchmarked.
 - **Offline & light:** no Electron/web runtime, no cloud, no
   account, no telemetry, no continuous polling; hardware-side
-  animation preferred so background CPU/RAM stays near zero.
-- Noor's SOUL/MEMORY/IDENTITY files are never modified by this
-  project. Unrelated files/projects are not overwritten.
+  animation preferred so background CPU/memory stays near zero.
+- **Startup/tray:** optional and off by default; installing must
+  not enable autostart, tray or a desktop shortcut by itself.
+- Unrelated personal files/projects are never modified by this
+  project.
 
 ## OpenRGB / licensing note
 
@@ -190,13 +200,18 @@ be evaluated later, only after approval and a license review.
 Protocol knowledge from public documentation is re-implemented in
 original code, as was done for the AURA and mouse drivers.
 
+N/RGB itself is licensed under GPL-3.0; see the `LICENSE` file and
+`docs/RELEASE-NOTES-v0.9.0.md` for the copyright and credit terms.
+
 ## Packaging
 
-- Installer: `installer/NRGB.iss` (Inno Setup) — see
-  `installer/README.md`. Per-user install, Start menu shortcut,
-  uninstaller, optional autostart checkbox (default off), no vendor
-  app interference, no drivers/services.
+- Installer: `installer/NRGB.nsi` (NSIS, current v0.9.0 build) and
+  `installer/NRGB.iss` (Inno Setup, earlier script) — see
+  `installer/README.md`. N logo, license page, Start menu shortcut,
+  uninstaller, optional desktop shortcut and optional autostart
+  (both default off), no vendor app interference, no
+  drivers/services.
 - Portable: `portable/README.txt`.
-- Version: `VERSION` file (currently 0.4.0, matching
+- Version: `VERSION` file (currently 0.9.0, matching
   `CMakeLists.txt` project version — keep them in sync) and
   `CHANGELOG.md`.

@@ -1,31 +1,35 @@
 # Bloody MS68 (1956:BA11) — protocol capture plan
 
-Halat: **UNSUPPORTED**. Bloody ka RGB protocol documented nahi hai aur
-OpenRGB ki supported list mein MS68 nahi mila. Jab tak asal capture se
-protocol samajh na aaye, keyboard ko koi command nahi bhejna aur
-support ka jhoota claim nahi karna. Keyboard apne Fn preset effects par
-chalta rahega.
+Status: **UNSUPPORTED**. Bloody's RGB protocol is not documented, and the
+MS68 was not found in OpenRGB's supported list. Until the protocol is
+understood from an actual capture, no command is to be sent to the
+keyboard and no false support claim is to be made. The keyboard will keep
+running on its Fn preset effects.
 
-## Hal ka raasta (Dawood ke saamne, light aane ke baad)
-1. Dawood ki ijazat se Bloody KeyDominator official software install
-   karna (sirf capture ke liye; baad mein uninstall ka option Dawood ka).
-2. USB traffic capture (Wireshark + USBPcap, ya Windows par HID report
-   logger) chalate hue KeyDominator se ek ek kaam karna:
-   - static rang badalna (laal, hara, neela alag alag),
-   - brightness kam/zyada,
-   - ek preset effect on karna,
-   - lighting off karna.
-3. Har action ke HID output/feature reports ko alag file mein save
-   karke farq parhna: report ID, command byte, rang ke bytes ki jagah,
-   checksum hai ya nahi, per-key data hai ya zone data.
-4. Samjha hua packet apne driver se ek dafa bhejna, Dawood aankh se
-   confirm kare ke rang asal mein badla. Sirf tab status
-   PARTIALLY SUPPORTED hoga aur database update hoga.
-5. Agar capture se protocol na samjhe to keyboard UNSUPPORTED hi
-   rahega aur wajah report mein saaf likhi jayegi. Andaze se packet
-   kabhi nahi bhejna — ghalat packet keyboard ki profile/macro memory
-   kharab kar sakta hai.
+## Path to a solution (in Musa01's presence, after power returns)
+1. With Musa01's permission, install the official Bloody KeyDominator
+   software (only for the capture; the option to uninstall afterwards is
+   Musa01's).
+2. While running a USB traffic capture (Wireshark + USBPcap, or an HID
+   report logger on Windows), perform each action one by one in
+   KeyDominator:
+   - change the static colour (red, green, and blue separately),
+   - decrease/increase brightness,
+   - turn on one preset effect,
+   - turn lighting off.
+3. Save each action's HID output/feature reports to a separate file and
+   read the differences: report ID, command byte, position of the colour
+   bytes, whether there is a checksum, and whether the data is per-key
+   or zone data.
+4. Send the understood packet once from the app's own driver, and Musa01
+   confirms with his own eyes that the colour actually changed. Only then
+   will the status become PARTIALLY SUPPORTED and the database be updated.
+5. If the protocol cannot be understood from the capture, the keyboard
+   will remain UNSUPPORTED and the reason will be written clearly in the
+   report. A packet must never be sent on a guess — an incorrect packet
+   could corrupt the keyboard's profile/macro memory.
 
-## Waqt ka sachha andaza
-Aadha din ya zyada lag sakta hai aur nateeja pakka nahi. Is liye ye
-kaam pehle version (motherboard + fans + mouse) ke baad rakha hai.
+## Honest time estimate
+It could take half a day or more, and the outcome is not certain. That is
+why this work is scheduled after the first version (motherboard + fans +
+mouse).

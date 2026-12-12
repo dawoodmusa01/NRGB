@@ -1,62 +1,37 @@
-# N/RGB Safety — Motherboard sab se pehle
+# N/RGB Safety — Motherboard First
 
-Dawood ka order (2026-12-12): sab se pehle motherboard ko kuch nahi hona
-chahiye. Thodi si bhi galti ho to app khud detect karke control band kar
-de aur saaf bata de ke issue kya hai.
+Musa01's instruction (2026-12-12): above all, nothing must happen to the motherboard. If there is even a slight error, the app must detect it itself, stop control, and clearly state what the issue is.
 
-## Har command se pehle
+## Before every command
 
-- Poori validation: device status, ownership, conflict, effect verified
-  hai ya nahi, brightness/speed/direction had mein, LED count, payload,
-  voltage (5V ARGB / 12V analog mismatch ya unknown = refuse).
-- Pehchan pakki hona lazmi hai: device laga hua detect ho aur bilkul ek
-  verified driver usay apna kahe. Koi driver na kahe ya do driver dawa
-  karein to command refuse, hardware ko haath nahi lagta.
-- RAM ko kabhi command nahi jata (Dawood ke kehne tak scope se bahar).
-  Blind SMBus hamesha refuse hai.
-- Motherboard controller ka probe jawab (firmware + config table) sahi
-  marker ke saath na aaye to pehchan pakki nahi, command nahi jata.
-  Khaali channel, na-maloom LED ginati ya ajeeb channel naam par bhi
-  motherboard ko packet nahi jata, andaza kabhi nahi.
+- Full validation: device status, ownership, conflict, whether the effect is verified, brightness/speed/direction within limits, LED count, payload, voltage (5V ARGB / 12V analog mismatch or unknown = refuse).
+- Identification must be certain: the device must be detected as connected and exactly one verified driver must claim it. If no driver claims it or two drivers claim it, the command is refused and the hardware is not touched.
+- A command never goes to RAM (out of scope until Musa01 instructs otherwise). Blind SMBus is always refused.
+- If the motherboard controller's probe response (firmware + config table) does not arrive with the correct marker, identification is not certain and no command is sent. No packet is sent to the motherboard on an empty channel, an unknown LED count, or a strange channel name either; guessing is never allowed.
 
-## Galti ho jaye to
+## If an error occurs
 
-Koi bhi error, timeout, ajeeb jawab, conflict ya ownership ka shak aaye:
+On any error, timeout, strange response, conflict, or doubt about ownership:
 
-1. Us device ko commands foran band, queued writes cancel.
-2. Ownership release, device SAFE MODE mein, controls disable.
-3. Saaf message: issue kya hai, restoration Confirmed / Unconfirmed /
-   Unsupported, aur control band hai.
-4. Har issue log mein waqt (date + time) ke saath likha jata hai.
+1. Commands to that device stop immediately; queued writes are cancelled.
+2. Ownership is released, the device enters SAFE MODE, controls are disabled.
+3. A clear message: what the issue is, restoration Confirmed / Unconfirmed / Unsupported, and that control is stopped.
+4. Every issue is written to the log with its time (date + time).
 
-Band honay se pehle purani roshni wapas lane ki ek koshish hoti hai,
-sirf jab pehchan pakki ho aur conflict ka shak na ho. Warna saaf likha
-aata hai ke restoration confirm nahi hua. Lighting bila wajah off nahi
-hoti, device reset ya firmware erase kabhi nahi hota.
+Before stopping, one attempt is made to restore the previous lighting, only when identification is certain and there is no doubt about a conflict. Otherwise it is clearly stated that restoration was not confirmed. Lighting is not turned off without reason, and a device reset or firmware erase never happens.
 
-## Motherboard par sab se sakht hifazat
+## Strictest protection on the motherboard
 
-Motherboard onboard RGB aur ARGB headers par lage fans/strip ek hi
-controller se chalte hain, is liye motherboard-critical hain:
+Motherboard onboard RGB and the fans/strip connected to ARGB headers run from the same controller, so they are motherboard-critical:
 
-- Ek galti par **poori app ka control band** (CONTROL STOPPED).
-- **Retry bilkul nahi**: motherboard ko sirf ek koshish, khud dobara
-  koshish kabhi nahi. Queue ki baaki writes bhi cancel.
-- Control sirf **user ke pakke reset** par wapas milta hai, ownership
-  pakki free honay par. Check Again, reconnect ya timer se khud
-  recovery kabhi nahi. Reset ke baad device deselected rehta hai, user
-  khud dobara select karta hai.
+- On a single error, **control of the entire app stops** (CONTROL STOPPED).
+- **Absolutely no retry**: only one attempt to the motherboard, never an automatic second attempt. Remaining queued writes are also cancelled.
+- Control is restored only on an **explicit reset by the user**, when ownership is confirmed free. Automatic recovery via Check Again, reconnect, or a timer never happens. After reset the device remains deselected; the user selects it again themselves.
 
-Baaki devices (mouse waghera) par sirf aarzi timeout/busy par bounded
-retry hoti hai; lagataar galti par sirf wohi device SAFE MODE mein jata
-hai, baaki chalte rehte hain.
+For other devices (mouse, etc.), bounded retry happens only on a transient timeout/busy; on repeated errors only that device enters SAFE MODE and the rest keep running.
 
-Bahari vendor conflict (masalan MSI Mystic Light asal mein control kar
-raha ho) par sirf woh device SAFE MODE mein jata hai, poori app band
-nahi hoti, aur vendor app ko kabhi band/uninstall nahi kiya jata.
+On an external vendor conflict (for example, MSI Mystic Light actually controlling a device), only that device enters SAFE MODE, the whole app does not stop, and the vendor app is never closed or uninstalled.
 
-## Sachhai
+## Truthfulness
 
-Ye safety logic mock unit tests se verify hai
-(`cpp/tests/test_safety.cpp`). Asal motherboard/fans par rang test
-light aane ke baad PC par hoga; tab tak effects "test baaki" hain.
+This safety logic is verified by mock unit tests (`cpp/tests/test_safety.cpp`). Colour testing on the actual motherboard/fans will happen on the PC after the light arrives; until then effects are "testing pending".

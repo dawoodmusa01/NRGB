@@ -1,77 +1,40 @@
 # N/RGB Hardening — Afterburner, Games, Motherboards, Resources
 
-Dawood ki hidayat (2026-12-12): safety mein koi compromise nahi, code
-strong ho, low resources, kisi bhi PC par chal jaye, har motherboard
-ke saath compatible honay ki taraf kaam ho, kisi software — khaas taur
-par MSI Afterburner — se conflict na ho, kisi game se conflict na ho.
+Musa01's instruction (2026-12-12): no compromise on safety, strong code, low resources, runs on any PC, work toward compatibility with every motherboard, no conflict with any software — especially MSI Afterburner — and no conflict with any game.
 
-## MSI Afterburner / RTSS — kabhi conflict nahi
+## MSI Afterburner / RTSS — never a conflict
 
-- Afterburner monitoring/overclock app hai, RGB nahi chalata. RTSS us
-  ka overlay saathi hai.
-- Dono conflict catalogue mein companion (non-RGB) apps ke tor par
-  pehchane jate hain (`controlsRgb = false`).
-- In ke naam par aayi koi bhi observation device ko read-only nahi
-  karti, chahe saboot kuch bhi kaha gaya ho — ye RGB device ke malik
-  ho hi nahi sakte.
-- App inhein kabhi band/disable/uninstall nahi karti, in ke
-  sensors/GPU settings ko haath nahi lagati. Saath-saath chalti hai.
-- Asal conflict record (masalan MSI Center verified vendor-owned)
-  Afterburner/RTSS ki observation se saaf nahi hota; woh sirf verified
-  free saboot se saaf hota hai.
-- Tests: `cpp/tests/test_hardening.cpp` — har evidence qisam par
-  Afterburner conflict nahi, asal conflict barqarar rehta hai.
+- Afterburner is a monitoring/overclocking app; it does not run RGB. RTSS is its overlay companion.
+- Both are recognised in the conflict catalogue as companion (non-RGB) apps (`controlsRgb = false`).
+- Any observation in their name does not make a device read-only, whatever evidence is claimed — they cannot own an RGB device.
+- The app never closes, disables, or uninstalls them, and does not touch their sensors/GPU settings. It runs alongside them.
+- An actual conflict record (for example, MSI Center verified vendor-owned) is not cleared by an Afterburner/RTSS observation; it is cleared only by verified free evidence.
+- Tests: `cpp/tests/test_hardening.cpp` — no Afterburner conflict on any evidence type; an actual conflict remains in place.
 
-## Games — koi conflict nahi
+## Games — no conflict
 
-- N/RGB kabhi overlay nahi banati, kisi process mein injection/hook
-  nahi karti, game ki memory nahi parhti. Anti-cheat ko trigger karne
-  wali koi harkat app mein hai hi nahi; ye usool code mein bandhe hain
-  (`game_guard.hpp`), setting se khul nahi sakte.
-- Fullscreen game chalte waqt software animation FPS cap 10 par gir
-  jata hai aur detection polling 10 second par sust ho jati hai, taake
-  CPU/RAM game ke liye khaali rahe.
-- Hardware-side effect game ke dauran bhi chalta rehta hai kyunki woh
-  device khud chalata hai, CPU nahi khata.
-- Tray/background mein animation timer band aur polling sust: app
-  taqreeban soyi rehti hai.
-- Polling kabhi 500ms se tez nahi, chahe setting kuch bhi kahe.
+- N/RGB never creates an overlay, never injects/hooks into any process, and never reads game memory. There is nothing in the app that would trigger anti-cheat; these principles are bound in code (`game_guard.hpp`) and cannot be opened by a setting.
+- While a fullscreen game is running, the software animation FPS cap drops to 10 and detection polling slows to 10 seconds, so CPU/RAM stays free for the game.
+- A hardware-side effect keeps running during a game because the device itself runs it; it does not consume CPU.
+- In tray/background, the animation timer is off and polling is slow: the app is almost asleep.
+- Polling is never faster than 500ms, whatever the setting says.
 
-## Har motherboard — asal had, jhooti claim nahi
+## Every motherboard — the actual limit, no false claims
 
-- Sirf wohi motherboard supported hai jo asal hardware par verified
-  ho. Abhi database mein ek hi verified motherboard record hai:
-  ASUS TUF GAMING B850M-E WIFI ka AURA controller (0B05:19AF),
-  PARTIALLY SUPPORTED, visual colour test light aane ke baad baaki.
-- Baaki manufacturers research catalogue mein UNKNOWN HARDWARE hain.
-  Brand ka naam hona model support nahi hai.
-- Unknown motherboard controller detect ho to screen par saaf
-  UNKNOWN/unsupported likha aayega aur command kabhi nahi jayega.
-- Database sakhti: koi record khud ko FULLY/PARTIALLY SUPPORTED likh
-  de to code andha bharosa nahi karta. Supported status tabhi rehta
-  hai jab USB VID/PID, driver version, verified effects aur
-  manufacturer/model maujood hon; warna record load par hi DETECTED
-  ONLY ho jata hai. Duplicate record id ya duplicate supported
-  VID/PID par load refuse ho jata hai.
-- Naya motherboard supported tabhi hoga jab exact model asal hardware
-  par test ho jaye. Yehi raasta hai har motherboard tak — ek ek karke
-  verified, andaza kabhi nahi.
+- Only a motherboard verified on actual hardware is supported. There is currently only one verified motherboard record in the database: the AURA controller (0B05:19AF) of the ASUS TUF GAMING B850M-E WIFI, PARTIALLY SUPPORTED, with visual colour testing pending until after the light arrives.
+- Other manufacturers are UNKNOWN HARDWARE in the research catalogue. A brand name being present is not model support.
+- If an unknown motherboard controller is detected, UNKNOWN/unsupported is clearly shown on screen and a command is never sent.
+- Database strictness: if a record calls itself FULLY/PARTIALLY SUPPORTED, the code does not trust it blindly. Supported status remains only when USB VID/PID, driver version, verified effects, and manufacturer/model are present; otherwise the record becomes DETECTED ONLY on load. Load is refused on a duplicate record id or a duplicate supported VID/PID.
+- A new motherboard becomes supported only when the exact model is tested on actual hardware. That is the path to every motherboard — verified one by one, never guessing.
 
-## Low resources — naapa gaya, dawa nahi
+## Low resources — measured, not claimed
 
-- Frame buffer reuse hota hai; LED count na badle to per-frame
-  allocation nahi hoti (test se verified).
-- Hardening test frame generation naapta hai: 2000 frames x 120 LEDs,
-  average ms/frame print hota hai aur 2ms se kam honay ki jaanch hoti
-  hai. Ye is machine ka naapa gaya number hai, har PC ka target dawa
-  nahi.
-- Asal idle RAM/CPU Dawood ke PC par light aane ke baad naapa jayega;
-  tab tak 30-60MB wala number andaza hi hai, pakka dawa nahi.
+- The frame buffer is reused; if the LED count does not change, there is no per-frame allocation (verified by test).
+- The hardening test measures frame generation: 2000 frames x 120 LEDs, average ms/frame is printed and checked to be under 2ms. This is the measured number on this machine, not a target claim for every PC.
+- Actual idle RAM/CPU will be measured on Musa01's PC after the light arrives; until then the 30-60MB figure is only an estimate, not a firm claim.
 
-## Baaki hadain jo waisi ki waisi hain
+## Other limits that remain as they are
 
-- RAM scope se bahar hai Dawood ke kehne par; koi SMBus write nahi.
-- Keyboard (Bloody MS68) unsupported hai jab tak protocol verified na
-  ho. Mouse write test baaki hai.
-- Motherboard safety ka sakht usool (ek galti par ruk jana, dobara
-  koshish na karna) safety module mein alag se mazboot ho raha hai.
+- RAM is out of scope at Musa01's instruction; no SMBus writes.
+- The keyboard (Bloody MS68) is unsupported until its protocol is verified. Mouse write testing is pending.
+- The strict motherboard safety principle (stop on a single error, do not retry) is being strengthened separately in the safety module.

@@ -1,86 +1,90 @@
 # Stage 2 Report — Universal Hardware Support (2026-12-12)
 
-Dawood ki approval par Stage 2 shuru hua. Workflow ke mutabiq Stage 2
-mukammal karke yahan rukna hai; Stage 3 approval ke baghair shuru nahi
-hoga. Light gayi hai, PC band hai, is liye hardware test abhi nahi hua —
-jo baaki hai wo neeche saaf likha hai, koi jhooti completion claim nahi.
+Stage 2 started on Musa01's approval. Per the workflow, Stage 2 is to be
+completed and then work stops here; Stage 3 will not start without
+approval. Power is out and the PC is off, so hardware testing has not
+happened yet — what remains is written clearly below, with no false
+completion claim.
 
-## Kya bana
+## What was built
 - **Native HID transport** (`cpp/include/urgb/hid_transport.hpp`,
-  `cpp/src/hid_transport_win.cpp`): Windows par SetupAPI + hid.dll,
-  enumerate/open/read/write/feature reports, overlapped IO timeout ke
-  saath. Koi third-party runtime nahi, polling nahi. Non-Windows build
-  machine par transport nullptr hai aur detection imaandari se
-  "pata nahi chal saka" kehta hai.
+  `cpp/src/hid_transport_win.cpp`): on Windows, SetupAPI + hid.dll,
+  enumerate/open/read/write/feature reports, with overlapped IO timeout.
+  No third-party runtime, no polling. On a non-Windows build machine the
+  transport is nullptr and detection honestly reports "could not be
+  determined".
 - **ASUS AURA C++ driver** (`aura_driver.hpp/.cpp`): 0B05:19AF,
-  motherboard onboard RGB + multiple ARGB headers alag channels
-  (`onboard`, `argb1..argbN`), har header alag select/deselect, sirf
-  selected channel ko packet jata hai. 15 hardware effects, sab
-  `tested=false` / "test baaki" jab tak Dawood visual confirm na kare.
-  Probe firmware + config table parhta hai (read-only query reports),
-  channel ginati pakki na ho to fallback + saaf label. Auto-detect
-  sachai: header mein fan laga hai ye detect nahi hota, UI par
-  "detect nahi ho saka" likha hai. Restore = Aura default rainbow.
+  motherboard onboard RGB + multiple ARGB headers as separate channels
+  (`onboard`, `argb1..argbN`), each header separately selectable/
+  deselectable, packets go only to the selected channel. 15 hardware
+  effects, all `tested=false` / "test pending" until Musa01 visually
+  confirms them. The probe reads the firmware + config table (read-only
+  query reports); if the channel count is not certain, a fallback plus a
+  clear label is used. Auto-detect truth: whether a fan is plugged into a
+  header cannot be detected, and the UI states "could not be detected".
+  Restore = Aura default rainbow.
 - **Mouse driver** (`peripheral_drivers.hpp/.cpp`): Glorious Model O
-  258A:0036 config read + parse (verified layout). Write implement
-  hi nahi kiya — EEPROM ehtiyaat, `kWriteEnabled=false`, apply()
-  "test baaki" keh kar refuse karta hai. Status DETECTED ONLY.
-- **Keyboard**: Bloody MS68 1956:BA11 UNSUPPORTED barqarar, presence
-  detect hoti hai, command kabhi nahi jata. Capture plan
-  `docs/keyboard-ms68-capture-plan.md` mein likha hai.
-- **RAM**: G.Skill Trident Z5 Neo DETECTED ONLY. Dawood ki pabandi
-  code mein: detection engine SMBus record ko kabhi probe nahi karta,
-  koi SMBus write nahi, PawnIO install nahi, admin service nahi.
-- **Device database** (`data/device-database.json`): sirf 4 verified
-  records, exact model/revision/category/connection/VID-PID/effects/
+  258A:0036 config read + parse (verified layout). Writing was not
+  implemented at all — EEPROM caution, `kWriteEnabled=false`, and
+  apply() refuses, stating "test pending". Status DETECTED ONLY.
+- **Keyboard**: Bloody MS68 1956:BA11 remains UNSUPPORTED; presence is
+  detected, and no command is ever sent. The capture plan is written in
+  `docs/keyboard-ms68-capture-plan.md`.
+- **RAM**: G.Skill Trident Z5 Neo DETECTED ONLY. Musa01's restriction is
+  in the code: the detection engine never probes the SMBus record, there
+  is no SMBus write, no PawnIO install, and no admin service.
+- **Device database** (`data/device-database.json`): only 4 verified
+  records, with exact model/revision/category/connection/VID-PID/effects/
   LED count/zones/brightness/speed/save-restore/firmware limits/known
-  issues/driver version/status ke saath. AURA zones (onboard +
-  3 headers) aur 15 effects add hue.
+  issues/driver version/status. AURA zones (onboard + 3 headers) and
+  15 effects were added.
 - **Research catalog** (`data/research-catalog.json`): MSI, Gigabyte,
-  ASRock, ASUS dusre models, Corsair, Logitech, Razer, SteelSeries,
+  ASRock, other ASUS models, Corsair, Logitech, Razer, SteelSeries,
   HyperX, Cooler Master, NZXT, Lian Li, Thermaltake, DeepCool,
-  Kingston, TeamGroup, ADATA, Sapphire, PowerColor — 19 entries, sab
-  `UNKNOWN HARDWARE`. Brand support ko model support nahi likha.
-- **Detection engine** (`detection.hpp/.cpp`): HID enumerate, VID/PID
-  match, unknown HID = UNKNOWN HARDWARE, command kabhi nahi.
-- Stage 1 ke ownership/conflict rules barqarar: MSI Center samet kisi
-  vendor app ko terminate/disable/uninstall karne ka raasta code mein
-  hai hi nahi, bounded retries + driver isolation waisi hi.
+  Kingston, TeamGroup, ADATA, Sapphire, PowerColor — 19 entries, all
+  `UNKNOWN HARDWARE`. Brand support was not written up as model support.
+- **Detection engine** (`detection.hpp/.cpp`): HID enumeration, VID/PID
+  match, unknown HID = UNKNOWN HARDWARE, never sent a command.
+- Stage 1 ownership/conflict rules remain in force: there is no path in
+  the code at all to terminate/disable/uninstall any vendor app, including
+  MSI Center, and bounded retries + driver isolation are unchanged.
 - Docs: `docs/stage2-hardware.md`, `docs/keyboard-ms68-capture-plan.md`.
 - Version 0.2.0.
 
-## Tests (is machine par, asal run)
+## Tests (on this machine, actual run)
 - CMake configure + build: pass (g++ 13.3, C++20, -Wall -Wextra,
-  koi warning nahi).
-- Stage 1 unit tests: **28/28 pass** (regression nahi).
+  no warnings).
+- Stage 1 unit tests: **28/28 pass** (no regression).
 - Stage 2 unit tests: **31/31 pass** — AURA packet shape, firmware/
-  config parse, ghalat channel ginati reject, sirf selected header
-  likha gaya baaki untouched, unverified effect refuse, koi effect
-  tested claim nahi, mouse config parse/read, mouse write refuse,
-  keyboard command refuse, database 4 records, detection present/
-  unknown, RAM kabhi probe nahi, ownership gate (sirf AURA select
-  hota hai), research catalog sab UNKNOWN.
-- Mock transport sirf unit tests mein hai; ye hardware compatibility
-  ka saboot nahi hai.
+  config parse, incorrect channel count rejected, only the selected
+  header written with the rest untouched, unverified effect refused,
+  no effect claimed as tested, mouse config parse/read, mouse write
+  refused, keyboard command refused, database 4 records, detection
+  present/unknown, RAM never probed, ownership gate (only AURA can be
+  selected), research catalog all UNKNOWN.
+- The mock transport exists only in unit tests; it is not evidence of
+  hardware compatibility.
 
-## Kya baaki hai (sach, claim nahi)
-- Light gayi hai, PC band hai: asal hardware test nahi hua. AURA rang/
-  effect visual confirm, header ginati probe, mouse write test,
-  installer build aur Defender scan light aane ke baad PC par honge.
-- Windows HID transport ka code yahan compile nahi hua (Linux machine,
-  Windows headers nahi). PC par MSVC build se verify hoga; tab tak
-  Windows build claim nahi.
-- Qt6 UI build bhi PC par hoga (Stage 6 UI waisi hi baaki hai).
-- Keyboard protocol capture Dawood ke saamne hoga, waqt aadha din ya
-  zyada, nateeja pakka nahi.
-- RAM tabhi jab Dawood khud kahe.
-- Resource targets abhi claim nahi; benchmark Stage 10 mein.
+## What remains (the truth, not a claim)
+- Power is out and the PC is off: actual hardware testing has not
+  happened. The AURA colour/effect visual confirmation, header count
+  probe, mouse write test, installer build, and Defender scan will happen
+  on the PC after power returns.
+- The Windows HID transport code did not compile here (Linux machine,
+  no Windows headers). It will be verified with an MSVC build on the PC;
+  until then, no Windows build is claimed.
+- The Qt6 UI build will also happen on the PC (the Stage 6 UI remains
+  pending as it was).
+- Keyboard protocol capture will happen in Musa01's presence; it will
+  take half a day or more, and the outcome is not certain.
+- RAM only when Musa01 himself says so.
+- Resource targets are not claimed yet; benchmarking is in Stage 10.
 
-## Agla stage (approval par)
-Stage 3 — Device Selection System mukammal: select/deselect ka poora
-flow UI ke saath, Select All / category select, deselect par restore
-ya wazeh warning, hot-plug/disconnect recovery. (Buniyadi ownership
-gate Stage 1 se chal raha hai; Stage 3 usay mukammal product feature
-banayega.)
+## Next stage (on approval)
+Stage 3 — Device Selection System completed: the full select/deselect
+flow with UI, Select All / category select, restore or a clear warning
+on deselect, hot-plug/disconnect recovery. (The basic ownership gate has
+been running since Stage 1; Stage 3 will turn it into a complete product
+feature.)
 
-**Stage 2 yahan rukta hai. Stage 3 ki approval chahiye.**
+**Stage 2 stops here. Stage 3 approval is required.**
