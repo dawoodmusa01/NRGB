@@ -1,9 +1,12 @@
-// N/RGB — minimal dashboard UI (Dawood ka approved layout, photo wala).
-// Sidebar Home/Settings/About, top status bar, left Devices, right
-// Lighting Control. Is se zyada koi element nahi. Naam har jagah N/RGB.
-// Sachhai: RGB ON sirf asal CONTROL ACTIVE par, RAM/Keyboard/Mouse apni
-// asal status par, headers utne hi jitne detect hon, model naam kabhi nahi.
-// Qt6 build Dawood ke Windows PC par hota hai; core Qt ke baghair chalta hai.
+// N/RGB — Qt Widgets UI, Dawood ke index.html design par poora naya.
+// Design tokens exact: bg #0A0F1F, surface #111834, line #1D2547,
+// text #E7E9F4, muted #8890B0, accent #8B5CF6, radius 14, sidebar 220.
+// Pages: Home / Sync Center / Lighting Studio / Compatibility /
+// Settings / About. Purani UI khatam hai; core wiring (detection,
+// selection safety gate, apply, profiles, settings, tray) wahi hai jo
+// pehle thi — safety gate bypass nahi hota, unsupported/detected-only
+// hardware ko kabhi command nahi jata. RAM detected only hai, control
+// pending hai. Version 0.14.0.
 #include "urgb/aura_driver.hpp"
 #include "urgb/detection.hpp"
 #include "urgb/device_database.hpp"
@@ -11,54 +14,63 @@
 #include "urgb/profiles.hpp"
 #include "urgb/app_settings.hpp"
 #include "urgb/backend_registry.hpp"
+#include "urgb/ram_backend.hpp"
 #include "urgb/selection.hpp"
 #include "urgb/tray.hpp"
 #include "urgb/ui_model.hpp"
 
 #include <QAction>
 #include <QApplication>
-#include <QCloseEvent>
-#include <QCoreApplication>
-#include <QEvent>
-#include <QMenu>
-#include <QSystemTrayIcon>
 #include <QCheckBox>
+#include <QCloseEvent>
+#include <QColorDialog>
 #include <QComboBox>
+#include <QCoreApplication>
+#include <QEasingCurve>
+#include <QElapsedTimer>
+#include <QEnterEvent>
+#include <QEvent>
+#include <QFileDialog>
 #include <QFrame>
+#include <QGraphicsOpacityEffect>
+#include <QGridLayout>
 #include <QHBoxLayout>
+#include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
-#include <QMainWindow>
-#include <QFileDialog>
-#include <QInputDialog>
 #include <QListWidget>
+#include <QMainWindow>
+#include <QMenu>
 #include <QMessageBox>
-#include <QMouseEvent>
+#include <QPainter>
+#include <QPixmap>
+#include <QPropertyAnimation>
+#include <QPushButton>
 #include <QRegularExpression>
 #include <QResizeEvent>
+#include <QScreen>
 #include <QScrollArea>
 #include <QShortcut>
-#include <QSpinBox>
-#include <QTimer>
-#include <QPainter>
 #include <QSignalBlocker>
-#include <QPixmap>
-#include <QPushButton>
-#include <QScreen>
 #include <QSlider>
+#include <QSpinBox>
 #include <QStackedWidget>
+#include <QStringList>
+#include <QStyle>
+#include <QSystemTrayIcon>
+#include <QTimer>
 #include <QVBoxLayout>
 #include <QWidget>
 #include <algorithm>
-#include <cmath>
-#include <filesystem>
 #include <cctype>
+#include <cmath>
 #include <ctime>
-#include <map>
+#include <filesystem>
 #include <fstream>
 #include <functional>
-#include <set>
+#include <map>
 #include <memory>
+#include <set>
 #include <utility>
 #include <vector>
 
@@ -66,234 +78,343 @@ using namespace urgb;
 
 namespace {
 
+// ---- Design tokens (index.html :root, exact) -------------------------
+// --bg:#0A0F1F  --surface:#111834  --line:#1D2547  --text:#E7E9F4
+// --muted:#8890B0  --accent:#8B5CF6  --radius:14px
 const char* kStyle = R"(
-* { font-family: "Segoe UI"; }
-QMainWindow, QWidget#root { background: #0a0f1f; }
-QWidget { color: #e7e9f4; }
-QLabel { color: #e7e9f4; background: transparent; }
-QLabel#muted { color: #8890b0; font-size: 12px; }
-QLabel#title { font-size: 23px; font-weight: 750; letter-spacing: 0.4px; }
-QLabel#cardTitle { font-size: 17px; font-weight: 700; color: #f5f6ff; }
-QLabel#big { font-size: 25px; font-weight: 750; color: #ffffff; }
-QLabel#rgbOn { color: #34d399; font-size: 11px; font-weight: 700; }
-QLabel#rgbOff { color: #a0abc6; font-size: 11px; }
-QFrame#card { background: #111834; border: 1px solid #1d2547; border-radius: 14px; }
+* { font-family: Geist, "Segoe UI", system-ui, sans-serif; font-size: 14px; }
+QMainWindow, QWidget#root { background: #0A0F1F; }
+QWidget { color: #E7E9F4; }
+QLabel { color: #E7E9F4; background: transparent; }
+QLabel#muted { color: #8890B0; font-size: 12px; }
+QLabel#mono { color: #8890B0; font-size: 12px;
+    font-family: "Geist Mono", Consolas, monospace; }
+QLabel#h1 { font-size: 22px; font-weight: 600; color: #E7E9F4; }
+QLabel#brand { font-size: 16px; font-weight: 700; color: #E7E9F4; }
+QLabel#cardTitle { font-size: 15px; font-weight: 500; color: #E7E9F4; }
+QLabel#panelTitle { font-size: 15px; font-weight: 500; color: #E7E9F4; }
+QLabel#fieldLabel { color: #8890B0; font-size: 12px; }
+QLabel#tag { color: #8890B0; font-size: 11px; border: 1px solid #1D2547;
+    border-radius: 999px; padding: 3px 8px; }
+QLabel#tagOk { color: #34D399; font-size: 11px;
+    border: 1px solid rgba(52,211,153,0.3); border-radius: 999px;
+    padding: 3px 8px; }
+QFrame#card, QFrame#panel, QFrame#stripCard, QFrame#listCard {
+    background: #111834; border: 1px solid #1D2547; border-radius: 14px; }
+QFrame#cardDisabled { background: #0D1226; border: 1px solid #1D2547;
+    border-radius: 14px; }
+QFrame#cardDisabled QLabel { color: #6E748C; }
+QFrame#sideFoot { border: 1px solid #1D2547; border-radius: 12px;
+    background: transparent; }
+QFrame#masterPill { background: #111834; border: 1px solid #1D2547;
+    border-radius: 999px; }
+QWidget#sidebar { background: #0A0F1F; border-right: 1px solid #1D2547; }
 QPushButton#nav { background: transparent; border: 1px solid transparent;
-    border-radius: 10px; color: #9ba7c5; text-align: left;
-    padding: 13px 15px; font-size: 14px; font-weight: 600; }
-QPushButton#nav:hover { background: #151f36; color: #f5f6ff; }
-QPushButton#nav:checked { background: #201b3f; border: 1px solid #201b3f;
-    color: #ffffff; font-weight: 700; }
-QComboBox { background: #0a0f1f; color: #f1f3ff; border: 1px solid #2a3654;
-    border-radius: 9px; padding: 9px 12px; min-height: 20px; font-size: 13px; }
-QComboBox:hover { border-color: #7770e8; }
+    border-radius: 10px; color: #8890B0; text-align: left;
+    padding: 9px 12px; font-size: 14px; }
+QPushButton#nav:hover { background: rgba(255,255,255,0.03); color: #E7E9F4; }
+QPushButton#nav:checked { background: rgba(139,92,246,0.12);
+    color: #E7E9F4; }
+QPushButton#nav:focus { border: 1px solid #8B5CF6; }
+QComboBox { background: #0A0F1F; color: #E7E9F4;
+    border: 1px solid #1D2547; border-radius: 10px; padding: 10px 12px;
+    min-height: 18px; }
+QComboBox:hover { border-color: #8B5CF6; }
+QComboBox:focus { border-color: #8B5CF6; }
 QComboBox::drop-down { border: 0; width: 24px; }
-QComboBox QAbstractItemView { background: #111a2e; color: #e7e9f4;
-    selection-background-color: #38376e; border: 1px solid #303b5a; }
-QSlider::groove:horizontal { height: 6px; border-radius: 3px; background: #1d2547; }
+QComboBox QAbstractItemView { background: #111834; color: #E7E9F4;
+    selection-background-color: rgba(139,92,246,0.25);
+    border: 1px solid #1D2547; border-radius: 10px; }
+QSlider::groove:horizontal { height: 6px; border-radius: 3px;
+    background: #1D2547; }
 QSlider::sub-page:horizontal { height: 6px; border-radius: 3px;
-    background: #8b5cf6; }
-QSlider::handle:horizontal { width: 17px; height: 17px; margin: -6px 0;
-    border-radius: 8px; background: #f3f2ff; border: 2px solid #8b5cf6; }
-QCheckBox { color: #b6c0d9; spacing: 8px; font-size: 12px; }
+    background: #8B5CF6; }
+QSlider::handle:horizontal { width: 16px; height: 16px; margin: -5px 0;
+    border-radius: 8px; background: #E7E9F4; border: 3px solid #8B5CF6; }
+QSlider::handle:horizontal:hover { width: 18px; height: 18px;
+    margin: -6px 0; border-radius: 9px; }
+QSlider:focus { border: 1px solid #8B5CF6; border-radius: 8px; }
+QCheckBox { color: #E7E9F4; spacing: 8px; font-size: 13px;
+    background: transparent; }
 QCheckBox::indicator { width: 17px; height: 17px; border-radius: 5px;
-    border: 1px solid #435171; background: #0a0f1f; }
-QCheckBox::indicator:checked { background: #8b5cf6; border-color: #8b5cf6; }
-QCheckBox::indicator:indeterminate { background: #4a4480; border-color: #8b5cf6; }
-QSpinBox { background: #0a0f1f; color: #f1f3ff; border: 1px solid #2a3654;
-    border-radius: 8px; padding: 4px 6px; font-size: 12px; }
-QListWidget { background: #111834; color: #c9cdea; border: 1px solid #1d2547;
-    border-radius: 11px; font-size: 12px; }
+    border: 1px solid #1D2547; background: #0A0F1F; }
+QCheckBox::indicator:hover { border-color: #8B5CF6; }
+QCheckBox::indicator:checked { background: #8B5CF6;
+    border-color: #8B5CF6; }
+QCheckBox::indicator:indeterminate { background: rgba(139,92,246,0.45);
+    border-color: #8B5CF6; }
+QCheckBox:disabled { color: #6E748C; }
+QSpinBox { background: #0A0F1F; color: #E7E9F4;
+    border: 1px solid #1D2547; border-radius: 8px; padding: 4px 6px;
+    font-size: 12px; }
+QSpinBox:hover, QSpinBox:focus { border-color: #8B5CF6; }
+QSpinBox:disabled { color: #6E748C; }
+QListWidget { background: #111834; color: #E7E9F4;
+    border: 1px solid #1D2547; border-radius: 14px; font-size: 12px; }
 QScrollArea { background: transparent; border: 0; }
+QScrollArea > QWidget > QWidget { background: transparent; }
 QScrollBar:vertical { background: transparent; width: 8px; }
-QScrollBar::handle:vertical { background: #354361; border-radius: 4px; }
+QScrollBar::handle:vertical { background: #1D2547; border-radius: 4px; }
+QScrollBar::handle:vertical:hover { background: #8B5CF6; }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
-QPushButton { background: #222b45; color: #f2f4ff; border: 1px solid #354361;
-    border-radius: 8px; padding: 8px 12px; font-weight: 600; }
-QPushButton:hover { background: #2d3858; border-color: #7770e8; }
-QPushButton:pressed { background: #191f35; }
-QPushButton:disabled { color: #64708c; background: #151d30; border-color: #27324a; }
-QWidget#sidebar { background: #0a0f1f; border-right: 1px solid #1d2547; }
-QFrame#deviceRow { background: #111834; border: 1px solid #1d2547; border-radius: 11px; }
-QFrame#deviceRowGray { background: #0d1226; border: 1px solid #1d2547; border-radius: 11px; color: #6e748c; }
-QFrame#deviceRowGray QLabel { color: #6e748c; }
-QLabel#sectionEyebrow { color: #8e98b7; font-size: 10px; font-weight: 700; }
-QToolTip { background: #18233b; color: #f4f5ff; border: 1px solid #3a4667; padding: 6px; }
-QLineEdit { background: #0a0f1f; color: #f1f3ff; border: 1px solid #2a3654;
-    border-radius: 8px; padding: 5px 8px; font-size: 12px; }
-QLineEdit:focus { border-color: #b18cff; }
-QPushButton:focus, QComboBox:focus, QCheckBox:focus { border-color: #b18cff; }
+QPushButton { background: #111834; color: #E7E9F4;
+    border: 1px solid #1D2547; border-radius: 10px; padding: 8px 12px; }
+QPushButton:hover { border-color: #8B5CF6; }
+QPushButton:pressed { background: #0A0F1F; }
+QPushButton:disabled { color: #6E748C; background: #0D1226; }
+QPushButton#apply { background: #8B5CF6; color: #0A0F1F; border: 0;
+    border-radius: 10px; padding: 11px; font-weight: 600; }
+QPushButton#apply:hover { background: #9D74F8; }
+QPushButton#apply:pressed { background: #7C4DEB; }
+QPushButton#apply:focus { border: 2px solid #E7E9F4; }
+QLineEdit { background: #0A0F1F; color: #E7E9F4;
+    border: 1px solid #1D2547; border-radius: 10px; padding: 8px 10px;
+    font-family: "Geist Mono", Consolas, monospace; font-size: 12px; }
+QLineEdit:hover, QLineEdit:focus { border-color: #8B5CF6; }
+QToolTip { background: #111834; color: #E7E9F4;
+    border: 1px solid #1D2547; padding: 6px; }
 )";
 
+// Toggle: design 38x22, knob 16, travel 16. Knob smooth slide karta hai
+// (chhota QTimer sirf animation ke doran), hover par track halka hota hai.
 class ToggleSwitch : public QCheckBox {
 public:
     explicit ToggleSwitch(QWidget* parent = nullptr) : QCheckBox(parent) {
-        setFixedSize(52, 28);
+        setFixedSize(38, 22);
         setCursor(Qt::PointingHandCursor);
+        animTimer_.setInterval(16);
+        QObject::connect(&animTimer_, &QTimer::timeout, this, [this] {
+            double target = isChecked() ? 1.0 : 0.0;
+            double step = 0.14;  // ~0.2s ease-out-ish slide
+            if (knob_ < target) knob_ = std::min(target, knob_ + step);
+            else knob_ = std::max(target, knob_ - step);
+            if (knob_ == target) animTimer_.stop();
+            update();
+        });
     }
 protected:
-    void paintEvent(QPaintEvent*) override {
-        QPainter p(this);
-        p.setRenderHint(QPainter::Antialiasing);
-        QColor track = !isEnabled() ? QColor("#232b45")
-                       : isChecked() ? QColor("#8b5cf6")
-                                     : QColor("#2a3157");
-        p.setBrush(track);
-        p.setPen(hasFocus() ? QPen(QColor("#b18cff"), 2) : Qt::NoPen);
-        p.drawRoundedRect(rect().adjusted(1, 3, -1, -3), 11, 11);
-        p.setPen(Qt::NoPen);
-        p.setBrush(isEnabled() ? QColor("#ffffff") : QColor("#8890b0"));
-        p.drawEllipse(isChecked() ? width() - 25 : 3, 4, 20, 20);
-    }
-};
-
-class RainbowBar : public QWidget {
-public:
-    explicit RainbowBar(QWidget* parent = nullptr) : QWidget(parent) {
-        setFixedHeight(34);
-        setCursor(Qt::PointingHandCursor);
-    }
-    RgbColor color() const {
-        QColor c = QColor::fromHsvF(hue_, 1.0, 1.0);
-        return {(uint8_t)c.red(), (uint8_t)c.green(), (uint8_t)c.blue()};
-    }
-    std::function<void()> onChange;
-    void setHue(double h) { hue_ = std::clamp(h, 0.0, 1.0); update(); }
-    double hue() const { return hue_; }
-protected:
-    void paintEvent(QPaintEvent*) override {
-        QPainter p(this);
-        p.setRenderHint(QPainter::Antialiasing);
-        QLinearGradient g(0, 0, width(), 0);
-        for (int i = 0; i <= 6; ++i)
-            g.setColorAt(i / 6.0, QColor::fromHsvF(i / 6.0, 1.0, 1.0));
-        p.setBrush(g);
-        p.setPen(Qt::NoPen);
-        p.drawRoundedRect(rect(), 10, 10);
-        int x = (int)(hue_ * std::max(0, width() - 28));
-        p.setBrush(Qt::NoBrush);
-        p.setPen(QPen(Qt::white, 3));
-        p.drawEllipse(x, 3, 28, 28);
-    }
-    void mousePressEvent(QMouseEvent* e) override { pick(e); }
-    void mouseMoveEvent(QMouseEvent* e) override { if (e->buttons()) pick(e); }
-private:
-    void pick(QMouseEvent* e) {
-        // Inverse of the knob drawing: knob centre follows cursor.
-        hue_ = std::clamp((e->position().x() - 14) /
-                              std::max(1, width() - 28),
-                          0.0, 1.0);
+    void checkStateSet() override {
+        QCheckBox::checkStateSet();
+        animTimer_.start();
         update();
-        if (onChange) onChange();
     }
-    double hue_ = 0.75;
+    void enterEvent(QEnterEvent* e) override {
+        hover_ = true; update(); QCheckBox::enterEvent(e);
+    }
+    void leaveEvent(QEvent* e) override {
+        hover_ = false; update(); QCheckBox::leaveEvent(e);
+    }
+    void paintEvent(QPaintEvent*) override {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        QColor off("#1D2547"), on("#8B5CF6");
+        if (!isEnabled()) { off = QColor("#161C36"); on = QColor("#3A3358"); }
+        else if (hover_) { off = QColor("#27315C"); on = QColor("#9D74F8"); }
+        QColor track = QColor(
+            (int)(off.red() + (on.red() - off.red()) * knob_),
+            (int)(off.green() + (on.green() - off.green()) * knob_),
+            (int)(off.blue() + (on.blue() - off.blue()) * knob_));
+        p.setBrush(track);
+        p.setPen(hasFocus() ? QPen(QColor("#8B5CF6"), 2) : Qt::NoPen);
+        p.drawRoundedRect(rect().adjusted(1, 1, -1, -1), 11, 11);
+        p.setPen(Qt::NoPen);
+        p.setBrush(isEnabled() ? QColor("#E7E9F4") : QColor("#8890B0"));
+        double x = 3 + knob_ * 16;
+        p.drawEllipse(QRectF(x, 3, 16, 16));
+    }
+private:
+    double knob_ = 0.0;
+    bool hover_ = false;
+    QTimer animTimer_;
 };
 
-void drawNLogo(QPainter& p, const QRectF& r) {
-    QLinearGradient g(r.left(), r.bottom(), r.right(), r.top());
-    g.setColorAt(0, QColor("#22c3ee"));
-    g.setColorAt(1, QColor("#8b5cff"));
-    QPen pen(QBrush(g), std::max(3.0, r.width() * 0.14));
-    pen.setCapStyle(Qt::RoundCap);
-    p.setPen(pen);
-    p.setBrush(Qt::NoBrush);
-    double inset = pen.widthF() / 2 + 1;
-    QPointF tl(r.left() + inset, r.top() + inset);
-    QPointF bl(r.left() + inset, r.bottom() - inset);
-    QPointF tr(r.right() - inset, r.top() + inset);
-    QPointF br(r.right() - inset, r.bottom() - inset);
-    p.drawLine(bl, tl);
-    p.drawLine(tl, br);
-    p.drawLine(br, tr);
-}
-QPixmap nLogo() {
-    QPixmap pm(44, 44);
-    pm.fill(Qt::transparent);
-    QPainter p(&pm);
-    p.setRenderHint(QPainter::Antialiasing);
-    drawNLogo(p, QRectF(2, 2, 40, 40));
-    return pm;
-}
+// Live preview strip: 36 LEDs, design wala LED engine (rainbow / static /
+// breathing / cycle / comet / strobe), brightness + speed ke saath.
+// Master off par strip dim ho jati hai. Sirf preview hai — kuch send
+// nahi hota. Ek shared ~60fps QTimer dono strips ko advance karta hai.
+class LedStrip : public QWidget {
+public:
+    explicit LedStrip(QWidget* parent = nullptr) : QWidget(parent) {
+        setFixedHeight(34);
+        setToolTip("Live preview of the chosen effect. "
+                   "Preview only - nothing is sent.");
+    }
+    void setEffect(const QString& key) { effect_ = key; }
+    void setColor(const QColor& c) { color_ = c; }
+    void setBrightness(int v) { brightness_ = std::clamp(v, 0, 100); }
+    void setSpeed(int v) { speed_ = std::clamp(v, 1, 100); }
+    void setMaster(bool on) { master_ = on; }
+    void advance(double dt) {
+        t_ += dt * (0.2 + speed_ / 25.0);
+        update();
+    }
+protected:
+    void paintEvent(QPaintEvent*) override {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        const int n = 36;
+        const double gap = 5.0;
+        double w = (width() - gap * (n - 1)) / n;
+        double b = (master_ ? brightness_ / 100.0
+                            : brightness_ / 100.0 * 0.06);
+        for (int i = 0; i < n; ++i) {
+            QColor c = color_;
+            double k = 1.0;
+            if (effect_ == "rainbow")
+                c = QColor::fromHslF(
+                    std::fmod(i * 10 + t_ * 60, 360.0) / 360.0, 0.85, 0.58);
+            else if (effect_ == "cycle")
+                c = QColor::fromHslF(
+                    std::fmod(t_ * 40, 360.0) / 360.0, 0.85, 0.58);
+            else if (effect_ == "breathing")
+                k = 0.15 + 0.85 * (0.5 + 0.5 * std::sin(t_ * 2));
+            else if (effect_ == "comet") {
+                double head = std::fmod(t_ * 12, (double)n);
+                double d = std::fmod(head - i + n, (double)n);
+                k = d < 8 ? std::pow(1 - d / 8, 2) : 0.04;
+            } else if (effect_ == "strobe")
+                k = std::sin(t_ * 10) > 0.6 ? 1.0 : 0.03;
+            double m = b * k;
+            QRectF r(i * (w + gap), 0, w, height());
+            if (m > 0.3) {  // glow, design box-shadow jaisa
+                QColor glow = c;
+                glow.setAlphaF(0.35 * m);
+                p.setPen(Qt::NoPen);
+                p.setBrush(glow);
+                p.drawRoundedRect(r.adjusted(-3, -3, 3, 3), 6, 6);
+            }
+            QColor led((int)(c.red() * m), (int)(c.green() * m),
+                       (int)(c.blue() * m));
+            if (m < 0.02) led = QColor("#141A33");
+            p.setPen(Qt::NoPen);
+            p.setBrush(led);
+            p.drawRoundedRect(r, 4, 4);
+        }
+    }
+private:
+    QString effect_ = "rainbow";
+    QColor color_ = QColor("#8B5CF6");
+    int brightness_ = 80;
+    int speed_ = 50;
+    bool master_ = true;
+    double t_ = 0.0;
+};
 
-// Professional drawn icons (one consistent style, no emoji/glyphs).
-// Home = filled house, Settings = proper gear, About = info circle;
-// devices = chip / header pins / keyboard / mouse, pehchanne walay.
-QPixmap navIcon(int kind, const QColor& color) {
+// Brand logo: design .logo — 28x28 accent rounded square, dark "N".
+QPixmap nLogo() {
     QPixmap pm(28, 28);
     pm.fill(Qt::transparent);
     QPainter p(&pm);
     p.setRenderHint(QPainter::Antialiasing);
-    if (kind == 0) {  // Home
+    p.setPen(Qt::NoPen);
+    p.setBrush(QColor("#8B5CF6"));
+    p.drawRoundedRect(QRectF(0, 0, 28, 28), 8, 8);
+    p.setPen(QColor("#0A0F1F"));
+    QFont f = p.font();
+    f.setBold(true);
+    f.setPixelSize(13);
+    p.setFont(f);
+    p.drawText(QRectF(0, 0, 28, 28), Qt::AlignCenter, "N");
+    return pm;
+}
+
+// Nav icons, design ke SVG paths ki tarz par stroke style mein:
+// 0 Home, 1 Sync Center, 2 Lighting Studio, 3 Compatibility,
+// 4 Settings, 5 About.
+QPixmap navIcon(int kind, const QColor& color) {
+    QPixmap pm(18, 18);
+    pm.fill(Qt::transparent);
+    QPainter p(&pm);
+    p.setRenderHint(QPainter::Antialiasing);
+    QPen pen(color, 1.5);
+    pen.setCapStyle(Qt::RoundCap);
+    pen.setJoinStyle(Qt::RoundJoin);
+    p.setPen(pen);
+    p.setBrush(Qt::NoBrush);
+    if (kind == 0) {  // home
         QPolygonF house;
-        house << QPointF(14, 3) << QPointF(25, 13) << QPointF(22, 13)
-              << QPointF(22, 24) << QPointF(6, 24) << QPointF(6, 13)
-              << QPointF(3, 13);
-        p.setPen(Qt::NoPen); p.setBrush(color); p.drawPolygon(house);
-        p.setBrush(QColor("#1a1440"));
-        p.drawRoundedRect(QRectF(11, 16, 6, 8), 2.5, 2.5);
-    } else if (kind == 1) {  // Settings gear
-        QPolygonF gear;
-        for (int i = 0; i < 32; ++i) {
-            double ang = 3.14159265 * i / 16 - 3.14159265 / 2;
-            double r = (i % 4 == 0 || i % 4 == 1) ? 12.2 : 9.2;
-            gear << QPointF(14 + r * std::cos(ang), 14 + r * std::sin(ang));
+        house << QPointF(2, 8) << QPointF(9, 2.5) << QPointF(16, 8)
+              << QPointF(15, 8) << QPointF(15, 15.5) << QPointF(11, 15.5)
+              << QPointF(11, 11) << QPointF(7, 11) << QPointF(7, 15.5)
+              << QPointF(3, 15.5) << QPointF(3, 8);
+        p.drawPolygon(house);
+    } else if (kind == 1) {  // sync arrows
+        p.drawArc(QRectF(3, 3, 12, 12), 40 * 16, 230 * 16);
+        p.drawArc(QRectF(3, 3, 12, 12), 220 * 16, 230 * 16);
+        p.drawLine(QPointF(15, 2.5), QPointF(15, 6));
+        p.drawLine(QPointF(15, 6), QPointF(11.5, 6));
+        p.drawLine(QPointF(3, 15.5), QPointF(3, 12));
+        p.drawLine(QPointF(3, 12), QPointF(6.5, 12));
+    } else if (kind == 2) {  // bulb
+        p.drawEllipse(QRectF(4.5, 2, 9, 9));
+        p.drawLine(QPointF(7, 13.5), QPointF(11, 13.5));
+        p.drawLine(QPointF(7.5, 16), QPointF(10.5, 16));
+    } else if (kind == 3) {  // shield + check
+        QPolygonF shield;
+        shield << QPointF(9, 2) << QPointF(15, 4.5) << QPointF(15, 9)
+               << QPointF(9, 16) << QPointF(3, 9) << QPointF(3, 4.5);
+        p.drawPolygon(shield);
+        p.drawLine(QPointF(6.5, 9), QPointF(8.5, 11));
+        p.drawLine(QPointF(8.5, 11), QPointF(12, 7));
+    } else if (kind == 4) {  // gear
+        for (int i = 0; i < 8; ++i) {
+            double a = 3.14159265 * i / 4;
+            p.drawLine(QPointF(9 + 5.2 * std::cos(a), 9 + 5.2 * std::sin(a)),
+                       QPointF(9 + 7.4 * std::cos(a), 9 + 7.4 * std::sin(a)));
         }
-        p.setPen(Qt::NoPen); p.setBrush(color); p.drawPolygon(gear);
-        p.setBrush(QColor("#1a1440")); p.drawEllipse(QPointF(14, 14), 5.4, 5.4);
-        p.setBrush(color); p.drawEllipse(QPointF(14, 14), 2.6, 2.6);
-    } else {  // About
-        p.setPen(QPen(color, 2.6)); p.setBrush(Qt::NoBrush);
-        p.drawEllipse(QPointF(14, 14), 10.5, 10.5);
-        p.setPen(Qt::NoPen); p.setBrush(color);
-        p.drawEllipse(QPointF(14, 9), 1.8, 1.8);
-        p.drawRoundedRect(QRectF(12.4, 13, 3.2, 7), 1.6, 1.6);
+        p.drawEllipse(QPointF(9, 9), 4.6, 4.6);
+        p.drawEllipse(QPointF(9, 9), 1.8, 1.8);
+    } else {  // info
+        p.drawEllipse(QPointF(9, 9), 7, 7);
+        p.setBrush(color);
+        p.setPen(Qt::NoPen);
+        p.drawEllipse(QPointF(9, 5.8), 1.1, 1.1);
+        p.setPen(pen);
+        p.drawLine(QPointF(9, 8.5), QPointF(9, 12.5));
     }
     return pm;
 }
 
-QPixmap deviceIcon(const std::string& category, const QColor& color) {
-    QPixmap pm(40, 40);
+// Device card icons (design icons): motherboard chip, ARGB lines,
+// RAM stick, peripherals keyboard.
+QPixmap deviceIcon(const QString& kind, const QColor& color) {
+    QPixmap pm(18, 18);
     pm.fill(Qt::transparent);
     QPainter p(&pm);
     p.setRenderHint(QPainter::Antialiasing);
-    QPen pen(color, 2.6); pen.setCapStyle(Qt::RoundCap);
-    p.setPen(pen); p.setBrush(Qt::NoBrush);
-    if (category == "motherboard") {  // chip with pins
-        for (int i = -2; i <= 2; ++i) {
-            double o = 20 + i * 5.2;
-            p.drawLine(QPointF(o, 4), QPointF(o, 10));
-            p.drawLine(QPointF(o, 30), QPointF(o, 36));
-            p.drawLine(QPointF(4, o), QPointF(10, o));
-            p.drawLine(QPointF(30, o), QPointF(36, o));
+    QPen pen(color, 1.5);
+    pen.setCapStyle(Qt::RoundCap);
+    p.setPen(pen);
+    p.setBrush(Qt::NoBrush);
+    if (kind == "motherboard") {
+        p.drawRoundedRect(QRectF(4, 4, 10, 10), 2, 2);
+        p.drawRoundedRect(QRectF(7, 7, 4, 4), 1, 1);
+        for (double o : {6.5, 9.0, 11.5}) {
+            p.drawLine(QPointF(o, 1.5), QPointF(o, 4));
+            p.drawLine(QPointF(o, 14), QPointF(o, 16.5));
+            p.drawLine(QPointF(1.5, o), QPointF(4, o));
+            p.drawLine(QPointF(14, o), QPointF(16.5, o));
         }
-        p.drawRoundedRect(QRectF(10, 10, 20, 20), 3, 3);
-        p.setBrush(color); p.setPen(Qt::NoPen);
-        p.drawRoundedRect(QRectF(15.5, 15.5, 9, 9), 2, 2);
-    } else if (category == "argb-header") {  // connector + 3 pins
-        for (int i = -1; i <= 1; ++i) {
-            double x = 20 + i * 8;
-            p.drawLine(QPointF(x, 5), QPointF(x, 17));
-            p.setBrush(color); p.setPen(Qt::NoPen);
-            p.drawEllipse(QPointF(x, 24), 2.4, 2.4);
-            p.setPen(pen); p.setBrush(Qt::NoBrush);
+    } else if (kind == "argb") {
+        for (double y : {4.5, 9.0, 13.5}) {
+            p.drawLine(QPointF(5, y), QPointF(16, y));
+            p.setBrush(color);
+            p.drawEllipse(QPointF(3, y), 1.2, 1.2);
+            p.setBrush(Qt::NoBrush);
         }
-        p.drawRoundedRect(QRectF(7, 17, 26, 13), 3, 3);
-    } else if (category == "keyboard") {
-        p.drawRoundedRect(QRectF(3, 10, 34, 20), 4, 4);
-        p.setBrush(color); p.setPen(Qt::NoPen);
-        for (double yy : {15.5, 20.5})
-            for (int i = 0; i < 5; ++i)
-                p.drawRoundedRect(QRectF(7 + i * 6 - 2, yy - 1.7, 4, 3.4), 1, 1);
-        p.drawRoundedRect(QRectF(12, 24.5, 16, 3), 1.5, 1.5);
-    } else if (category == "mouse") {
-        p.drawRoundedRect(QRectF(11, 4, 18, 32), 9, 9);
-        p.drawLine(QPointF(20, 4), QPointF(20, 14));
-        p.setBrush(color); p.setPen(Qt::NoPen);
-        p.drawRoundedRect(QRectF(18, 8, 4, 6), 2, 2);
-    } else {  // generic device: rounded square + dot
-        p.drawRoundedRect(QRectF(8, 8, 24, 24), 6, 6);
-        p.setBrush(color); p.setPen(Qt::NoPen);
-        p.drawEllipse(QPointF(20, 20), 4, 4);
+    } else if (kind == "ram") {
+        p.drawRoundedRect(QRectF(1.5, 5, 15, 7), 1, 1);
+        for (double x : {5.0, 8.0, 11.0, 14.0}) {
+            p.drawLine(QPointF(x, 7.5), QPointF(x, 9.5));
+            p.drawLine(QPointF(x, 12), QPointF(x, 14.5));
+        }
+    } else {  // peripherals: keyboard
+        p.drawRoundedRect(QRectF(1.5, 4.5, 15, 9), 2, 2);
+        p.setBrush(color);
+        p.setPen(Qt::NoPen);
+        for (double x : {4.5, 7.5, 10.5, 13.5})
+            p.drawEllipse(QPointF(x, 7.5), 0.9, 0.9);
+        p.drawRoundedRect(QRectF(5.5, 10.5, 7, 1.6), 0.8, 0.8);
     }
     return pm;
 }
@@ -308,9 +429,9 @@ public:
 protected:
     void resizeEvent(QResizeEvent* e) override {
         QMainWindow::resizeEvent(e);
-        // Responsive auto-scaling both ways: the whole stylesheet
-        // (fonts, padding, radii) scales with the window around
-        // the 1280x820 design size, clamped so text stays readable.
+        // Responsive auto-scaling: stylesheet (fonts, padding, radii)
+        // window ke saath scale hoti hai, design size 1280x820 par
+        // exact values (sidebar 220, radius 14) rehte hain.
         double scale = std::clamp(
             std::min(width() / 1280.0, height() / 820.0), 0.82, 1.28);
         if (std::fabs(scale - lastScale_) < 0.02) return;
@@ -332,7 +453,7 @@ protected:
         scaled += style.mid(pos);
         setStyleSheet(scaled);
         if (sidebarWidget)
-            sidebarWidget->setFixedWidth((int)std::lround(204 * scale));
+            sidebarWidget->setFixedWidth((int)std::lround(220 * scale));
     }
     double lastScale_ = 1.0;
     void changeEvent(QEvent* e) override {
@@ -340,7 +461,6 @@ protected:
         if (e->type() == QEvent::WindowStateChange && isMinimized() &&
             onMinimize(settings, trayAvailable) ==
                 TrayWindowAction::HideToTray) {
-            // Taskbar se gayab, tray mein halki chalti rahe.
             QMetaObject::invokeMethod(this, [this] { hide(); },
                                       Qt::QueuedConnection);
         }
@@ -361,17 +481,27 @@ QIcon trayIconFor(TrayState state) {
     pm.fill(Qt::transparent);
     QPainter p(&pm);
     p.setRenderHint(QPainter::Antialiasing);
-    drawNLogo(p, QRectF(8, 6, 48, 48));
-    // Halat wala rang ka nuqta: hara chal raha, narangi safe mode, surkh band.
+    p.setPen(Qt::NoPen);
+    p.setBrush(QColor("#8B5CF6"));
+    p.drawRoundedRect(QRectF(6, 6, 52, 52), 14, 14);
+    p.setPen(QColor("#0A0F1F"));
+    QFont f = p.font();
+    f.setBold(true);
+    f.setPixelSize(30);
+    p.setFont(f);
+    p.drawText(QRectF(6, 6, 52, 52), Qt::AlignCenter, "N");
     p.setPen(Qt::NoPen);
     p.setBrush(QColor(trayStateColorHex(state)));
-    p.drawEllipse(QPointF(50, 50), 11, 11);
+    p.drawEllipse(QPointF(50, 50), 10, 10);
     return QIcon(pm);
 }
 
 std::string effectLabel(const std::string& name) {
     if (name == "off") return "Off (lights off)";
     if (name == "direct") return "Direct (per-LED)";
+    if (name == "spectrum-cycle") return "Color Cycle";
+    if (name == "chase") return "Comet";
+    if (name == "flashing") return "Strobe";
     std::string out;
     bool cap = true;
     for (char c : name) {
@@ -382,6 +512,20 @@ std::string effectLabel(const std::string& name) {
         }
     }
     return out;
+}
+// Core effect -> preview strip effect (design ke 6 modes).
+QString previewKeyFor(const std::string& coreEffect) {
+    if (coreEffect == "static" || coreEffect == "direct") return "static";
+    if (coreEffect == "breathing" ||
+        coreEffect == "spectrum-breathing") return "breathing";
+    if (coreEffect == "spectrum-cycle") return "cycle";
+    if (coreEffect == "chase" || coreEffect == "chase-fade" ||
+        coreEffect == "spectrum-chase" ||
+        coreEffect == "spectrum-chase-fade" ||
+        coreEffect == "chase-rainbow") return "comet";
+    if (coreEffect == "flashing" ||
+        coreEffect == "random-flicker") return "strobe";
+    return "rainbow";
 }
 // Core errors are partly Roman Urdu; the screen is English only.
 std::string englishReason(const std::string& raw) {
@@ -407,13 +551,21 @@ std::string englishReason(const std::string& raw) {
     if (has("unknown effect"))
         return "This effect cannot be stored in a profile yet, so "
                "the profile was not saved.";
-    if (has("nahi mila")) return "That profile was not found.";
     bool urdu = has(" nahi") || has(" hai") || has(" karo") ||
                 has(" gaya") || has(" mein");
     if (!urdu && !raw.empty()) return raw;
     return "The action failed. Nothing was sent.";
 }
 
+// Layout recursively saaf karo; widgets deleteLater se jate hain taake
+// signal bhej raha widget refresh ke doran zinda rahe.
+void clearLayout(QLayout* layout) {
+    while (auto* item = layout->takeAt(0)) {
+        if (item->layout()) clearLayout(item->layout());
+        if (item->widget()) item->widget()->deleteLater();
+        delete item;
+    }
+}
 struct App {
     Logger logger;
     DeviceDatabase database;
@@ -480,6 +632,8 @@ struct App {
     App() {
         drivers.addDriver(aura);
         settings.effect = "rainbow";
+        settings.brightness = 80;  // design default: Rainbow Wave · 80%
+        settings.speed = 50;
         // Database beside the EXE first (not only the working
         // directory), with the same embedded verified records the
         // Win32 app uses when no file is present. RAM absent.
@@ -574,9 +728,8 @@ int main(int argc, char** argv) {
     app.setStyleSheet(kStyle);
     App core;
 
-    // Settings: startup/tray OPTIONAL hai, sab default OFF (Dawood ka
-    // order). Install honay se kuch khud on nahi hota; jo user
-    // Settings mein tick kare sirf wahi hota hai.
+    // Settings: startup/tray/background OPTIONAL hai, sab default OFF
+    // (Dawood ka order). Install honay se kuch khud on nahi hota.
     AppSettingsManager settingsManager(
         std::filesystem::path(QCoreApplication::applicationDirPath().toStdString()) /
         "nrgb-settings.json");
@@ -601,11 +754,7 @@ int main(int argc, char** argv) {
     }
     bool minimizedFlag = app.arguments().contains("--minimized");
     // Registry sirf tab chhedo jab user pehle Settings mein apni
-    // pasand save kar chuka ho. Pehli dafa (defaults) installer ke
-    // checkbox wali pasand barqarar rehti hai — default OFF honay ki
-    // wajah se installer ki tick ki hui entry khud nahi hate gi, aur
-    // tick na ho to entry khud lage gi bhi nahi. Settings toggle
-    // badalne par registry foran lagti/hat ti hai (neeche handler).
+    // pasand save kar chuka ho (installer ki pasand barqarar rahe).
     if (!settingsUsedDefaults) {
         std::string err;
         if (!applyStartWithWindowsPlan(
@@ -617,7 +766,6 @@ int main(int argc, char** argv) {
                 "Start with Windows could not be applied in the "
                 "Windows registry. Tick it in Settings to retry.";
     }
-    // Detection after settings, so Automatic detection off is honoured.
     if (appSettings.automaticDetection) core.scanAndProbe();
     std::filesystem::path exeDir =
         QCoreApplication::applicationDirPath().toStdString();
@@ -635,25 +783,28 @@ int main(int argc, char** argv) {
             ? appSettings.activeProfile
             : profileStore.defaultProfile();
     if (activeProfile.empty()) activeProfile = "Default";
+    // RAM detection read-only hai (SMBIOS); control pending hai,
+    // koi SMBus command kabhi nahi jata.
+    std::vector<RamModuleInfo> ramModules;
+#ifdef _WIN32
+    ramModules = detectRamModulesWindows();
+#endif
 
     MainWindow window;
     window.settings = appSettings;
     window.setWindowTitle("N/RGB");
-    // Open large like a full app: most of the available screen at
-    // the design ratio, centred. Layouts reflow on resize, so the
-    // UI auto-scales up and down with the window; Qt handles DPI.
-    window.setMinimumSize(880, 564);
+    window.setMinimumSize(960, 600);
     if (QScreen* screen = QGuiApplication::primaryScreen()) {
         QRect avail = screen->availableGeometry();
         double scale = std::min(avail.width() * 0.94 / 1280.0,
                                 avail.height() * 0.92 / 820.0);
-        int winW = std::max(880, (int)std::lround(1280 * scale));
-        int winH = std::max(564, (int)std::lround(820 * scale));
+        int winW = std::max(960, (int)std::lround(1280 * scale));
+        int winH = std::max(600, (int)std::lround(820 * scale));
         window.resize(winW, winH);
         window.move(avail.x() + (avail.width() - winW) / 2,
                     avail.y() + (avail.height() - winH) / 2);
     } else {
-        window.resize(1490, 955);
+        window.resize(1280, 820);
     }
 
     auto* root = new QWidget;
@@ -662,139 +813,245 @@ int main(int argc, char** argv) {
     rootLayout->setContentsMargins(0, 0, 0, 0);
     rootLayout->setSpacing(0);
 
+    // ---- Sidebar (220, design aside) --------------------------------
     auto* sidebar = new QWidget;
     sidebar->setObjectName("sidebar");
     window.sidebarWidget = sidebar;
-    sidebar->setFixedWidth(204);
+    sidebar->setFixedWidth(220);
     auto* sideLayout = new QVBoxLayout(sidebar);
-    auto* logoRow = new QHBoxLayout;
+    sideLayout->setContentsMargins(14, 24, 14, 24);
+    sideLayout->setSpacing(28);
+    auto* brandRow = new QHBoxLayout;
+    brandRow->setContentsMargins(10, 0, 10, 0);
+    brandRow->setSpacing(10);
     auto* logo = new QLabel;
     logo->setPixmap(nLogo());
-    auto* name = new QLabel("N/<font color=\"#8b5cff\">RGB</font>");
-    name->setObjectName("title");
-    logoRow->addWidget(logo);
-    logoRow->addWidget(name);
-    logoRow->addStretch();
-    sideLayout->addLayout(logoRow);
-    sideLayout->addSpacing(24);
+    logo->setFixedSize(28, 28);
+    auto* brand = new QLabel("N<font color=\"#8B5CF6\">/</font>RGB");
+    brand->setObjectName("brand");
+    brandRow->addWidget(logo);
+    brandRow->addWidget(brand);
+    brandRow->addStretch();
+    sideLayout->addLayout(brandRow);
 
     auto* pages = new QStackedWidget;
+    const char* navNames[] = {"Home", "Sync Center", "Lighting Studio",
+                              "Compatibility", "Settings", "About"};
     std::vector<QPushButton*> navButtons;
-    const char* navNames[] = {"Home", "Settings", "About"};
-    for (int i = 0; i < 3; ++i) {
+    auto* navLayout = new QVBoxLayout;
+    navLayout->setSpacing(2);
+    for (int i = 0; i < 6; ++i) {
         auto* btn = new QPushButton(QString::fromUtf8(navNames[i]));
-        btn->setIcon(QIcon(navIcon(i, QColor("#c9cdea"))));
-        btn->setIconSize(QSize(24, 24));
+        btn->setIcon(QIcon(navIcon(i, QColor("#8890B0"))));
+        btn->setIconSize(QSize(18, 18));
         btn->setObjectName("nav");
+        btn->setCheckable(true);
+        btn->setChecked(i == 0);
         btn->setToolTip(QString("Open the %1 page (Ctrl+%2)")
                             .arg(navNames[i]).arg(i + 1));
         btn->setAccessibleName(QString::fromUtf8(navNames[i]));
-        btn->setCheckable(true);
-        btn->setChecked(i == 0);
-        QObject::connect(btn, &QPushButton::clicked, [&pages, &navButtons, i] {
-            pages->setCurrentIndex(i);
-            for (int j = 0; j < 3; ++j) navButtons[j]->setChecked(j == i);
-        });
         navButtons.push_back(btn);
-        sideLayout->addWidget(btn);
+        navLayout->addWidget(btn);
     }
+    sideLayout->addLayout(navLayout);
     sideLayout->addStretch();
-    auto* sideStatus = new QLabel(
-        "<font color=\"#34d399\">●</font> App Running<br>"
-        "<font color=\"#8890b0\">Offline · No account<br>Version 0.14.0</font>");
-    sideStatus->setContentsMargins(16, 12, 16, 16);
-    sideLayout->addWidget(sideStatus);
+    auto* sideFoot = new QFrame;
+    sideFoot->setObjectName("sideFoot");
+    auto* sideFootLayout = new QVBoxLayout(sideFoot);
+    sideFootLayout->setContentsMargins(12, 12, 12, 12);
+    sideFootLayout->setSpacing(4);
+    auto* serviceLabel = new QLabel(
+        "<font color=\"#34D399\">●</font> Service running");
+    serviceLabel->setStyleSheet("font-size:12px;font-weight:500;");
+    auto* sideVersion = new QLabel("Version 0.14.0");
+    sideVersion->setObjectName("mono");
+    sideFootLayout->addWidget(serviceLabel);
+    sideFootLayout->addWidget(sideVersion);
+    sideLayout->addWidget(sideFoot);
     rootLayout->addWidget(sidebar);
+    rootLayout->addWidget(pages, 1);
 
-    auto* home = new QWidget;
-    auto* homeLayout = new QVBoxLayout(home);
-    homeLayout->setContentsMargins(26, 22, 26, 24);
-    homeLayout->setSpacing(18);
-    auto* runningRow = new QHBoxLayout;
-    auto* pageHeading = new QVBoxLayout;
-    auto* pageTitle = new QLabel("Dashboard");
-    pageTitle->setStyleSheet("font-size:24px;font-weight:750;color:#f4f5ff;");
-    auto* pageSubtitle = new QLabel("ASUS motherboards only for now - other motherboards "
-                   "coming soon");
-    pageSubtitle->setObjectName("muted");
-    pageHeading->addWidget(pageTitle);
-    pageHeading->addWidget(pageSubtitle);
-    runningRow->addLayout(pageHeading);
-    runningRow->addStretch();
-    auto* running = new QLabel("  ●  App Running  ");
-    running->setToolTip("App Running - N/RGB state. Effects pause "
-                        "from the tray menu.");
-    running->setStyleSheet("color:#34d399;background:#142b29;border:1px solid #245044;"
-                           "border-radius:10px;padding:7px 10px;font-size:12px;font-weight:700;");
-    runningRow->addWidget(running, 0, Qt::AlignTop);
-    homeLayout->addLayout(runningRow);
-    auto* stripLabel = new QLabel("Live preview");
-    stripLabel->setObjectName("muted");
-    homeLayout->addWidget(stripLabel);
-    auto* ledStrip = new QFrame;
-    ledStrip->setFixedHeight(18);
-    ledStrip->setToolTip("Live preview of the chosen effect. "
-                         "Preview only - nothing is sent.");
-    ledStrip->setStyleSheet(
-        "background: qlineargradient(x1:0, y1:0, x2:1, y2:0, "
-        "stop:0 #f87171, stop:0.2 #facc15, stop:0.4 #34d399, "
-        "stop:0.6 #22d3ee, stop:0.8 #8b5cf6, stop:1 #f472b6);"
-        "border:1px solid #1d2547;border-radius:6px;");
-    homeLayout->addWidget(ledStrip);
+    // Page helper: header (h1 + sub) design main jaisa, padding 28/32.
+    auto makePage = [&](const QString& title, const QString& sub,
+                        QVBoxLayout*& layout) {
+        auto* page = new QWidget;
+        layout = new QVBoxLayout(page);
+        layout->setContentsMargins(32, 28, 32, 28);
+        layout->setSpacing(24);
+        auto* head = new QHBoxLayout;
+        auto* headCol = new QVBoxLayout;
+        headCol->setSpacing(2);
+        auto* h1 = new QLabel(title);
+        h1->setObjectName("h1");
+        auto* subLabel = new QLabel(sub);
+        subLabel->setObjectName("muted");
+        subLabel->setWordWrap(true);
+        headCol->addWidget(h1);
+        headCol->addWidget(subLabel);
+        head->addLayout(headCol);
+        head->addStretch();
+        layout->addLayout(head);
+        pages->addWidget(page);
+        return head;
+    };
+    // Strip card (Home + Studio dono par, design strip-card).
+    auto makeStripCard = [&](QVBoxLayout* layout, LedStrip*& strip,
+                             QLabel*& label) {
+        auto* card = new QFrame;
+        card->setObjectName("stripCard");
+        auto* cardLayout = new QVBoxLayout(card);
+        cardLayout->setContentsMargins(20, 20, 20, 20);
+        cardLayout->setSpacing(14);
+        auto* head = new QHBoxLayout;
+        auto* live = new QLabel("Live preview");
+        live->setObjectName("muted");
+        label = new QLabel("Rainbow Wave · 80%");
+        label->setObjectName("mono");
+        head->addWidget(live);
+        head->addStretch();
+        head->addWidget(label);
+        cardLayout->addLayout(head);
+        strip = new LedStrip;
+        cardLayout->addWidget(strip);
+        layout->addWidget(card);
+    };
 
-    auto dash = buildNrgbDashboard(core.selection, core.aura->channels(),
-                                   core.headersDetected,
-                                   core.selectedChannels,
-                                   activeProfile, core.settings);
+    // ---- Home / Dashboard -------------------------------------------
+    QVBoxLayout* homeLayout = nullptr;
+    auto* homeHead = makePage("Dashboard", "All connected lighting devices",
+                              homeLayout);
+    auto* masterPill = new QFrame;
+    masterPill->setObjectName("masterPill");
+    auto* masterLayout = new QHBoxLayout(masterPill);
+    masterLayout->setContentsMargins(14, 8, 14, 8);
+    masterLayout->setSpacing(12);
+    masterLayout->addWidget(new QLabel("Master lighting"));
+    auto* masterToggle = new ToggleSwitch;
+    masterToggle->setChecked(true);
+    masterToggle->setAccessibleName("Master lighting");
+    masterToggle->setToolTip("Master lighting. Off pauses effects and "
+                             "dims the preview; lights stay as they are.");
+    masterLayout->addWidget(masterToggle);
+    homeHead->addWidget(masterPill, 0, Qt::AlignBottom);
 
-    auto* topCard = new QFrame;
-    topCard->setObjectName("card");
-    auto* topLayout = new QHBoxLayout(topCard);
-    topLayout->setContentsMargins(20, 17, 20, 17);
-    topLayout->setSpacing(16);
-    auto* tick = new QLabel("✓");
-    tick->setAlignment(Qt::AlignCenter);
-    tick->setFixedSize(48, 48);
-    tick->setStyleSheet("background:#183d36;color:#34d399;font-size:23px;font-weight:700;border-radius:14px;");
-    topLayout->addWidget(tick);
-    auto* statusCol = new QVBoxLayout;
-    auto* statusTitle = new QLabel(QString::fromStdString(dash.systemStatus));
-    statusTitle->setObjectName("cardTitle");
-    auto* statusSub = new QLabel(QString::fromStdString(dash.systemStatusSub));
-    statusSub->setObjectName("muted");
-    statusCol->addWidget(statusTitle);
-    statusCol->addWidget(statusSub);
-    topLayout->addLayout(statusCol);
-    topLayout->addStretch();
-    auto* selCol = new QVBoxLayout;
-    auto* selLabel = new QLabel("Selected channels / devices");
-    selLabel->setToolTip("Channels / devices ticked below. Lighting "
-                         "applies to these only.");
-    selLabel->setObjectName("muted");
-    auto* selCount = new QLabel(QString("%1 / %2").arg(dash.selectedCount)
-                                                  .arg(dash.totalCount));
-    selCount->setObjectName("big");
-    selCol->addWidget(selLabel);
-    selCol->addWidget(selCount);
-    topLayout->addLayout(selCol);
-    topLayout->addSpacing(22);
-    auto* profCol = new QVBoxLayout;
-    auto* profLabel = new QLabel("Profile");
-    profLabel->setObjectName("muted");
+    LedStrip* homeStrip = nullptr;
+    QLabel* homeStripLabel = nullptr;
+    makeStripCard(homeLayout, homeStrip, homeStripLabel);
+
+    // 4 device cards (design grid). RAM/Peripherals gray + disabled.
+    struct DeviceCard {
+        QFrame* frame = nullptr;
+        QLabel* icon = nullptr;
+        ToggleSwitch* toggle = nullptr;
+        QLabel* meta = nullptr;
+        QLabel* status = nullptr;
+        QLabel* detail = nullptr;
+        QString kind;
+    };
+    std::vector<DeviceCard> cards;
+    auto* grid = new QGridLayout;
+    grid->setSpacing(16);
+    const struct { const char* kind; const char* name; } cardDefs[] = {
+        {"motherboard", "Motherboard"}, {"argb", "ARGB Headers"},
+        {"ram", "RAM"}, {"peripherals", "Peripherals"}};
+    for (int i = 0; i < 4; ++i) {
+        DeviceCard card;
+        card.kind = cardDefs[i].kind;
+        card.frame = new QFrame;
+        card.frame->setObjectName(i < 2 ? "card" : "cardDisabled");
+        auto* cl = new QVBoxLayout(card.frame);
+        cl->setContentsMargins(18, 18, 18, 18);
+        cl->setSpacing(16);
+        auto* top = new QHBoxLayout;
+        card.icon = new QLabel;
+        card.icon->setFixedSize(36, 36);
+        card.icon->setAlignment(Qt::AlignCenter);
+        card.icon->setStyleSheet(
+            "border:1px solid #1D2547;border-radius:10px;");
+        card.icon->setPixmap(deviceIcon(
+            card.kind, QColor(i < 2 ? "#8B5CF6" : "#6E748C")));
+        top->addWidget(card.icon);
+        top->addStretch();
+        card.toggle = new ToggleSwitch;
+        card.toggle->setAccessibleName(
+            QString("Toggle %1 lighting").arg(cardDefs[i].name));
+        if (i >= 2) card.toggle->setEnabled(false);
+        top->addWidget(card.toggle, 0, Qt::AlignTop);
+        cl->addLayout(top);
+        auto* nameCol = new QVBoxLayout;
+        nameCol->setSpacing(2);
+        auto* name = new QLabel(QString::fromUtf8(cardDefs[i].name));
+        name->setObjectName("cardTitle");
+        card.meta = new QLabel;
+        card.meta->setObjectName("muted");
+        card.meta->setWordWrap(true);
+        nameCol->addWidget(name);
+        nameCol->addWidget(card.meta);
+        cl->addLayout(nameCol);
+        auto* statusRow = new QHBoxLayout;
+        card.status = new QLabel;
+        card.status->setStyleSheet("font-size:12px;color:#8890B0;");
+        card.status->setWordWrap(true);
+        card.detail = new QLabel;
+        card.detail->setObjectName("mono");
+        statusRow->addWidget(card.status, 1);
+        statusRow->addWidget(card.detail);
+        cl->addLayout(statusRow);
+        grid->addWidget(card.frame, 0, i);
+        grid->setColumnStretch(i, 1);
+        cards.push_back(card);
+    }
+    homeLayout->addLayout(grid);
+    auto* homeStatusRow = new QHBoxLayout;
+    auto* statusLine = new QLabel;
+    statusLine->setObjectName("muted");
+    statusLine->setWordWrap(true);
+    homeStatusRow->addWidget(statusLine, 1);
+    auto* checkAgainBtn = new QPushButton("Check again");
+    checkAgainBtn->setToolTip("Check again (F5): re-detect devices. "
+                              "Read-only - nothing is sent.");
+    homeStatusRow->addWidget(checkAgainBtn);
+    homeLayout->addLayout(homeStatusRow);
+    homeLayout->addStretch();
+
+    // ---- Sync Center --------------------------------------------------
+    QVBoxLayout* syncLayout = nullptr;
+    makePage("Sync Center", "Keep every device on one effect", syncLayout);
+    auto* syncCard = new QFrame;
+    syncCard->setObjectName("listCard");
+    auto* syncCardLayout = new QVBoxLayout(syncCard);
+    syncCardLayout->setContentsMargins(20, 6, 20, 6);
+    syncCardLayout->setSpacing(0);
+    auto* syncRowsLayout = new QVBoxLayout;
+    syncRowsLayout->setSpacing(0);
+    syncCardLayout->addLayout(syncRowsLayout);
+    syncLayout->addWidget(syncCard);
+    auto* safeModeLayout = new QVBoxLayout;
+    safeModeLayout->setSpacing(8);
+    syncLayout->addLayout(safeModeLayout);
+    // Profiles + select all (purani functionality, yahan rehti hai).
+    auto* profileCard = new QFrame;
+    profileCard->setObjectName("panel");
+    auto* profileLayout = new QVBoxLayout(profileCard);
+    profileLayout->setContentsMargins(20, 20, 20, 20);
+    profileLayout->setSpacing(12);
+    auto* profileTitle = new QLabel("Profiles");
+    profileTitle->setObjectName("panelTitle");
+    profileLayout->addWidget(profileTitle);
+    auto* profileRow = new QHBoxLayout;
     auto* profile = new QComboBox;
     profile->setToolTip("Active profile. Choose another profile to "
                         "load it; loading never turns lights off.");
     profile->setAccessibleName("Active profile");
-    profile->addItem(QString::fromStdString(dash.activeProfile));
-    profCol->addWidget(profLabel);
-    profCol->addWidget(profile);
-    topLayout->addLayout(profCol);
-    homeLayout->addWidget(topCard);
-    auto* profileBar = new QHBoxLayout;
-    profileBar->setSpacing(8);
-    auto* profileHint = new QLabel("Profile:");
-    profileHint->setObjectName("muted");
-    profileBar->addWidget(profileHint);
+    profileRow->addWidget(profile, 1);
+    auto* selectAll = new QCheckBox("Select all (selectable only)");
+    selectAll->setToolTip("Select all selectable channels / devices. "
+                          "Unsupported devices are never selected.");
+    selectAll->setTristate(true);
+    profileRow->addWidget(selectAll);
+    profileLayout->addLayout(profileRow);
+    auto* profileBtnRow = new QHBoxLayout;
+    profileBtnRow->setSpacing(8);
     std::vector<QPushButton*> profileButtons;
     for (const char* label : {"Save", "New", "Rename", "Duplicate",
                               "Delete", "Import", "Export",
@@ -803,220 +1060,310 @@ int main(int argc, char** argv) {
         b->setToolTip(QString("%1 the active profile").arg(label));
         b->setAccessibleName(QString("%1 profile").arg(label));
         profileButtons.push_back(b);
-        profileBar->addWidget(b);
+        profileBtnRow->addWidget(b);
     }
-    profileBar->addStretch();
-    auto* checkAgainBtn = new QPushButton("Check again");
-    checkAgainBtn->setToolTip("Check again (F5): re-detect devices. "
-                              "Read-only - nothing is sent.");
-    profileBar->addWidget(checkAgainBtn);
-    homeLayout->addLayout(profileBar);
-    auto* statusLine = new QLabel;
-    statusLine->setObjectName("muted");
-    statusLine->setWordWrap(true);
-    homeLayout->addWidget(statusLine);
+    profileBtnRow->addStretch();
+    profileLayout->addLayout(profileBtnRow);
     auto* profilePreview = new QLabel;
     profilePreview->setObjectName("muted");
     profilePreview->setWordWrap(true);
     profilePreview->setToolTip("Saved look of the active profile, "
                                "read from its profile file.");
-    homeLayout->addWidget(profilePreview);
+    profileLayout->addWidget(profilePreview);
+    syncLayout->addWidget(profileCard);
+    syncLayout->addStretch();
 
-    auto* midRow = new QHBoxLayout;
-    midRow->setSpacing(16);
-    auto* devicesCard = new QFrame;
-    devicesCard->setObjectName("card");
-    auto* devicesLayout = new QVBoxLayout(devicesCard);
-    devicesLayout->setContentsMargins(20, 18, 20, 18);
-    devicesLayout->setSpacing(12);
-    auto* devicesHead = new QHBoxLayout;
-    auto* devicesTitle = new QLabel("Devices");
-    devicesTitle->setObjectName("cardTitle");
-    devicesHead->addWidget(devicesTitle);
-    devicesHead->addStretch();
-    auto* selectAll = new QCheckBox("Select all (selectable only)");
-    selectAll->setToolTip("Select all selectable channels / devices. "
-                          "Unsupported devices are never selected.");
-    selectAll->setTristate(true);
-    devicesHead->addWidget(selectAll);
-    devicesLayout->addLayout(devicesHead);
-    auto* devicesSub = new QLabel(
-        "Only detected devices are shown · LED count (manual) per "
-        "ARGB header");
-    devicesSub->setObjectName("muted");
-    devicesSub->setWordWrap(true);
-    devicesLayout->addWidget(devicesSub);
-    auto* rowsHost = new QWidget;
-    auto* rowsLayout = new QVBoxLayout(rowsHost);
-    rowsLayout->setContentsMargins(0, 4, 0, 4);
-    rowsLayout->setSpacing(13);
-    auto* rowsScroll = new QScrollArea;
-    rowsScroll->setWidgetResizable(true);
-    rowsScroll->setWidget(rowsHost);
-    rowsScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    devicesLayout->addWidget(rowsScroll, 1);
-    auto* devicesFooter = new QLabel(
-        "Only detected devices are shown. A connected fan or strip "
-        "can't be detected.");
-    devicesFooter->setObjectName("muted");
-    devicesFooter->setWordWrap(true);
-    devicesFooter->setToolTip("Compatibility Center: identification "
-                              "is not support. See the About page.");
-    devicesLayout->addWidget(devicesFooter);
-
-    auto* lightCard = new QFrame;
-    lightCard->setObjectName("card");
-    auto* lightLayout = new QVBoxLayout(lightCard);
-    lightLayout->setContentsMargins(22, 20, 22, 20);
-    lightLayout->setSpacing(11);
-    auto* lightTitle = new QLabel("Lighting control");
-    lightTitle->setObjectName("cardTitle");
-    lightLayout->addWidget(lightTitle);
-    auto* lightHint = new QLabel(
-        "Applies to selected channels / devices only");
-    lightHint->setObjectName("muted");
-    lightLayout->addWidget(lightHint);
+    // ---- Lighting Studio ----------------------------------------------
+    QVBoxLayout* studioLayout = nullptr;
+    makePage("Lighting Studio", "Shape effects across every zone",
+             studioLayout);
+    LedStrip* studioStrip = nullptr;
+    QLabel* studioStripLabel = nullptr;
+    makeStripCard(studioLayout, studioStrip, studioStripLabel);
+    auto* studioRow = new QHBoxLayout;
+    studioRow->setSpacing(16);
+    auto* effectPanel = new QFrame;
+    effectPanel->setObjectName("panel");
+    auto* effectLayout = new QVBoxLayout(effectPanel);
+    effectLayout->setContentsMargins(20, 20, 20, 20);
+    effectLayout->setSpacing(20);
+    auto* effectTitle = new QLabel("Effect");
+    effectTitle->setObjectName("panelTitle");
+    effectLayout->addWidget(effectTitle);
+    auto* modeLabel = new QLabel("Mode");
+    modeLabel->setObjectName("fieldLabel");
+    effectLayout->addWidget(modeLabel);
     auto* effectBox = new QComboBox;
-    for (const char* e : {"rainbow", "static", "breathing",
-                          "spectrum-cycle", "wave", "chase", "chase-fade",
-                          "spectrum-chase", "spectrum-chase-fade",
-                          "chase-rainbow", "flashing", "random-flicker",
-                          "music", "spectrum-breathing", "direct", "off"}) {
-        if (!findAuraEffect(e)) continue;  // driver truth only
-        effectBox->addItem(QString::fromStdString(effectLabel(e)),
-                           QString::fromUtf8(e));
+    // Design ke 6 modes; data core effect naam hai (safety gate wahi).
+    const struct { const char* label; const char* core; } effectDefs[] = {
+        {"Rainbow Wave", "rainbow"}, {"Static", "static"},
+        {"Breathing", "breathing"}, {"Color Cycle", "spectrum-cycle"},
+        {"Comet", "chase"}, {"Strobe", "flashing"}};
+    for (const auto& e : effectDefs) {
+        if (!findAuraEffect(e.core)) continue;  // driver truth only
+        effectBox->addItem(QString::fromUtf8(e.label),
+                           QString::fromUtf8(e.core));
     }
-    effectBox->setToolTip("Choose an effect for the selected "
-                          "channels / devices.");
+    effectBox->setToolTip("Choose an effect for the selected zones.");
     effectBox->setAccessibleName("Effect");
-    lightLayout->addWidget(effectBox);
-    lightLayout->addSpacing(10);
-    auto* rainbow = new RainbowBar;
-    rainbow->setToolTip("Drag to pick a colour. HEX and RGB values "
-                        "show below.");
-    rainbow->setAccessibleName("Colour picker");
-    lightLayout->addWidget(rainbow);
-    // Colour preset swatches: one click sets the colour.
-    auto* presetRow = new QHBoxLayout;
-    presetRow->setSpacing(8);
-    std::vector<QPushButton*> presetButtons;
-    struct PresetDef { const char* name; double hue; const char* hex; };
-    for (const auto& preset : std::vector<PresetDef>{
-             {"Red", 0.0, "#FF0000"}, {"Orange", 0.083, "#FF8000"},
-             {"Yellow", 0.167, "#FFFF00"}, {"Green", 0.333, "#00FF00"},
-             {"Cyan", 0.5, "#00FFFF"}, {"Blue", 0.667, "#0000FF"},
-             {"Purple", 0.75, "#8000FF"}, {"Pink", 0.917, "#FF0080"}}) {
+    effectLayout->addWidget(effectBox);
+    auto* colourLabel = new QLabel("Colour");
+    colourLabel->setObjectName("fieldLabel");
+    effectLayout->addWidget(colourLabel);
+    auto* swatchRow = new QHBoxLayout;
+    swatchRow->setSpacing(10);
+    std::vector<QPushButton*> swatchButtons;
+    for (const char* hex : {"#8B5CF6", "#22D3EE", "#F472B6", "#34D399",
+                            "#FACC15", "#F8FAFC"}) {
         auto* swatch = new QPushButton;
-        swatch->setFixedSize(26, 26);
+        swatch->setFixedSize(28, 28);
         swatch->setCursor(Qt::PointingHandCursor);
-        swatch->setProperty("hue", preset.hue);
-        swatch->setProperty("presetName", QString::fromUtf8(preset.name));
-        swatch->setToolTip(QString("Colour preset: %1 %2 "
-                                   "(Ctrl+Left/Right cycles presets)")
-                               .arg(preset.name, preset.hex));
-        swatch->setAccessibleName(
-            QString("Colour preset %1").arg(preset.name));
-        swatch->setStyleSheet(
-            QString("background:%1;border:1px solid #354361;"
-                    "border-radius:13px;padding:0;")
-                .arg(preset.hex));
-        presetButtons.push_back(swatch);
-        presetRow->addWidget(swatch);
+        swatch->setProperty("hex", QString::fromUtf8(hex));
+        swatch->setToolTip(QString("Colour %1").arg(hex));
+        swatch->setAccessibleName(QString("Colour %1").arg(hex));
+        swatchButtons.push_back(swatch);
+        swatchRow->addWidget(swatch);
     }
-    presetRow->addStretch();
-    lightLayout->addLayout(presetRow);
-    auto* colourRow = new QHBoxLayout;
-    auto* colourPreview = new QLabel;
-    colourPreview->setFixedSize(26, 26);
-    auto* colourHex = new QLineEdit("#8000FF");
-    colourHex->setFixedWidth(92);
+    swatchRow->addStretch();
+    auto* customBox = new QFrame;
+    customBox->setStyleSheet(
+        "background:#0A0F1F;border:1px solid #1D2547;border-radius:10px;");
+    auto* customLayout = new QHBoxLayout(customBox);
+    customLayout->setContentsMargins(4, 4, 10, 4);
+    customLayout->setSpacing(8);
+    auto* colourChip = new QPushButton;
+    colourChip->setFixedSize(28, 28);
+    colourChip->setCursor(Qt::PointingHandCursor);
+    colourChip->setToolTip("Custom colour");
+    colourChip->setAccessibleName("Custom colour");
+    auto* colourHex = new QLineEdit("#8B5CF6");
+    colourHex->setFixedWidth(78);
     colourHex->setMaxLength(7);
     colourHex->setToolTip("HEX colour - type #RRGGBB and press Enter. "
                           "Invalid values are rejected.");
     colourHex->setAccessibleName("HEX colour");
-    auto* colourRgb = new QLabel("RGB 128, 0, 255");
-    colourRgb->setObjectName("muted");
-    auto* whiteBtn = new QPushButton("White");
-    whiteBtn->setToolTip("Colour preset: White #FFFFFF");
-    colourRow->addWidget(colourPreview);
-    colourRow->addWidget(colourHex);
-    colourRow->addWidget(colourRgb);
-    colourRow->addStretch();
-    colourRow->addWidget(whiteBtn);
-    lightLayout->addLayout(colourRow);
-    lightLayout->addSpacing(10);
-    auto sliderRow = [&](const QString& text, int value, QLabel*& valueLabel) {
+    customLayout->addWidget(colourChip);
+    customLayout->addWidget(colourHex);
+    swatchRow->addWidget(customBox);
+    effectLayout->addLayout(swatchRow);
+    auto sliderField = [&](const QString& text, int value, int lo,
+                           QLabel*& valueLabel) {
         auto* head = new QHBoxLayout;
-        head->addWidget(new QLabel(text));
+        auto* lbl = new QLabel(text);
+        lbl->setObjectName("fieldLabel");
+        head->addWidget(lbl);
         head->addStretch();
         valueLabel = new QLabel(QString("%1%").arg(value));
+        valueLabel->setObjectName("mono");
         head->addWidget(valueLabel);
-        lightLayout->addLayout(head);
+        effectLayout->addLayout(head);
         auto* slider = new QSlider(Qt::Horizontal);
-        slider->setRange(0, 100);
+        slider->setRange(lo, 100);
         slider->setValue(value);
-        slider->setToolTip(text + " for the selected channels / "
-                                  "devices. Arrow keys adjust when "
-                                  "focused.");
+        slider->setToolTip(text + " for the selected zones. Arrow keys "
+                                  "adjust when focused.");
         slider->setAccessibleName(text);
-        lightLayout->addWidget(slider);
-        lightLayout->addSpacing(14);
+        effectLayout->addWidget(slider);
         return slider;
     };
     QLabel* brightnessValue = nullptr;
     QLabel* speedValue = nullptr;
-    QSlider* brightness = sliderRow("Brightness", dash.brightness, brightnessValue);
-    QSlider* speed = sliderRow("Speed", dash.speed, speedValue);
-    lightLayout->addStretch();
+    QSlider* brightness = sliderField("Brightness", 80, 0, brightnessValue);
+    QSlider* speed = sliderField("Speed", 50, 1, speedValue);
+    auto* applyBtn = new QPushButton("Apply to all devices");
+    applyBtn->setObjectName("apply");
+    applyBtn->setToolTip("Apply to the selected zones only. "
+                         "Unsupported devices never receive a command.");
+    effectLayout->addWidget(applyBtn);
+    auto* studioStatus = new QLabel;
+    studioStatus->setObjectName("muted");
+    studioStatus->setWordWrap(true);
+    effectLayout->addWidget(studioStatus);
+    effectLayout->addStretch();
+    studioRow->addWidget(effectPanel, 6);
 
-    midRow->addWidget(devicesCard, 6);
-    midRow->addWidget(lightCard, 5);
-    homeLayout->addLayout(midRow, 1);
-    pages->addWidget(home);
+    auto* zonesPanel = new QFrame;
+    zonesPanel->setObjectName("panel");
+    auto* zonesLayout = new QVBoxLayout(zonesPanel);
+    zonesLayout->setContentsMargins(20, 20, 20, 20);
+    zonesLayout->setSpacing(0);
+    auto* zonesTitle = new QLabel("Zones");
+    zonesTitle->setObjectName("panelTitle");
+    zonesLayout->addWidget(zonesTitle);
+    auto* zoneRowsLayout = new QVBoxLayout;
+    zoneRowsLayout->setSpacing(0);
+    zonesLayout->addLayout(zoneRowsLayout);
+    zonesLayout->addStretch();
+    studioRow->addWidget(zonesPanel, 5);
+    studioLayout->addLayout(studioRow);
+    studioLayout->addStretch();
 
-    auto* settingsPage = new QWidget;
-    auto* settingsLayout = new QVBoxLayout(settingsPage);
-    settingsLayout->setContentsMargins(30, 26, 30, 26);
-    settingsLayout->setSpacing(14);
-    auto* settingsTitle = new QLabel("Settings");
-    settingsTitle->setObjectName("cardTitle");
-    settingsLayout->addWidget(settingsTitle);
-    settingsLayout->addSpacing(10);
+    // ---- Compatibility (honest rows, fake supported nahi) -------------
+    QVBoxLayout* compatLayout = nullptr;
+    makePage("Compatibility", "Detected controllers and protocols",
+             compatLayout);
+    auto* compatScroll = new QScrollArea;
+    compatScroll->setWidgetResizable(true);
+    compatScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    auto* compatHost = new QWidget;
+    auto* compatHostLayout = new QVBoxLayout(compatHost);
+    compatHostLayout->setContentsMargins(0, 0, 0, 0);
+    compatHostLayout->setSpacing(16);
+    auto* compatCard = new QFrame;
+    compatCard->setObjectName("listCard");
+    auto* compatRows = new QVBoxLayout(compatCard);
+    compatRows->setContentsMargins(20, 6, 20, 6);
+    compatRows->setSpacing(0);
+    auto addCompatRow = [&](const QString& name, const QString& note,
+                            const QString& tag, bool ok) {
+        auto* row = new QHBoxLayout;
+        row->setContentsMargins(0, 14, 0, 14);
+        row->setSpacing(12);
+        auto* col = new QVBoxLayout;
+        col->setSpacing(2);
+        auto* nameLabel = new QLabel(name);
+        nameLabel->setWordWrap(true);
+        col->addWidget(nameLabel);
+        if (!note.isEmpty()) {
+            auto* noteLabel = new QLabel(note);
+            noteLabel->setObjectName("muted");
+            noteLabel->setWordWrap(true);
+            col->addWidget(noteLabel);
+        }
+        row->addLayout(col, 1);
+        auto* tagLabel = new QLabel(tag);
+        tagLabel->setObjectName(ok ? "tagOk" : "tag");
+        row->addWidget(tagLabel, 0, Qt::AlignVCenter);
+        compatRows->addLayout(row);
+        auto* line = new QFrame;
+        line->setFixedHeight(1);
+        line->setStyleSheet("background:#1D2547;border:0;");
+        compatRows->addWidget(line);
+    };
+    auto addCompatSection = [&](const QString& text) {
+        auto* lbl = new QLabel(text.toUpper());
+        lbl->setStyleSheet(
+            "color:#8890B0;font-size:11px;font-weight:700;");
+        lbl->setContentsMargins(0, 14, 0, 2);
+        compatRows->addWidget(lbl);
+    };
+    addCompatSection("Motherboards");
+    addCompatRow("ASUS Aura Sync",
+                 "ASUS motherboards only for now. The verified ASUS "
+                 "controller is partially supported; colour output is "
+                 "still being verified on real hardware.",
+                 "Partially supported", true);
+    addCompatRow("MSI Mystic Light",
+                 "Identified only. No verified control path yet, so "
+                 "no command is ever sent.",
+                 "Detected only", false);
+    addCompatRow("Gigabyte RGB Fusion",
+                 "Identified only. No verified control path yet, so "
+                 "no command is ever sent.",
+                 "Detected only", false);
+    addCompatRow("ASRock Polychrome",
+                 "Identified only. No verified control path yet, so "
+                 "no command is ever sent.",
+                 "Detected only", false);
+    addCompatRow("Colorful iGame",
+                 "No verified controller identification or protocol "
+                 "in this project. No command is ever sent.",
+                 "Unsupported", false);
+    addCompatSection("Peripherals & ecosystems");
+    addCompatRow("Corsair iCUE devices",
+                 "Compatible through the official iCUE SDK path, "
+                 "which depends on iCUE running and owning the "
+                 "devices. The SDK is not bundled, so no command is "
+                 "sent today.",
+                 "Compatible · iCUE dependent", false);
+    addCompatRow("Keyboard / Mouse",
+                 "Detected only or unsupported depending on the "
+                 "device. Lighting control is pending; no command "
+                 "is sent.",
+                 "Detected only", false);
+    addCompatSection("RGB RAM");
+    for (const auto& r : ramCompatibilityRows()) {
+        QString tag = QString::fromStdString(r.status);
+        bool ok = false;
+        if (tag == "DETECTED ONLY") tag = "Detected only";
+        else if (tag == "UNSUPPORTED") tag = "Unsupported";
+        else if (tag == "COMPATIBLE")
+            tag = "Compatible · iCUE dependent";
+        else if (tag == "VERIFIED") { tag = "Verified"; ok = true; }
+        addCompatRow(QString::fromStdString(r.brand) + " — " +
+                         QString::fromStdString(r.family),
+                     QString::fromStdString(r.note), tag, ok);
+    }
+    compatHostLayout->addWidget(compatCard);
+    auto* compatNote = new QLabel(
+        "Identification is not support. Unknown or unverified "
+        "hardware never receives a command. 5V ARGB (3-pin) and "
+        "12V RGB (4-pin) are never interchanged. No vendor SDK DLL "
+        "is bundled.");
+    compatNote->setObjectName("muted");
+    compatNote->setWordWrap(true);
+    compatHostLayout->addWidget(compatNote);
+    compatHostLayout->addStretch();
+    compatScroll->setWidget(compatHost);
+    compatLayout->addWidget(compatScroll, 1);
+
+    // ---- Settings (toggles default OFF jahan order hai) ----------------
+    QVBoxLayout* settingsLayout = nullptr;
+    makePage("Settings", "App behaviour and startup", settingsLayout);
+    auto* settingsCard = new QFrame;
+    settingsCard->setObjectName("listCard");
+    auto* settingsRows = new QVBoxLayout(settingsCard);
+    settingsRows->setContentsMargins(20, 6, 20, 6);
+    settingsRows->setSpacing(0);
     std::vector<std::pair<QCheckBox*, std::function<bool*(AppSettings&)>>>
         settingToggles;
     auto addSettingToggle = [&](const QString& label, const QString& note,
                                 bool value,
                                 std::function<bool*(AppSettings&)> field) {
         auto* row = new QHBoxLayout;
+        row->setContentsMargins(0, 14, 0, 14);
+        row->setSpacing(12);
         auto* col = new QVBoxLayout;
+        col->setSpacing(2);
         col->addWidget(new QLabel(label));
         auto* noteLabel = new QLabel(note);
         noteLabel->setObjectName("muted");
+        noteLabel->setWordWrap(true);
         col->addWidget(noteLabel);
-        row->addLayout(col);
-        row->addStretch();
+        row->addLayout(col, 1);
         auto* toggle = new ToggleSwitch;
         toggle->setChecked(value);
-        row->addWidget(toggle);
-        settingsLayout->addLayout(row);
-        settingsLayout->addSpacing(12);
+        toggle->setAccessibleName(label);
+        row->addWidget(toggle, 0, Qt::AlignVCenter);
+        settingsRows->addLayout(row);
+        auto* line = new QFrame;
+        line->setFixedHeight(1);
+        line->setStyleSheet("background:#1D2547;border:0;");
+        settingsRows->addWidget(line);
         settingToggles.push_back({toggle, field});
         return toggle;
     };
-    addSettingToggle("Start with Windows",
-                     "Open N/RGB automatically when Windows starts",
+    // Order handler ke indices se bandha hai: 0 startup, 1 start
+    // minimized, 2 minimize to tray, 3 background, 4+ detection.
+    // Startup / minimize tray / background default OFF hain.
+    addSettingToggle("Launch on system startup",
+                     "Open N/RGB automatically when Windows starts. "
+                     "Off by default.",
                      appSettings.startWithWindows,
                      [](AppSettings& s) { return &s.startWithWindows; });
     addSettingToggle("Start minimized",
-                     "Open minimized in the system tray on startup",
+                     "Open minimized in the system tray on startup. "
+                     "Off by default.",
                      appSettings.startMinimized,
                      [](AppSettings& s) { return &s.startMinimized; });
-    addSettingToggle("Minimize to tray",
-                     "Minimizing hides the window in the system tray",
+    addSettingToggle("Minimise to tray",
+                     "Minimizing hides the window in the system tray. "
+                     "Off by default.",
                      appSettings.minimizeToTray,
                      [](AppSettings& s) { return &s.minimizeToTray; });
     addSettingToggle("Background mode",
-                     "Closing the window keeps N/RGB in the tray. Exit from the tray menu.",
+                     "Closing the window keeps N/RGB in the tray. "
+                     "Exit from the tray menu. Off by default.",
                      appSettings.backgroundMode,
                      [](AppSettings& s) { return &s.backgroundMode; });
     addSettingToggle("Automatic detection",
@@ -1024,13 +1371,18 @@ int main(int argc, char** argv) {
                      appSettings.automaticDetection,
                      [](AppSettings& s) { return &s.automaticDetection; });
     addSettingToggle("Automatic profile loading",
-                     "Restore the active profile look on start. Nothing is sent.",
+                     "Restore the active profile look on start. "
+                     "Nothing is sent.",
                      appSettings.automaticProfileLoading,
-                     [](AppSettings& s) { return &s.automaticProfileLoading; });
+                     [](AppSettings& s) {
+                         return &s.automaticProfileLoading;
+                     });
     addSettingToggle("Event-driven detection",
-                     "React to device changes at once; Check again always works.",
+                     "React to device changes at once; Check again "
+                     "always works.",
                      appSettings.eventDriven,
                      [](AppSettings& s) { return &s.eventDriven; });
+    settingsLayout->addWidget(settingsCard);
     auto* settingsStatus = new QLabel(
         settingsNotice.isEmpty()
             ? "Settings save to nrgb-settings.json beside the app."
@@ -1039,55 +1391,84 @@ int main(int argc, char** argv) {
     settingsStatus->setWordWrap(true);
     settingsLayout->addWidget(settingsStatus);
     auto* logTitle = new QLabel("Recent activity");
-    logTitle->setObjectName("cardTitle");
+    logTitle->setObjectName("panelTitle");
     settingsLayout->addWidget(logTitle);
     auto* logList = new QListWidget;
     logList->setMinimumHeight(110);
     settingsLayout->addWidget(logList, 1);
-    pages->addWidget(settingsPage);
-    BackendCounts compatCounts = backendCounts();
-    auto* aboutPage = new QLabel(
-        "N/RGB\nVersion 0.14.0\n\nOwner: Dawood Musa\n\n"
-        "Lightweight RGB control for Windows. "
-        "Fully offline — no account, no telemetry, no advertisements.\n\n"
-        "Currently works with ASUS motherboards only. Support for "
-        "other motherboards is coming soon.\n\n"
-        "Copyright (C) 2026 Dawood Musa\n\n"
-        "Licensed under the GNU General Public License v3.0 (GPL-3.0).\n"
-        "You may use, copy and modify this software, but you must keep\n"
-        "the copyright notice, credit Dawood Musa, and share any\n"
-        "modified version under this same GPL-3.0 license with its\n"
-        "source code available. See the LICENSE file for full terms.\n\n"
-        "This program comes with ABSOLUTELY NO WARRANTY.\n\n"
-        "Compatibility Center\n"
-        "Backends: " +
-        QString::number(compatCounts.total) + " registered · " +
-        QString::number(compatCounts.partiallySupported) +
-        " partially supported · " +
-        QString::number(compatCounts.detectedOnly) +
-        " detected only · " + QString::number(compatCounts.unknown) +
-        " unknown.\n"
-        "Identification is not support. Unknown or unverified "
-        "hardware never receives a command.\n"
-        "5V ARGB (3-pin) and 12V RGB (4-pin) are never "
-        "interchanged. No vendor SDK DLL is bundled.\n\n"
-        "Keyboard: Ctrl+1/2/3 pages, F5 check again, "
-        "Ctrl+Left/Right colour preset, Ctrl+Q quit.");
-    aboutPage->setWordWrap(true);
-    aboutPage->setAlignment(Qt::AlignCenter);
-    pages->addWidget(aboutPage);
-    rootLayout->addWidget(pages, 1);
 
-    bool effectsEnabled = true;
-    bool colorIsWhite = false;
-    // Exact colour from the HEX field / a loaded profile. The
-    // rainbow bar and presets clear it and go back to hue colours.
-    bool hasCustomColour = false;
-    RgbColor customColour{128, 0, 255};
+    // ---- About ----------------------------------------------------------
+    QVBoxLayout* aboutLayout = nullptr;
+    makePage("About", "N/RGB lighting control", aboutLayout);
+    auto* aboutCard = new QFrame;
+    aboutCard->setObjectName("listCard");
+    auto* aboutRows = new QVBoxLayout(aboutCard);
+    aboutRows->setContentsMargins(20, 6, 20, 6);
+    aboutRows->setSpacing(0);
+    BackendCounts compatCounts = backendCounts();
+    auto addAboutRow = [&](const QString& name, const QString& value) {
+        auto* row = new QHBoxLayout;
+        row->setContentsMargins(0, 14, 0, 14);
+        row->addWidget(new QLabel(name));
+        row->addStretch();
+        auto* v = new QLabel(value);
+        v->setObjectName("mono");
+        v->setWordWrap(true);
+        row->addWidget(v);
+        aboutRows->addLayout(row);
+        auto* line = new QFrame;
+        line->setFixedHeight(1);
+        line->setStyleSheet("background:#1D2547;border:0;");
+        aboutRows->addWidget(line);
+    };
+    addAboutRow("Version", "Version 0.14.0");
+    addAboutRow("Owner", "Dawood Musa");
+    addAboutRow("License", "GPL-3.0");
+    addAboutRow("Source", "GitHub (Musa01)");
+    addAboutRow("Backends",
+                QString("%1 registered · %2 partially supported · "
+                        "%3 detected only · %4 unknown")
+                    .arg(compatCounts.total)
+                    .arg(compatCounts.partiallySupported)
+                    .arg(compatCounts.detectedOnly)
+                    .arg(compatCounts.unknown));
+    aboutLayout->addWidget(aboutCard);
+    auto* aboutText = new QLabel(
+        "Lightweight RGB control for Windows. Fully offline — no "
+        "account, no telemetry, no advertisements.\n\n"
+        "Currently works with ASUS motherboards only. Support for "
+        "other motherboards is coming soon. Identification is not "
+        "support: unknown or unverified hardware never receives a "
+        "command.\n\n"
+        "Copyright (C) 2026 Dawood Musa\n\n"
+        "Licensed under the GNU General Public License v3.0 "
+        "(GPL-3.0). You may use, copy and modify this software, but "
+        "you must keep the copyright notice, credit Dawood Musa, "
+        "and share any modified version under this same GPL-3.0 "
+        "license with its source code available. See the LICENSE "
+        "file for full terms.\n\n"
+        "This program comes with ABSOLUTELY NO WARRANTY.\n\n"
+        "Keyboard: Ctrl+1 to Ctrl+6 pages, F5 check again, "
+        "Ctrl+Left/Right colour, Ctrl+Q quit.");
+    aboutText->setObjectName("muted");
+    aboutText->setWordWrap(true);
+    aboutLayout->addWidget(aboutText);
+    aboutLayout->addStretch();
+
+    // ---- Shared UI state -------------------------------------------------
+    bool masterOn = true;  // master toggle == tray Effects, ek hi halat
+    QColor currentColor("#8B5CF6");
+    // Profile ka effect design ke 6 modes se bahar ho to core naam
+    // yahan rehta hai; dropdown badalte hi override khatam.
+    std::string coreEffectOverride;
+    auto currentCoreEffect = [&]() -> std::string {
+        if (!coreEffectOverride.empty()) return coreEffectOverride;
+        return effectBox->currentData().toString().toStdString();
+    };
     auto currentColour = [&]() -> RgbColor {
-        if (colorIsWhite) return {255, 255, 255};
-        if (hasCustomColour) return customColour;
-        return rainbow->color();
+        return {(uint8_t)currentColor.red(),
+                (uint8_t)currentColor.green(),
+                (uint8_t)currentColor.blue()};
     };
     std::function<void()> refreshRows;
     auto addLog = [&](const QString& level, const QString& message) {
@@ -1105,45 +1486,80 @@ int main(int argc, char** argv) {
     };
     auto setStatus = [&](const QString& message, bool error = false,
                          bool logIt = false) {
+        QString style = error ? "color:#F87171;font-size:12px;"
+                              : "color:#8890B0;font-size:12px;";
         statusLine->setText(message);
-        statusLine->setStyleSheet(error ? "color:#f87171;font-size:12px;"
-                                        : "color:#8890b0;font-size:12px;");
+        statusLine->setStyleSheet(style);
+        studioStatus->setText(message);
+        studioStatus->setStyleSheet(style);
         if (logIt) addLog(error ? "ERROR" : "INFO", message);
     };
     if (!settingsNotice.isEmpty()) addLog("WARN", settingsNotice);
-    auto updateColourPreview = [&] {
-        RgbColor c = currentColour();
-        QString hex = QString("#%1%2%3")
-                          .arg(c.r, 2, 16, QChar('0'))
-                          .arg(c.g, 2, 16, QChar('0'))
-                          .arg(c.b, 2, 16, QChar('0'))
-                          .toUpper();
+    auto updateColourUI = [&] {
+        QString hex = currentColor.name().toUpper();
         if (!colourHex->hasFocus()) colourHex->setText(hex);
-        colourRgb->setText(QString("RGB %1, %2, %3%4")
-                               .arg(c.r).arg(c.g).arg(c.b)
-                               .arg(colorIsWhite ? " · White" : ""));
-        colourPreview->setStyleSheet(
-            QString("background:%1;border:1px solid #354361;"
-                    "border-radius:13px;").arg(hex));
+        colourChip->setStyleSheet(
+            QString("background:%1;border:1px solid #1D2547;"
+                    "border-radius:8px;padding:0;").arg(hex));
+        for (auto* swatch : swatchButtons) {
+            QString sHex = swatch->property("hex").toString();
+            bool selected = sHex.compare(hex, Qt::CaseInsensitive) == 0;
+            swatch->setStyleSheet(
+                QString("background:%1;border:2px solid %2;"
+                        "border-radius:8px;padding:0;")
+                    .arg(sHex, selected ? "#E7E9F4" : "transparent"));
+        }
     };
+    auto updateStripState = [&] {
+        QString key = previewKeyFor(currentCoreEffect());
+        for (LedStrip* strip : {homeStrip, studioStrip}) {
+            strip->setEffect(key);
+            strip->setColor(currentColor);
+            strip->setBrightness(brightness->value());
+            strip->setSpeed(speed->value());
+            strip->setMaster(masterOn);
+        }
+        QString text = QString("%1 · %2%")
+                           .arg(QString::fromStdString(
+                                    effectLabel(currentCoreEffect())))
+                           .arg(brightness->value());
+        homeStripLabel->setText(text);
+        studioStripLabel->setText(text);
+        brightnessValue->setText(QString("%1%").arg(brightness->value()));
+        speedValue->setText(QString("%1%").arg(speed->value()));
+        updateColourUI();
+    };
+    // ~60fps preview timer — sirf strips advance hoti hain, window
+    // chhupa/minimized ho to frame skip (koi hardware polling nahi).
+    auto* previewTimer = new QTimer(&window);
+    previewTimer->setInterval(16);
+    QElapsedTimer previewClock;
+    previewClock.start();
+    QObject::connect(previewTimer, &QTimer::timeout, [&] {
+        double dt = previewClock.restart() / 1000.0;
+        if (!window.isVisible() || window.isMinimized()) return;
+        dt = std::min(dt, 0.05);
+        homeStrip->advance(dt);
+        studioStrip->advance(dt);
+    });
+    previewTimer->start();
+
+    // ---- Apply path (safety gate bilkul wahi, bypass nahi) --------------
     std::function<bool()> applyToSelected = [&]() -> bool {
-        core.settings.effect =
-            effectBox->currentData().toString().toStdString();
+        core.settings.effect = currentCoreEffect();
         core.settings.color = currentColour();
         core.settings.brightness = brightness->value();
         core.settings.speed = speed->value();
-        brightnessValue->setText(QString("%1%").arg(brightness->value()));
-        speedValue->setText(QString("%1%").arg(speed->value()));
-        updateColourPreview();
-        if (!effectsEnabled) {
-            setStatus("Effects are paused, so nothing was sent. Turn "
-                      "Effects back on in the tray menu.");
+        updateStripState();
+        if (!masterOn) {
+            setStatus("Master lighting is off, so nothing was sent. "
+                      "Turn Master lighting back on to apply.");
             refreshRows();
             return false;
         }
         if (core.selectedChannels.empty()) {
             setStatus("Tick a device first - changes apply only to "
-                      "selected channels.");
+                      "selected zones.");
             refreshRows();
             return false;
         }
@@ -1193,7 +1609,7 @@ int main(int argc, char** argv) {
             core.appliedChannels.insert(key);
         core.controlActive = true;
         int n = (int)core.selectedChannels.size();
-        setStatus(QString("Applied %1 to %2 selected channel%3.")
+        setStatus(QString("Applied %1 to %2 selected zone%3.")
                       .arg(QString::fromStdString(
                                effectLabel(core.settings.effect)))
                       .arg(n)
@@ -1201,17 +1617,15 @@ int main(int argc, char** argv) {
         refreshRows();
         return true;
     };
-    // Debounce slider/colour drags so they cannot flood the
-    // controller with a write per mouse-move event.
+    // Debounce slider/colour drags taake controller par har
+    // mouse-move par write na jaye.
     auto* applyTimer = new QTimer(&window);
     applyTimer->setSingleShot(true);
     QObject::connect(applyTimer, &QTimer::timeout,
                      [&applyToSelected] { applyToSelected(); });
     auto scheduleApply = [&] {
-        brightnessValue->setText(QString("%1%").arg(brightness->value()));
-        speedValue->setText(QString("%1%").arg(speed->value()));
-        updateColourPreview();
-        if (!core.selectedChannels.empty() && effectsEnabled)
+        updateStripState();
+        if (!core.selectedChannels.empty() && masterOn)
             applyTimer->start(160);
     };
     std::function<bool(const std::set<std::string>&, const QString&)>
@@ -1250,23 +1664,17 @@ int main(int argc, char** argv) {
             out.insert("argb" + std::to_string(i));
         return out;
     };
-    std::function<void(const std::string&, const QString&, bool)>
-        toggleChannel = [&](const std::string& key, const QString& name,
-                            bool on) {
-        if (on) {
-            core.selectedChannels.insert(key);
-            if (!effectsEnabled) {
-                setStatus(name + " selected. Effects are paused, so "
-                                 "nothing was sent yet.");
-                refreshRows();
-            } else applyToSelected();
-            return;
+    // Channels ka ek set deselect karo: applied walon par default
+    // rainbow restore (lights off kabhi nahi), baaki par re-apply.
+    std::function<void(const std::set<std::string>&, const QString&)>
+        deselectChannels = [&](const std::set<std::string>& keys,
+                               const QString& name) {
+        std::set<std::string> applied;
+        for (const auto& key : keys) {
+            core.selectedChannels.erase(key);
+            if (core.appliedChannels.count(key)) applied.insert(key);
         }
-        // Deselect restores the default rainbow on that channel
-        // only - it never turns the lights off.
-        core.selectedChannels.erase(key);
-        bool wasApplied = core.appliedChannels.count(key) != 0;
-        bool canRestore = wasApplied &&
+        bool canRestore = !applied.empty() &&
                           core.selection.isActive(core.moboId) &&
                           core.controllerUsable() && !core.halted() &&
                           !core.safeMode();
@@ -1277,13 +1685,13 @@ int main(int argc, char** argv) {
             refreshRows();
             return;
         }
-        if (!restoreChannels({key}, name + " deselected")) return;
+        if (!restoreChannels(applied, name + " deselected")) return;
         if (core.selectedChannels.empty()) {
             core.controlActive = false;
             refreshRows();
             return;
         }
-        if (effectsEnabled) {
+        if (masterOn) {
             QString restored = statusLine->text();
             if (applyToSelected()) {
                 setStatus(restored + " " + statusLine->text());
@@ -1291,41 +1699,71 @@ int main(int argc, char** argv) {
             }
         } else {
             setStatus(statusLine->text() +
-                      " Effects are paused, so the remaining channels "
-                      "were not re-applied.");
+                      " Master lighting is off, so the remaining "
+                      "zones were not re-applied.");
             refreshRows();
         }
     };
+    std::function<void(const std::string&, const QString&, bool)>
+        toggleChannel = [&](const std::string& key, const QString& name,
+                            bool on) {
+        if (on) {
+            core.selectedChannels.insert(key);
+            if (!masterOn) {
+                setStatus(name + " selected. Master lighting is off, "
+                                 "so nothing was sent yet.");
+                refreshRows();
+            } else applyToSelected();
+            return;
+        }
+        deselectChannels({key}, name);
+    };
+    auto toggleHeaderGroup = [&](bool on) {
+        std::set<std::string> headers;
+        for (const auto& key : selectableChannels())
+            if (key != "onboard") headers.insert(key);
+        if (headers.empty()) {
+            setStatus("No ARGB headers can be selected right now.", true);
+            refreshRows();
+            return;
+        }
+        if (on) {
+            for (const auto& key : headers)
+                core.selectedChannels.insert(key);
+            if (!masterOn) {
+                setStatus("ARGB Headers selected. Master lighting is "
+                          "off, so nothing was sent yet.");
+                refreshRows();
+            } else applyToSelected();
+            return;
+        }
+        deselectChannels(headers, "ARGB Headers");
+    };
+
+    // ---- Refresh: cards + sync list + zones asal detection se ----------
     refreshRows = [&] {
-        // Recursive clear: deleting only the layout item leaves the
-        // row widgets alive and duplicated on the next refresh.
-        std::function<void(QLayout*)> clearLayout = [&](QLayout* layout) {
-            while (auto* item = layout->takeAt(0)) {
-                if (item->layout()) {
-                    // QLayout is its own QLayoutItem: deleting the
-                    // item below deletes the layout. Deleting both
-                    // would be a double free.
-                    clearLayout(item->layout());
-                }
-                if (item->widget()) item->widget()->deleteLater();
-                delete item;
-            }
-        };
-        clearLayout(rowsLayout);
         auto d = buildNrgbDashboard(core.selection, core.aura->channels(),
                                     core.headersDetected,
                                     core.selectedChannels, activeProfile,
                                     core.settings);
-        statusTitle->setText(QString::fromStdString(d.systemStatus));
-        statusSub->setText(QString::fromStdString(d.systemStatusSub));
-        int sel = 0;
-        for (const auto& r : d.devices) {
-            std::string key = r.category == "motherboard" ? "onboard"
-                              : r.category == "argb-header" ? r.key : "";
-            if (!key.empty() && core.selectedChannels.count(key)) sel++;
-        }
-        selCount->setText(QString("%1 / %2").arg(sel).arg(d.totalCount));
         auto selectable = selectableChannels();
+        bool bad = core.halted() || core.safeMode();
+        // Sidebar side-foot: Service running + Version 0.14.0.
+        QString serviceWord = bad ? "Service stopped"
+                              : !masterOn ? "Effects paused"
+                                          : "Service running";
+        QString dotColour = bad ? "#F87171"
+                            : !masterOn ? "#FACC15" : "#34D399";
+        serviceLabel->setText(QString("<font color=\"%1\">●</font> %2")
+                                  .arg(dotColour, serviceWord));
+        sideVersion->setText(
+            QString("Version 0.14.0 · %1 device%2")
+                .arg(d.totalCount)
+                .arg(d.totalCount == 1 ? "" : "s"));
+        {
+            QSignalBlocker block(masterToggle);
+            masterToggle->setChecked(masterOn);
+        }
         int selectedSelectable = 0;
         for (const auto& key : selectable)
             if (core.selectedChannels.count(key)) selectedSelectable++;
@@ -1339,185 +1777,327 @@ int main(int argc, char** argv) {
                           : Qt::PartiallyChecked);
             selectAll->setEnabled(!selectable.empty());
         }
-        bool bad = core.halted() || core.safeMode();
-        QString runWord = bad ? "App Stopped"
-                          : !effectsEnabled ? "App Paused"
-                                            : "App Running";
-        QString runColour = bad ? "#f87171"
-                            : !effectsEnabled ? "#f5b041" : "#34d399";
-        running->setText("  ●  " + runWord + "  ");
-        running->setStyleSheet(
-            QString("color:%1;background:#142b29;border:1px solid "
-                    "#245044;border-radius:10px;padding:7px 10px;"
-                    "font-size:12px;font-weight:700;").arg(runColour));
-        sideStatus->setText(
-            QString("<font color=\"%1\">●</font> %2<br>"
-                    "<font color=\"#8890b0\">Offline · No account<br>"
-                    "Version 0.14.0</font>").arg(runColour, runWord));
-        if (d.devices.empty()) {
-            auto* empty = new QLabel(
-                "No lighting controller detected.\nOnly devices found "
-                "on this PC are shown. Connect a supported device, "
-                "then press Check again.");
-            empty->setObjectName("muted");
-            empty->setWordWrap(true);
-            rowsLayout->addWidget(empty);
+        auto dot = [&](bool on) {
+            return QString("<font color=\"%1\">●</font> ")
+                .arg(on ? "#34D399" : "#8890B0");
+        };
+        // Motherboard card (ASUS only).
+        bool moboOn = core.selectedChannels.count("onboard") != 0;
+        bool moboEnabled = selectable.count("onboard") != 0;
+        cards[0].meta->setText("ASUS Aura Sync · onboard RGB");
+        cards[0].status->setText(
+            dot(moboOn && masterOn && core.controlActive) +
+            (bad ? "Control stopped for safety"
+             : !core.controllerPresent ? "Controller not detected"
+             : !core.headersDetected
+                   ? "Controller reply could not be verified"
+             : core.probe.mainboardLeds <= 0
+                   ? "No onboard lights detected"
+             : !masterOn && moboOn ? "Lighting off (master)"
+             : core.controlActive && moboOn ? "Connected · RGB ON"
+                                            : "Connected"));
+        cards[0].detail->setText(
+            core.probe.mainboardLeds > 0
+                ? QString("%1 LEDs").arg(core.probe.mainboardLeds)
+                : QString("—"));
+        {
+            QSignalBlocker block(cards[0].toggle);
+            cards[0].toggle->setChecked(moboOn);
+            cards[0].toggle->setEnabled(moboEnabled);
         }
+        cards[0].frame->setObjectName(moboEnabled || moboOn
+                                          ? "card" : "cardDisabled");
+        cards[0].icon->setPixmap(deviceIcon(
+            "motherboard",
+            QColor(moboEnabled ? "#8B5CF6" : "#6E748C")));
+        // ARGB Headers card: utne hi jitne detect hon.
+        std::set<std::string> headerKeys;
+        for (const auto& key : selectable)
+            if (key != "onboard") headerKeys.insert(key);
+        int headersOn = 0, headerLeds = 0;
+        for (const auto& key : headerKeys) {
+            if (core.selectedChannels.count(key)) headersOn++;
+            headerLeds += core.ledCountFor(key);
+        }
+        bool headersAllOn = !headerKeys.empty() &&
+                            headersOn == (int)headerKeys.size();
+        cards[1].meta->setText(
+            core.headersDetected
+                ? QString("%1 × 5V 3-pin").arg(core.probe.argbChannels)
+                : "Headers could not be detected");
+        cards[1].status->setText(
+            dot(headersOn > 0 && masterOn && core.controlActive) +
+            (bad ? "Control stopped for safety"
+             : !core.headersDetected ? "Not detected"
+             : !masterOn && headersOn > 0 ? "Lighting off (master)"
+             : core.controlActive && headersOn > 0
+                   ? "Connected · RGB ON"
+                   : "Connected · fan or strip unknown"));
+        cards[1].detail->setText(
+            core.headersDetected
+                ? QString("%1 LEDs (manual)").arg(headerLeds)
+                : QString("—"));
+        {
+            QSignalBlocker block(cards[1].toggle);
+            cards[1].toggle->setChecked(headersAllOn);
+            cards[1].toggle->setEnabled(!headerKeys.empty());
+        }
+        cards[1].frame->setObjectName(!headerKeys.empty()
+                                          ? "card" : "cardDisabled");
+        cards[1].icon->setPixmap(deviceIcon(
+            "argb", QColor(!headerKeys.empty() ? "#8B5CF6" : "#6E748C")));
+        // RAM card: gray, disabled, honest status.
+        int rgbRam = 0;
+        for (const auto& m : ramModules)
+            if (m.rgbCapable) rgbRam++;
+        cards[2].meta->setText(
+            rgbRam > 0
+                ? QString("%1 RGB module%2 detected")
+                      .arg(rgbRam).arg(rgbRam == 1 ? "" : "s")
+            : !ramModules.empty()
+                ? QString("%1 module%2 · no RGB identified")
+                      .arg((int)ramModules.size())
+                      .arg(ramModules.size() == 1 ? "" : "s")
+                : "No module information");
+        cards[2].status->setText(dot(false) +
+                                 "Detected only · control pending");
+        cards[2].detail->setText("No commands");
+        // Peripherals card: gray, disabled, honest status.
+        QStringList perNames;
+        bool perUnsupported = false;
         for (const auto& row : d.devices) {
-            std::string channelKey =
-                row.category == "motherboard" ? "onboard"
-                : row.category == "argb-header" ? row.key : "";
-            bool toggleOn = !channelKey.empty() &&
-                            core.selectedChannels.count(channelKey) != 0;
-            bool toggleEnabled = !channelKey.empty() &&
-                                 selectable.count(channelKey) != 0;
-            auto* line = new QHBoxLayout;
-            auto* icon = new QLabel;
-            icon->setPixmap(deviceIcon(row.category,
-                                       QColor(toggleEnabled ? "#b18cff"
-                                                            : "#747ea8")));
-            icon->setFixedSize(48, 48);
-            icon->setAlignment(Qt::AlignCenter);
-            icon->setStyleSheet("background:#181f42;border-radius:12px;");
-            line->addWidget(icon);
-            auto* textCol = new QVBoxLayout;
-            textCol->addWidget(new QLabel(QString::fromStdString(row.displayName)));
-            QString statusText;
-            if (row.safeMode) statusText = QString::fromStdString(row.safeModeTitle);
-            else if (row.category == "motherboard")
-                statusText = bad ? "Onboard RGB - Control stopped for safety"
-                    : !core.headersDetected
-                        ? "Onboard RGB - Controller reply could not be verified"
-                    : core.probe.mainboardLeds <= 0
-                        ? "Onboard RGB - No onboard lights detected"
-                    : core.controlActive && toggleOn
-                        ? "Onboard RGB - RGB ON"
-                        : "Onboard RGB - Controller detected";
-            else if (row.category == "argb-header")
-                statusText = bad ? "5V ARGB - Control stopped for safety"
-                    : core.controlActive && toggleOn ? "5V ARGB - RGB ON"
-                    : "5V ARGB - Fan or strip unknown";
-            else if (row.category == "keyboard")
-                statusText = "USB - Unsupported, no commands are sent";
-            else if (row.category == "mouse")
-                statusText = "USB - Detected only, lighting test pending";
-            else statusText = QString::fromStdString(row.subtitle);
-            auto* sub = new QLabel(statusText);
-            sub->setObjectName("muted");
-            sub->setWordWrap(true);
-            textCol->addWidget(sub);
-            if (row.safeMode) {
-                auto* detail = new QLabel(QString::fromStdString(
-                    row.safeModeControl + "\n" + row.safeModeHardware + "\n" +
-                    row.safeModeRestoration));
-                detail->setObjectName("muted");
-                textCol->addWidget(detail);
-                auto* check = new QPushButton(QString::fromStdString(row.safeModeAction));
-                std::string key = row.key;
-                bool errorReset = row.safeModeAction.rfind("Reset", 0) == 0;
-                QObject::connect(check, &QPushButton::clicked,
-                                 [&, key, errorReset] {
-                                     bool ok = errorReset
-                                         ? core.selection.resetSafety(
-                                               key, true,
-                                               OwnershipEvidence::UnknownOwnership)
-                                         : core.selection.checkAgain(
-                                               key,
-                                               OwnershipEvidence::UnknownOwnership);
-                                     if (ok) {
-                                         core.selectedChannels.clear();
-                                         core.appliedChannels.clear();
-                                         core.controlActive = false;
-                                         setStatus("Control reset. Nothing "
-                                                   "is selected - tick a "
-                                                   "device to start again.",
-                                                   false, true);
-                                     } else {
-                                         setStatus("Still in safe mode. "
-                                                   "Ownership could not be "
-                                                   "verified free, so no "
-                                                   "commands will be sent.",
-                                                   true, true);
-                                     }
-                                     refreshRows();
-                                 });
-                textCol->addWidget(check);
+            if (row.category == "keyboard") {
+                perNames << "Keyboard";
+                perUnsupported = true;
+            } else if (row.category == "mouse") {
+                perNames << "Mouse";
             }
-            line->addLayout(textCol);
-            line->addStretch();
-            if (row.category == "argb-header") {
+        }
+        cards[3].meta->setText(perNames.isEmpty()
+                                   ? "Keyboard · Mouse"
+                                   : perNames.join(" · "));
+        cards[3].status->setText(
+            dot(false) + (perNames.isEmpty()
+                              ? "Not detected"
+                              : perUnsupported
+                                    ? "Detected only / unsupported"
+                                    : "Detected only · test pending"));
+        cards[3].detail->setText(perNames.isEmpty()
+                                     ? "—"
+                                     : QString("%1 device%2")
+                                           .arg(perNames.size())
+                                           .arg(perNames.size() == 1
+                                                    ? "" : "s"));
+        for (int i = 2; i < 4; ++i) {
+            QSignalBlocker block(cards[i].toggle);
+            cards[i].toggle->setChecked(false);
+            cards[i].toggle->setEnabled(false);
+        }
+        // Stylesheet objectName badalne par dobara polish chahiye.
+        for (auto& card : cards) {
+            card.frame->style()->unpolish(card.frame);
+            card.frame->style()->polish(card.frame);
+            for (auto* child : card.frame->findChildren<QWidget*>()) {
+                child->style()->unpolish(child);
+                child->style()->polish(child);
+            }
+        }
+        // Sync list rows.
+        clearLayout(syncRowsLayout);
+        auto addSyncRow = [&](const QString& name, bool on,
+                              const QString& tag, bool ok) {
+            auto* row = new QHBoxLayout;
+            row->setContentsMargins(0, 14, 0, 14);
+            row->setSpacing(12);
+            auto* nameLabel = new QLabel(dot(on) + name);
+            row->addWidget(nameLabel);
+            row->addStretch();
+            auto* tagLabel = new QLabel(tag);
+            tagLabel->setObjectName(ok ? "tagOk" : "tag");
+            row->addWidget(tagLabel);
+            syncRowsLayout->addLayout(row);
+            auto* line = new QFrame;
+            line->setFixedHeight(1);
+            line->setStyleSheet("background:#1D2547;border:0;");
+            syncRowsLayout->addWidget(line);
+        };
+        addSyncRow("Motherboard", moboOn && masterOn,
+                   !core.controllerPresent ? "Not detected"
+                   : moboOn ? "In sync" : "Excluded",
+                   moboOn && masterOn);
+        addSyncRow("ARGB Headers", headersOn > 0 && masterOn,
+                   !core.headersDetected ? "Not detected"
+                   : headersOn > 0 ? "In sync" : "Excluded",
+                   headersOn > 0 && masterOn);
+        addSyncRow("RAM", false, "Detected only · control pending",
+                   false);
+        addSyncRow("Peripherals", false,
+                   perNames.isEmpty() ? "Not detected" : "Detected only",
+                   false);
+        // Safe mode panel (sirf safe mode par).
+        clearLayout(safeModeLayout);
+        for (const auto& row : d.devices) {
+            if (!row.safeMode) continue;
+            auto* panel = new QFrame;
+            panel->setObjectName("panel");
+            auto* pl = new QVBoxLayout(panel);
+            pl->setContentsMargins(20, 20, 20, 20);
+            pl->setSpacing(8);
+            auto* title = new QLabel(
+                QString::fromStdString(row.safeModeTitle));
+            title->setObjectName("panelTitle");
+            pl->addWidget(title);
+            auto* detail = new QLabel(QString::fromStdString(
+                row.safeModeControl + "\n" + row.safeModeHardware +
+                "\n" + row.safeModeRestoration));
+            detail->setObjectName("muted");
+            detail->setWordWrap(true);
+            pl->addWidget(detail);
+            auto* action = new QPushButton(
+                QString::fromStdString(row.safeModeAction));
+            std::string key = row.key;
+            bool errorReset = row.safeModeAction.rfind("Reset", 0) == 0;
+            QObject::connect(action, &QPushButton::clicked,
+                             [&, key, errorReset] {
+                                 bool ok = errorReset
+                                     ? core.selection.resetSafety(
+                                           key, true,
+                                           OwnershipEvidence::
+                                               UnknownOwnership)
+                                     : core.selection.checkAgain(
+                                           key,
+                                           OwnershipEvidence::
+                                               UnknownOwnership);
+                                 if (ok) {
+                                     core.selectedChannels.clear();
+                                     core.appliedChannels.clear();
+                                     core.controlActive = false;
+                                     setStatus("Control reset. Nothing "
+                                               "is selected - tick a "
+                                               "device to start again.",
+                                               false, true);
+                                 } else {
+                                     setStatus("Still in safe mode. "
+                                               "Ownership could not be "
+                                               "verified free, so no "
+                                               "commands will be sent.",
+                                               true, true);
+                                 }
+                                 refreshRows();
+                             });
+            pl->addWidget(action);
+            safeModeLayout->addWidget(panel);
+        }
+        // Zones rows: onboard + har detected header (LED count manual),
+        // phir RAM/Peripherals gray disabled.
+        clearLayout(zoneRowsLayout);
+        auto addZoneRow = [&](const QString& name, const QString& chip,
+                              const std::string& key, bool enabled,
+                              bool isHeader) {
+            auto* row = new QHBoxLayout;
+            row->setContentsMargins(0, 12, 0, 12);
+            row->setSpacing(10);
+            auto* chipLabel = new QLabel;
+            chipLabel->setFixedSize(10, 10);
+            chipLabel->setStyleSheet(
+                QString("background:%1;border-radius:3px;").arg(chip));
+            row->addWidget(chipLabel);
+            auto* nameLabel = new QLabel(name);
+            if (!enabled)
+                nameLabel->setStyleSheet("color:#6E748C;");
+            row->addWidget(nameLabel);
+            row->addStretch();
+            if (isHeader) {
                 auto* ledLabel = new QLabel("LEDs");
                 ledLabel->setObjectName("muted");
                 ledLabel->setToolTip(
                     "LED count (manual): how many LEDs are connected "
                     "to this header (1-120). Used by Direct.");
-                line->addWidget(ledLabel);
+                row->addWidget(ledLabel);
                 auto* spin = new QSpinBox;
                 spin->setRange(1, 120);
+                spin->setValue(core.ledCountFor(key));
+                spin->setEnabled(enabled);
                 spin->setToolTip(
-                    "LED count (manual) for this header (1-120). "
-                    "Used by the Direct effect.");
+                    "LED count (manual) for this header (1-120).");
                 spin->setAccessibleName("LED count (manual)");
-                spin->setValue(core.ledCountFor(row.key));
-                spin->setEnabled(toggleEnabled);
-                std::string key = row.key;
-                QString name = QString::fromStdString(row.displayName);
+                QString zoneName = name;
                 QObject::connect(spin, &QSpinBox::valueChanged,
-                                 [&, key, name](int value) {
+                                 [&, key, zoneName](int value) {
                                      core.ledCounts[key] = value;
-                                     core.aura->setHeaderLedCount(key, value);
-                                     setStatus(QString("%1 LED count set "
-                                                       "to %2. It applies "
-                                                       "to the Direct "
-                                                       "effect.")
-                                                   .arg(name).arg(value));
-                                     if (core.settings.effect == "direct" &&
+                                     core.aura->setHeaderLedCount(
+                                         key, value);
+                                     setStatus(
+                                         QString("%1 LED count set "
+                                                 "to %2.")
+                                             .arg(zoneName)
+                                             .arg(value));
+                                     if (core.settings.effect ==
+                                             "direct" &&
                                          core.selectedChannels.count(key))
                                          scheduleApply();
                                  });
-                line->addWidget(spin);
+                row->addWidget(spin);
             }
             auto* toggle = new ToggleSwitch;
+            toggle->setChecked(
+                !key.empty() && core.selectedChannels.count(key) != 0);
+            toggle->setEnabled(enabled);
+            toggle->setAccessibleName("Include " + name);
             toggle->setToolTip(
-                toggleEnabled
-                    ? "Select this channel / device - lighting "
-                      "applies to selected channels / devices only."
-                    : "Cannot be selected. No commands are sent to it.");
-            toggle->setAccessibleName(
-                QString("Select %1").arg(
-                    QString::fromStdString(row.displayName)));
-            toggle->setChecked(toggleOn);
-            toggle->setEnabled(toggleEnabled);
-            QString name = QString::fromStdString(row.displayName);
-            QObject::connect(toggle, &QCheckBox::toggled,
-                             [&, channelKey, name](bool on) {
-                                 toggleChannel(channelKey, name, on);
-                             });
-            line->addWidget(toggle, 0, Qt::AlignVCenter);
-            rowsLayout->addLayout(line);
-        }
-        if (!d.headersStateText.empty()) {
+                enabled ? "Include this zone - lighting applies to "
+                          "selected zones only."
+                        : "Cannot be selected. No commands are sent "
+                          "to it.");
+            if (enabled) {
+                QString zoneName = name;
+                QObject::connect(toggle, &QCheckBox::toggled,
+                                 [&, key, zoneName](bool on) {
+                                     toggleChannel(key, zoneName, on);
+                                 });
+            }
+            row->addWidget(toggle);
+            zoneRowsLayout->addLayout(row);
+            auto* line = new QFrame;
+            line->setFixedHeight(1);
+            line->setStyleSheet("background:#1D2547;border:0;");
+            zoneRowsLayout->addWidget(line);
+        };
+        addZoneRow("Motherboard", "#8B5CF6", "onboard", moboEnabled,
+                   false);
+        if (core.headersDetected) {
+            for (int i = 1; i <= core.probe.argbChannels; ++i) {
+                std::string key = "argb" + std::to_string(i);
+                addZoneRow(QString("ARGB Header %1").arg(i), "#22D3EE",
+                           key, selectable.count(key) != 0, true);
+            }
+        } else {
             auto* note = new QLabel(
                 "ARGB headers could not be detected, so none are shown.");
             note->setObjectName("muted");
             note->setWordWrap(true);
-            rowsLayout->addWidget(note);
+            note->setContentsMargins(0, 12, 0, 12);
+            zoneRowsLayout->addWidget(note);
         }
-        rowsLayout->addStretch();
+        addZoneRow("RAM · detected only", "#F472B6", "", false, false);
+        addZoneRow("Peripherals · detected only", "#FACC15", "", false,
+                   false);
+        updateStripState();
     };
-    // ---- profiles ----
+
+    // ---- Profiles ---------------------------------------------------------
     auto profileSnapshot = [&](const std::string& name) {
-        Profile profile;
-        profile.name = name;
+        Profile prof;
+        prof.name = name;
         EffectSettings st;
-        st.effect = effectBox->currentData().toString().toStdString();
+        st.effect = currentCoreEffect();
         st.color = currentColour();
         st.brightness = brightness->value();
         st.speed = speed->value();
         DeviceProfileEntry mobo;
         mobo.selected = !core.selectedChannels.empty();
         mobo.settings = st;
-        profile.devices[core.moboId] = mobo;
+        prof.devices[core.moboId] = mobo;
         std::set<std::string> snapshotKeys{"onboard"};
         if (core.headersDetected)
             for (int i = 1; i <= core.probe.argbChannels; ++i)
@@ -1526,9 +2106,9 @@ int main(int argc, char** argv) {
             DeviceProfileEntry entry;
             entry.selected = core.selectedChannels.count(key) != 0;
             entry.settings = st;
-            profile.devices[key] = entry;
+            prof.devices[key] = entry;
         }
-        return profile;
+        return prof;
     };
     std::function<void()> refreshProfiles = [&] {
         QSignalBlocker block(profile);
@@ -1544,8 +2124,6 @@ int main(int argc, char** argv) {
         }
         int idx = profile->findData(QString::fromStdString(activeProfile));
         if (idx >= 0) profile->setCurrentIndex(idx);
-        // Preview of the saved active profile (read from its file,
-        // not the possibly unsaved current look).
         Profile saved;
         std::string loadError;
         bool recovered = false;
@@ -1567,7 +2145,7 @@ int main(int argc, char** argv) {
                 profilePreview->setText(
                     QString("Profile preview: %1 · %2 · %3 · "
                             "Brightness %4% · Speed %5% · %6 selected "
-                            "channel(s)/device(s) saved%7")
+                            "zone(s) saved%7")
                         .arg(QString::fromStdString(activeProfile),
                              QString::fromStdString(
                                  effectLabel(st.effect)),
@@ -1612,23 +2190,19 @@ int main(int argc, char** argv) {
         if (idx >= 0) {
             QSignalBlocker block(effectBox);
             effectBox->setCurrentIndex(idx);
+            coreEffectOverride.clear();
+        } else {
+            // Design ke 6 modes se bahar ka saved effect core naam
+            // se hi apply hoga; dropdown badalte hi override khatam.
+            coreEffectOverride = st.effect;
         }
         {
             QSignalBlocker b1(brightness), b2(speed);
             brightness->setValue(std::clamp(st.brightness, 0, 100));
-            speed->setValue(std::clamp(st.speed, 0, 100));
+            speed->setValue(std::clamp(st.speed, 1, 100));
         }
-        colorIsWhite = st.color.r == 255 && st.color.g == 255 &&
-                       st.color.b == 255;
-        hasCustomColour = !colorIsWhite;
-        customColour = st.color;
-        if (!colorIsWhite) {
-            QColor c(st.color.r, st.color.g, st.color.b);
-            rainbow->setHue(c.hsvHueF() < 0 ? 0.75 : c.hsvHueF());
-        }
-        brightnessValue->setText(QString("%1%").arg(brightness->value()));
-        speedValue->setText(QString("%1%").arg(speed->value()));
-        updateColourPreview();
+        currentColor = QColor(st.color.r, st.color.g, st.color.b);
+        updateStripState();
     };
     std::function<void(const std::string&)> loadProfile =
         [&](const std::string& name) {
@@ -1675,8 +2249,9 @@ int main(int argc, char** argv) {
             return;
         }
         core.selectedChannels = wanted;
-        if (!effectsEnabled) {
-            setStatus(note + " Effects are paused, so nothing was sent.");
+        if (!masterOn) {
+            setStatus(note + " Master lighting is off, so nothing "
+                             "was sent.");
             refreshRows();
             return;
         }
@@ -1685,11 +2260,9 @@ int main(int argc, char** argv) {
             refreshRows();
         }
     };
-    QObject::connect(profile, &QComboBox::activated,
-                     [&](int idx) {
-                         loadProfile(profile->itemData(idx)
-                                         .toString().toStdString());
-                     });
+    QObject::connect(profile, &QComboBox::activated, [&](int idx) {
+        loadProfile(profile->itemData(idx).toString().toStdString());
+    });
     QObject::connect(profileButtons[0], &QPushButton::clicked, [&] {
         std::string error;
         if (!profileStore.save(profileSnapshot(activeProfile), error)) {
@@ -1828,12 +2401,147 @@ int main(int argc, char** argv) {
                       .arg(QString::fromStdString(activeProfile)),
                   false, true);
     });
+
+    // ---- Page navigation: fade + halka slide (design @keyframes in) -----
+    std::function<void(int)> showPage = [&](int index) {
+        if (pages->currentIndex() == index) {
+            for (int j = 0; j < 6; ++j) {
+                navButtons[j]->setChecked(j == index);
+                navButtons[j]->setIcon(QIcon(navIcon(
+                    j, QColor(j == index ? "#8B5CF6" : "#8890B0"))));
+            }
+            return;
+        }
+        pages->setCurrentIndex(index);
+        for (int j = 0; j < 6; ++j) {
+            navButtons[j]->setChecked(j == index);
+            navButtons[j]->setIcon(QIcon(navIcon(
+                j, QColor(j == index ? "#8B5CF6" : "#8890B0"))));
+        }
+        QWidget* page = pages->currentWidget();
+        auto* fade = new QGraphicsOpacityEffect(page);
+        page->setGraphicsEffect(fade);
+        auto* anim = new QPropertyAnimation(fade, "opacity", page);
+        anim->setDuration(350);
+        anim->setStartValue(0.0);
+        anim->setEndValue(1.0);
+        anim->setEasingCurve(QEasingCurve::OutCubic);
+        QObject::connect(anim, &QPropertyAnimation::finished, page,
+                         [page] { page->setGraphicsEffect(nullptr); });
+        anim->start(QAbstractAnimation::DeleteWhenStopped);
+        QPoint endPos = page->pos();
+        auto* slide = new QPropertyAnimation(page, "pos", page);
+        slide->setDuration(350);
+        slide->setStartValue(endPos + QPoint(0, 6));
+        slide->setEndValue(endPos);
+        slide->setEasingCurve(QEasingCurve::OutCubic);
+        slide->start(QAbstractAnimation::DeleteWhenStopped);
+    };
+    for (int i = 0; i < 6; ++i)
+        QObject::connect(navButtons[i], &QPushButton::clicked,
+                         [&showPage, i] { showPage(i); });
+    showPage(0);
+
+    // ---- Control connections ----------------------------------------------
+    QObject::connect(cards[0].toggle, &QCheckBox::toggled,
+                     [&](bool on) {
+                         toggleChannel("onboard", "Motherboard", on);
+                     });
+    QObject::connect(cards[1].toggle, &QCheckBox::toggled,
+                     [&](bool on) { toggleHeaderGroup(on); });
+    std::function<void(bool)> setMaster = [&](bool on) {
+        masterOn = on;
+        updateStripState();
+        if (on) {
+            if (!core.selectedChannels.empty()) applyToSelected();
+            else {
+                setStatus("Master lighting on. Tick a device to "
+                          "apply lighting.");
+                refreshRows();
+            }
+        } else {
+            applyTimer->stop();
+            setStatus("Master lighting off. The lights stay as they "
+                      "are and changes will not be sent until it is "
+                      "back on.");
+            refreshRows();
+        }
+    };
+    QObject::connect(masterToggle, &QCheckBox::toggled,
+                     [&](bool on) { setMaster(on); });
+    QObject::connect(applyBtn, &QPushButton::clicked,
+                     [&] { applyToSelected(); });
+    QObject::connect(effectBox, &QComboBox::currentIndexChanged,
+                     [&](int) {
+                         coreEffectOverride.clear();
+                         updateStripState();
+                         if (!core.selectedChannels.empty() && masterOn)
+                             applyToSelected();
+                         else
+                             setStatus(
+                                 "Effect: " +
+                                 QString::fromStdString(effectLabel(
+                                     currentCoreEffect())) +
+                                 (core.selectedChannels.empty()
+                                      ? ". Tick a device to apply it."
+                                      : ". Master lighting is off."));
+                     });
+    QObject::connect(brightness, &QSlider::valueChanged,
+                     [&](int) { scheduleApply(); });
+    QObject::connect(speed, &QSlider::valueChanged,
+                     [&](int) { scheduleApply(); });
+    auto pickColour = [&](const QColor& c, const QString& what) {
+        currentColor = c;
+        // Design behaviour: colour chunne par rainbow/cycle se
+        // Static par aa jao, warna rang dikhega hi nahi.
+        std::string effect = currentCoreEffect();
+        if (effect == "rainbow" || effect == "spectrum-cycle") {
+            int idx = effectBox->findData(QStringLiteral("static"));
+            if (idx >= 0) {
+                QSignalBlocker block(effectBox);
+                effectBox->setCurrentIndex(idx);
+            }
+            coreEffectOverride.clear();
+        }
+        updateStripState();
+        if (!core.selectedChannels.empty() && masterOn)
+            applyToSelected();
+        else
+            setStatus(what + " (" + currentColor.name().toUpper() +
+                      "). Tick a device to apply it to the selected "
+                      "zones.");
+    };
+    for (auto* swatch : swatchButtons)
+        QObject::connect(swatch, &QPushButton::clicked, [&, swatch] {
+            pickColour(QColor(swatch->property("hex").toString()),
+                       "Colour");
+        });
+    QObject::connect(colourChip, &QPushButton::clicked, [&] {
+        QColor c = QColorDialog::getColor(currentColor, &window,
+                                          "Custom colour");
+        if (c.isValid()) pickColour(c, "Colour");
+    });
+    QObject::connect(colourHex, &QLineEdit::returnPressed, [&] {
+        QString text = colourHex->text().trimmed();
+        static const QRegularExpression hexRe("^#?[0-9A-Fa-f]{6}$");
+        if (!hexRe.match(text).hasMatch()) {
+            setStatus("Invalid HEX colour. Use #RRGGBB, for example "
+                      "#8B5CF6. Nothing was sent.", true);
+            return;
+        }
+        if (!text.startsWith('#')) text = "#" + text;
+        colourHex->setText(text.toUpper());
+        pickColour(QColor(text), "Colour");
+    });
     QObject::connect(checkAgainBtn, &QPushButton::clicked, [&] {
         checkAgainBtn->setEnabled(false);
         checkAgainBtn->setText("Checking...");
         setStatus("Checking connected devices again...");
         QCoreApplication::processEvents();
         core.scanAndProbe();
+#ifdef _WIN32
+        ramModules = detectRamModulesWindows();
+#endif
         checkAgainBtn->setEnabled(true);
         checkAgainBtn->setText("Check again");
         if (core.halted()) {
@@ -1880,110 +2588,17 @@ int main(int argc, char** argv) {
         for (const auto& key : selectable)
             if (!core.selectedChannels.count(key)) allOn = false;
         if (allOn) {
-            std::set<std::string> applied;
-            for (const auto& key : core.selectedChannels)
-                if (core.appliedChannels.count(key)) applied.insert(key);
-            core.selectedChannels.clear();
-            if (!applied.empty() &&
-                core.selection.isActive(core.moboId) &&
-                core.controllerUsable() && !core.halted() &&
-                !core.safeMode()) {
-                if (restoreChannels(applied, "All devices deselected"))
-                    core.controlActive = false;
-            } else {
-                setStatus("All devices deselected. Nothing had been "
-                          "sent, so no restore was needed.");
-                core.controlActive = false;
-            }
-            refreshRows();
+            deselectChannels(selectable, "All devices");
             return;
         }
         core.selectedChannels = selectable;
-        if (!effectsEnabled) {
-            setStatus("All supported devices selected. Effects are "
-                      "paused, so nothing was sent yet.");
+        if (!masterOn) {
+            setStatus("All supported devices selected. Master "
+                      "lighting is off, so nothing was sent yet.");
             refreshRows();
         } else applyToSelected();
     });
-    QObject::connect(effectBox, &QComboBox::currentIndexChanged,
-                     [&](int) {
-                         if (!core.selectedChannels.empty() &&
-                             effectsEnabled)
-                             applyToSelected();
-                         else {
-                             core.settings.effect =
-                                 effectBox->currentData()
-                                     .toString().toStdString();
-                             setStatus("Effect: " +
-                                       QString::fromStdString(effectLabel(
-                                           core.settings.effect)) +
-                                       (core.selectedChannels.empty()
-                                            ? ". Tick a device to apply it."
-                                            : ". Effects are paused."));
-                         }
-                     });
-    QObject::connect(brightness, &QSlider::valueChanged,
-                     [&](int) { scheduleApply(); });
-    QObject::connect(speed, &QSlider::valueChanged,
-                     [&](int) { scheduleApply(); });
-    rainbow->onChange = [&] {
-        colorIsWhite = false;
-        hasCustomColour = false;
-        scheduleApply();
-    };
-    auto pickPreset = [&](QPushButton* swatch) {
-        colorIsWhite = false;
-        hasCustomColour = false;
-        rainbow->setHue(swatch->property("hue").toDouble());
-        updateColourPreview();
-        if (!core.selectedChannels.empty() && effectsEnabled)
-            applyToSelected();
-        else
-            setStatus("Colour preset: " +
-                      swatch->property("presetName").toString() +
-                      " (" + colourHex->text() +
-                      "). Tick a device to apply it to the selected "
-                      "channels / devices.");
-    };
-    for (auto* swatch : presetButtons)
-        QObject::connect(swatch, &QPushButton::clicked,
-                         [&, swatch] { pickPreset(swatch); });
-    QObject::connect(colourHex, &QLineEdit::returnPressed, [&] {
-        QString text = colourHex->text().trimmed();
-        static const QRegularExpression hexRe(
-            "^#?[0-9A-Fa-f]{6}$");
-        if (!hexRe.match(text).hasMatch()) {
-            setStatus("Invalid HEX colour. Use #RRGGBB, for example "
-                      "#8000FF. Nothing was sent.", true);
-            return;  // keep focus so the value can be corrected
-        }
-        if (!text.startsWith('#')) text = "#" + text;
-        QColor c(text);
-        colorIsWhite = c.red() == 255 && c.green() == 255 &&
-                       c.blue() == 255;
-        hasCustomColour = !colorIsWhite;
-        customColour = {(uint8_t)c.red(), (uint8_t)c.green(),
-                        (uint8_t)c.blue()};
-        if (!colorIsWhite && c.hsvHueF() >= 0)
-            rainbow->setHue(c.hsvHueF());
-        colourHex->setText(text.toUpper());
-        updateColourPreview();
-        if (!core.selectedChannels.empty() && effectsEnabled)
-            applyToSelected();
-        else
-            setStatus("Colour: " + text.toUpper() +
-                      ". Tick a device to apply it to the selected "
-                      "channels / devices.");
-    });
-    QObject::connect(whiteBtn, &QPushButton::clicked, [&] {
-        colorIsWhite = true;
-        hasCustomColour = false;
-        updateColourPreview();
-        if (!core.selectedChannels.empty() && effectsEnabled)
-            applyToSelected();
-        else
-            setStatus("Colour: white. Tick a device to apply it.");
-    });
+
     // Restore the active profile look on start (no ticks, no sends).
     if (appSettings.automaticProfileLoading) {
         Profile prof;
@@ -1993,7 +2608,7 @@ int main(int argc, char** argv) {
             applyProfileLook(prof);
     }
     refreshProfiles();
-    updateColourPreview();
+    updateStripState();
     setStatus(!appSettings.automaticDetection
                   ? "Automatic detection is off. Press Check again to "
                     "detect devices now."
@@ -2005,19 +2620,13 @@ int main(int argc, char** argv) {
     addLog(core.controllerPresent ? "INFO" : "WARN", statusLine->text());
     refreshRows();
 
-    // Keyboard access: Ctrl+1/2/3 pages, F5 Check again, Ctrl+Q
-    // quit (through the normal close/tray rules), Ctrl+Left/Right
-    // cycles colour presets. Sliders/toggles keep native Tab and
-    // arrow-key behaviour when focused.
-    for (int i = 0; i < 3; ++i) {
+    // Keyboard: Ctrl+1..6 pages, F5 check again, Ctrl+Q quit,
+    // Ctrl+Left/Right colour swatches.
+    for (int i = 0; i < 6; ++i) {
         auto* shortcut = new QShortcut(
             QKeySequence(QString("Ctrl+%1").arg(i + 1)), &window);
         QObject::connect(shortcut, &QShortcut::activated,
-                         [&pages, &navButtons, i] {
-                             pages->setCurrentIndex(i);
-                             for (int j = 0; j < 3; ++j)
-                                 navButtons[j]->setChecked(j == i);
-                         });
+                         [&showPage, i] { showPage(i); });
     }
     QObject::connect(new QShortcut(QKeySequence("F5"), &window),
                      &QShortcut::activated,
@@ -2025,28 +2634,28 @@ int main(int argc, char** argv) {
     QObject::connect(new QShortcut(QKeySequence("Ctrl+Q"), &window),
                      &QShortcut::activated,
                      [&window] { window.close(); });
-    auto cyclePreset = [&](int dir) {
-        if (colourHex->hasFocus()) return;  // keep word navigation
+    auto cycleSwatch = [&](int dir) {
+        if (colourHex->hasFocus()) return;
         int current = -1;
-        if (!colorIsWhite && !hasCustomColour)
-            for (int i = 0; i < (int)presetButtons.size(); ++i)
-                if (std::fabs(rainbow->hue() -
-                              presetButtons[i]->property("hue")
-                                  .toDouble()) < 0.01)
-                    current = i;
-        int n = (int)presetButtons.size();
+        for (int i = 0; i < (int)swatchButtons.size(); ++i)
+            if (swatchButtons[i]->property("hex").toString().compare(
+                    currentColor.name(), Qt::CaseInsensitive) == 0)
+                current = i;
+        int n = (int)swatchButtons.size();
         int next = current < 0 ? (dir > 0 ? 0 : n - 1)
                                : (current + dir + n) % n;
-        pickPreset(presetButtons[next]);
+        pickColour(
+            QColor(swatchButtons[next]->property("hex").toString()),
+            "Colour");
     };
     QObject::connect(
         new QShortcut(QKeySequence("Ctrl+Right"), &window),
-        &QShortcut::activated, [&] { cyclePreset(1); });
+        &QShortcut::activated, [&] { cycleSwatch(1); });
     QObject::connect(
         new QShortcut(QKeySequence("Ctrl+Left"), &window),
-        &QShortcut::activated, [&] { cyclePreset(-1); });
+        &QShortcut::activated, [&] { cycleSwatch(-1); });
 
-    // --- System tray ---------------------------------------------------
+    // ---- System tray -------------------------------------------------------
     QSystemTrayIcon tray(trayIconFor(TrayState::Running), &window);
     window.trayAvailable = QSystemTrayIcon::isSystemTrayAvailable();
     auto* trayMenu = new QMenu(&window);
@@ -2058,7 +2667,7 @@ int main(int argc, char** argv) {
     QAction* exitAction = trayMenu->addAction("Exit");
     tray.setContextMenu(trayMenu);
     tray.setToolTip(QString::fromStdString(
-        trayTooltip(TrayState::Running, effectsEnabled)));
+        trayTooltip(TrayState::Running, masterOn)));
     auto showWindow = [&window] {
         window.showNormal();
         window.raise();
@@ -2072,26 +2681,22 @@ int main(int argc, char** argv) {
                              showWindow();
                      });
     QObject::connect(effectsAction, &QAction::toggled, [&](bool on) {
-        effectsEnabled = on;
         tray.setToolTip(QString::fromStdString(
             trayTooltip(core.halted() || core.safeMode()
                             ? TrayState::SafeMode
                             : TrayState::Running,
-                        effectsEnabled)));
-        if (on) {
-            if (!core.selectedChannels.empty()) applyToSelected();
-            else {
-                setStatus("Effects turned on. Tick a device to apply "
-                          "lighting.");
-                refreshRows();
-            }
-        } else {
-            applyTimer->stop();
-            setStatus("Effects paused. The lights stay as they are "
-                      "and changes will not be sent until Effects is "
-                      "back on.");
-            refreshRows();
-        }
+                        on)));
+        if (on != masterOn) setMaster(on);
+    });
+    // Master toggle tray Effects ke saath sync rahe.
+    QObject::connect(masterToggle, &QCheckBox::toggled, [&](bool on) {
+        QSignalBlocker block(effectsAction);
+        effectsAction->setChecked(on);
+        tray.setToolTip(QString::fromStdString(
+            trayTooltip(core.halted() || core.safeMode()
+                            ? TrayState::SafeMode
+                            : TrayState::Running,
+                        on)));
     });
     QObject::connect(exitAction, &QAction::triggered, [&] {
         window.quitting = true;
@@ -2103,14 +2708,13 @@ int main(int argc, char** argv) {
     if (window.trayAvailable) {
         // Do NOT setQuitOnLastWindowClosed(false): hiding to the
         // tray is not a close, and with Background mode off the
-        // close button must really quit instead of leaving the
-        // app running invisibly in the tray.
+        // close button must really quit.
         tray.show();
     }
 
     // Settings toggles: save + registry plan + window behaviour.
-    // A persistence or registry failure puts the toggle back and
-    // says so - it never looks saved when it is not.
+    // Persistence/registry fail ho to toggle wapas, jhooti saved
+    // halat kabhi nahi dikhti.
     for (size_t idx = 0; idx < settingToggles.size(); ++idx) {
         auto& [toggle, field] = settingToggles[idx];
         QObject::connect(toggle, &QCheckBox::toggled,

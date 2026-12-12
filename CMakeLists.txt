@@ -108,7 +108,7 @@ if(WIN32)
     # win32/<Config>/ so it can never overwrite the Qt target's
     # NRGB.exe, and Debug/Release builds never overwrite each other.
     add_executable(nrgb_win32 WIN32 cpp/app/win32_main.cpp cpp/app/nrgb.rc)
-    target_link_libraries(nrgb_win32 PRIVATE urgb_core shell32 gdi32 user32)
+    target_link_libraries(nrgb_win32 PRIVATE urgb_core shell32 gdi32 user32 comdlg32)
     set_target_properties(nrgb_win32 PROPERTIES
         OUTPUT_NAME "NRGB"
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/win32/$<CONFIG>")
