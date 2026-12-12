@@ -1,6 +1,6 @@
 N/RGB Windows x64 build
 =======================
-Version: see the VERSION file (0.11.0). Owner: Musa01.
+Version: see the VERSION file (0.12.0). Owner: Musa01.
 
 What ships
 ----------
@@ -93,7 +93,7 @@ Defender before giving it to anyone.
 
 Important - honest status
 -------------------------
-v0.11.0 is a test build. The software is implemented and covered by
+v0.12.0 is a test build. The software is implemented and covered by
 unit and fake-controller simulation tests, but changing colours on
 real hardware has NOT been visually verified yet, and no PC
 hardware test has been done for this build. Many device categories

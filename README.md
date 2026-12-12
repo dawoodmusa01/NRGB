@@ -7,7 +7,7 @@ internet connection, no telemetry, no ads, and no continuous polling.
 Devices are written to only when a change is applied, there is a
 single running instance, and the app installs and uninstalls cleanly.
 
-> **Honest status (v0.11.0, test build):** the software is
+> **Honest status (v0.12.0, test build):** the software is
 > implemented and covered by unit and fake-controller simulation
 > tests, but changing colours on real hardware has **not** been
 > visually verified yet and no PC hardware test has been done for

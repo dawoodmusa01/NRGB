@@ -1,0 +1,84 @@
+RSS start: 3536 kB
+effects rainbow  120 LEDs: 0.0028 ms/frame avg (5000 frames, sink=637560)
+effects meteor   120 LEDs: 0.0123 ms/frame avg (5000 frames, sink=211724)
+effects wave     120 LEDs: 0.0117 ms/frame avg (5000 frames, sink=733280)
+effects custom   120 LEDs: 0.0002 ms/frame avg (5000 frames, sink=531140)
+effects rainbow  360 LEDs: 0.0080 ms/frame avg (5000 frames, sink=637560)
+effects meteor   360 LEDs: 0.0356 ms/frame avg (5000 frames, sink=211724)
+effects wave     360 LEDs: 0.0344 ms/frame avg (5000 frames, sink=733280)
+effects custom   360 LEDs: 0.0004 ms/frame avg (5000 frames, sink=531140)
+database load: 4.977 ms avg (4 verified + 494 identification records)
+profile save (20 devices, atomic+fsync): 0.175 ms avg
+profile load (20 devices): 0.067 ms avg
+sizeof: DeviceRecord=408 SafetySupervisor=120 SelectionManager=312 EffectsEngine=72
+RSS database load ke baad: 8060 kB (4+494 records memory mein)
+detection scan (32 HID, full database): 0.0200 ms avg (35 rows, 200 enumerations)
+vendor process match (300 names): 0.0458 ms avg (2 matches)
+no-device scan (no transport): 0.0012 ms avg
+HID identical static apply x100: 0.140 ms total, 2 writes, 1 enumerations, 1 opens
+HID alternating colour apply x100: 0.154 ms total, 200 writes, 0 enumerations, 100 opens
+HID identical direct apply x20 (3x60 LEDs): 0.041 ms total, 10 writes, 0 enumerations, 1 opens
+logger 20000 info lines: 11.769 ms caller, 11.864 ms caller+flush, recent ring 500, RSS 8060 -> 8168 kB
+logger file size after 20000 lines: 928890 bytes (rotation cap applies)
+idle wait 500 ms: wall 500.1 ms, process CPU 0.06 ms (0.01% of one core)
+prolonged session (20000 frames + 50000 log lines): RSS 8424 -> 8476 kB, log files 102600 + 262140 bytes, sink=2550240
+backend registry: 43 backends, build 0.1469 ms, find+identify x20000 7.374 ms (0.3687 us each), authorize x20000 0.160 ms, status page x200 4.888 ms, mayCommand=1 sdkBundled=0 sink=900000 rows=8400 allowed=20000
+sha256 1KiB x1000: 7.689 ms (sink=64000)
+RSS end: 8612 kB
+---
+RSS start: 3604 kB
+effects rainbow  120 LEDs: 0.0028 ms/frame avg (5000 frames, sink=637560)
+effects meteor   120 LEDs: 0.0130 ms/frame avg (5000 frames, sink=211724)
+effects wave     120 LEDs: 0.0134 ms/frame avg (5000 frames, sink=733280)
+effects custom   120 LEDs: 0.0003 ms/frame avg (5000 frames, sink=531140)
+effects rainbow  360 LEDs: 0.0080 ms/frame avg (5000 frames, sink=637560)
+effects meteor   360 LEDs: 0.0405 ms/frame avg (5000 frames, sink=211724)
+effects wave     360 LEDs: 0.0380 ms/frame avg (5000 frames, sink=733280)
+effects custom   360 LEDs: 0.0008 ms/frame avg (5000 frames, sink=531140)
+database load: 5.025 ms avg (4 verified + 494 identification records)
+profile save (20 devices, atomic+fsync): 0.231 ms avg
+profile load (20 devices): 0.067 ms avg
+sizeof: DeviceRecord=408 SafetySupervisor=120 SelectionManager=312 EffectsEngine=72
+RSS database load ke baad: 8036 kB (4+494 records memory mein)
+detection scan (32 HID, full database): 0.0190 ms avg (35 rows, 200 enumerations)
+vendor process match (300 names): 0.0436 ms avg (2 matches)
+no-device scan (no transport): 0.0012 ms avg
+HID identical static apply x100: 0.139 ms total, 2 writes, 1 enumerations, 1 opens
+HID alternating colour apply x100: 0.153 ms total, 200 writes, 0 enumerations, 100 opens
+HID identical direct apply x20 (3x60 LEDs): 0.031 ms total, 10 writes, 0 enumerations, 1 opens
+logger 20000 info lines: 11.161 ms caller, 12.162 ms caller+flush, recent ring 500, RSS 8100 -> 8252 kB
+logger file size after 20000 lines: 848379 bytes (rotation cap applies)
+idle wait 500 ms: wall 500.2 ms, process CPU 0.07 ms (0.01% of one core)
+prolonged session (20000 frames + 50000 log lines): RSS 8380 -> 8380 kB, log files 105420 + 262140 bytes, sink=2550240
+backend registry: 43 backends, build 0.1389 ms, find+identify x20000 6.961 ms (0.3480 us each), authorize x20000 0.155 ms, status page x200 4.857 ms, mayCommand=1 sdkBundled=0 sink=900000 rows=8400 allowed=20000
+sha256 1KiB x1000: 7.837 ms (sink=64000)
+RSS end: 8580 kB
+---
+RSS start: 3616 kB
+effects rainbow  120 LEDs: 0.0027 ms/frame avg (5000 frames, sink=637560)
+effects meteor   120 LEDs: 0.0147 ms/frame avg (5000 frames, sink=211724)
+effects wave     120 LEDs: 0.0156 ms/frame avg (5000 frames, sink=733280)
+effects custom   120 LEDs: 0.0002 ms/frame avg (5000 frames, sink=531140)
+effects rainbow  360 LEDs: 0.0078 ms/frame avg (5000 frames, sink=637560)
+effects meteor   360 LEDs: 0.0363 ms/frame avg (5000 frames, sink=211724)
+effects wave     360 LEDs: 0.0347 ms/frame avg (5000 frames, sink=733280)
+effects custom   360 LEDs: 0.0005 ms/frame avg (5000 frames, sink=531140)
+database load: 4.717 ms avg (4 verified + 494 identification records)
+profile save (20 devices, atomic+fsync): 0.175 ms avg
+profile load (20 devices): 0.067 ms avg
+sizeof: DeviceRecord=408 SafetySupervisor=120 SelectionManager=312 EffectsEngine=72
+RSS database load ke baad: 7956 kB (4+494 records memory mein)
+detection scan (32 HID, full database): 0.0186 ms avg (35 rows, 200 enumerations)
+vendor process match (300 names): 0.0437 ms avg (2 matches)
+no-device scan (no transport): 0.0011 ms avg
+HID identical static apply x100: 0.139 ms total, 2 writes, 1 enumerations, 1 opens
+HID alternating colour apply x100: 0.162 ms total, 200 writes, 0 enumerations, 100 opens
+HID identical direct apply x20 (3x60 LEDs): 0.031 ms total, 10 writes, 0 enumerations, 1 opens
+logger 20000 info lines: 12.311 ms caller, 12.407 ms caller+flush, recent ring 500, RSS 8020 -> 8196 kB
+logger file size after 20000 lines: 928890 bytes (rotation cap applies)
+idle wait 500 ms: wall 500.1 ms, process CPU 0.06 ms (0.01% of one core)
+prolonged session (20000 frames + 50000 log lines): RSS 8388 -> 8432 kB, log files 105420 + 262140 bytes, sink=2550240
+backend registry: 43 backends, build 0.1315 ms, find+identify x20000 6.797 ms (0.3399 us each), authorize x20000 0.182 ms, status page x200 4.909 ms, mayCommand=1 sdkBundled=0 sink=900000 rows=8400 allowed=20000
+sha256 1KiB x1000: 7.591 ms (sink=64000)
+RSS end: 8568 kB
+---

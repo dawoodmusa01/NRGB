@@ -72,6 +72,7 @@ add_library(urgb_core
     cpp/src/detection.cpp
     cpp/src/selection.cpp
     cpp/src/ui_model.cpp
+    cpp/src/ui_ux.cpp
     cpp/src/effects_engine.cpp
     cpp/src/conflict.cpp
     cpp/src/safety.cpp
@@ -205,6 +206,7 @@ if(NRGB_BUILD_TESTS)
     nrgb_add_test(nrgb_optimization_tests cpp/tests/test_optimization.cpp)
     nrgb_add_test(nrgb_phase3_tests cpp/tests/test_phase3.cpp)
     nrgb_add_test(nrgb_asus_tests cpp/tests/test_asus.cpp)
+    nrgb_add_test(nrgb_ui_ux_tests cpp/tests/test_ui_ux.cpp)
 endif()
 
 # ---------------------------------------------------------------------------

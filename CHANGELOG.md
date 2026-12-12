@@ -6,6 +6,19 @@ compatibility.
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-12
+- UI/UX + performance hardening from the stage-1 UI zip (based on
+  0.10.0; only its truthfulness labels were taken): App Running,
+  Selected channels / devices, LED count (manual) with tooltips.
+  Colour preset swatches, HEX/RGB readout and editable HEX in Qt,
+  profile preview/duplicate/delete confirmation, Compatibility
+  Center, keyboard shortcuts (Ctrl+Left/Right presets, arrows).
+  New tested core module ui_ux (HEX/RGB parsing, presets, apply
+  plans, profile preview/duplicate/delete policy, compatibility
+  summary, DPI 100-200, shortcuts, duplicate-write skip): 160
+  checks, ctest 14/14. Layout preserved, safety unchanged, RAM
+  still excluded. No PC test; physical verification pending.
+
 ## [0.11.0] - 2026-12-12
 - ASUS universal ARGB support: model/series/platform detection
   layer (ROG, ROG Strix, TUF Gaming, Prime, ProArt, WS; Intel and

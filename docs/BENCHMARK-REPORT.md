@@ -151,3 +151,21 @@ beyond noise. Raw logs: `phase3/benchmark-run*.log`.
 
 Tests: 972 checks (758 + 214 Phase 3), ctest 12/12 Debug and
 Release. Windows and real-hardware numbers remain UNVERIFIED.
+
+## v0.12.0 UI/UX hardening - before/after (2026-12-12)
+
+Same benchmark_core, Release, Linux VM, medians of 3 runs.
+Raw logs: uiux/benchmark-before.log, uiux/benchmark-after.log.
+Windows numbers remain UNVERIFIED; no PC test was done.
+
+| Measurement | Before (0.11.0) | After (0.12.0) | Change |
+| --- | ---: | ---: | --- |
+| Rainbow frame, 360 LEDs | 0.0080 ms | 0.0080 ms | unchanged |
+| Database load | 4.977 ms | 4.789 ms | within noise |
+| RSS after database load | 8036 kB | 8060 kB | unchanged |
+| Idle CPU (500 ms wait) | 0.01% | 0.01% | unchanged |
+| Logger 20,000 lines caller | 11.769 ms | 11.652 ms | unchanged |
+
+No performance regression from the UI/UX additions; duplicate
+colour writes are skipped by the tested ui_ux decision helper and
+the existing driver wire-signature suppression.

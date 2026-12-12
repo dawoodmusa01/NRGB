@@ -1,6 +1,6 @@
 # N/RGB — Known Limitations
 
-Version 0.11.0 · 2026-12-12 · Owner: Musa01
+Version 0.12.0 · 2026-12-12 · Owner: Musa01
 
 This file states everything N/RGB does **not** do yet, or that has
 not been verified yet. An item is removed from here only after a
@@ -161,11 +161,11 @@ records are none of these: a recognised VID/PID is not support.
 ## Phase 4 release pass and exact blockers (2026-12-12)
 
 Phase 4 audited the whole project and fixed everything fixable
-without a PC/hardware test (see `CHANGELOG.md` [0.11.0]). The
+without a PC/hardware test (see `CHANGELOG.md` [0.12.0]). The
 remaining blockers are exact and external; none is hidden behind a
 placeholder or a fake feature:
 
-1. **Windows runtime** — this exact v0.11.0 build has not been run
+1. **Windows runtime** — this exact v0.12.0 build has not been run
    on Windows yet (cross-compiled with MinGW-w64; MSVC compile and
    a Defender scan are also pending).
 2. **Physical RGB** — colour/effect/LED-count/restore/conflict

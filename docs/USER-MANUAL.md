@@ -1,6 +1,6 @@
 # N/RGB — User Manual
 
-Version 0.11.0 (test build) · 2026-12-12 · by Musa01
+Version 0.12.0 (test build) · 2026-12-12 · by Musa01
 
 This manual uses plain language. Anything that has not been tested
 yet is stated clearly — there are no false claims.
@@ -262,7 +262,7 @@ The app never silently takes control back.
 
 ## Final word
 
-This is version 0.11.0, a test build — the foundation,
+This is version 0.12.0, a test build — the foundation,
 device detection, select/deselect and the UI are implemented, and
 the unit and simulation tests pass, but the visual test of
 changing colours on real hardware has not been done yet; it will

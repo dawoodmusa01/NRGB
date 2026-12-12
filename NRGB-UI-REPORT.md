@@ -149,3 +149,91 @@ rendered in this Linux environment because Qt6 Widgets is unavailable;
 therefore pixel-level visual QA, Windows DPI scaling, and live interaction
 testing remain pending on a Windows Qt6 build. The core C++ build and all
 9 existing test suites pass; these tests do not validate the Qt rendering.
+
+## v0.11.0 UI merge — stage-1 stronger UI + UI/UX master (2026-12-12)
+
+Version stays **0.11.0**. Only UI files changed:
+`cpp/app/win32_main.cpp`, `cpp/app/ui_main.cpp`,
+`tools/render_layout.py`, and this report. Core, CMake and
+`VERSION` were not touched; safety logic, vendor handling and the
+no-RAM-on-screen rule are unchanged. App text stays English; the
+N logo is unchanged.
+
+Merged from the stage-1 stronger UI (which was based on v0.10):
+- Top pill now reads **"App Running"** (App Paused / App Stopped
+  when effects are paused or control is stopped), with matching
+  pill colours, in Win32, Qt and the renders. The sidebar state
+  uses the same wording.
+- **"Selected channels / devices"** replaces "Selected devices"
+  in the status card; the lighting card now says "Applies to
+  selected channels / devices only" and the Win32 preview box /
+  render chips state exactly how many selected channels/devices a
+  change applies to.
+- **"LED count (manual)"** is named in the Devices subtitle
+  ("LED count (manual) per ARGB header") and in the stepper
+  tooltip/accessible name (Qt spin box, Win32 hover tooltip).
+- **Tooltips**: Win32 gained painted hover tooltips (scaled with
+  the design canvas) for nav, App Running pill, profile box,
+  Check again, Select all, device toggles, LED steppers, effect
+  box, colour bar, preset swatches, white swatch and sliders.
+  Qt gained matching `setToolTip` text plus accessible names and
+  a visible focus ring.
+
+UI/UX master additions, layout preserved:
+- **Colour preset swatches** (Red, Orange, Yellow, Green, Cyan,
+  Blue, Purple, Pink + White): one click sets the colour through
+  the same safety-gated apply path; the current preset is ringed.
+- **HEX/RGB**: Win32 shows the live HEX beside the presets and
+  HEX + RGB in the selected-colour preview. Qt has an editable
+  HEX field (`#RRGGBB`, Enter to apply, invalid values rejected
+  with a status message and nothing sent) plus a live
+  "RGB r, g, b" readout; an exact HEX/profile colour is kept as
+  the sent colour until the rainbow bar or a preset is used.
+- **Profiles**: saved-profile **preview** line (effect, HEX,
+  brightness, speed, saved selected channel/device count, read
+  from the profile file, not the unsaved look), **Duplicate**
+  action (name prompt, core `ProfileStore::duplicate`), and a
+  clearer **delete confirmation** (Win32 two-step "Confirm
+  delete" with cannot-be-undone wording; Qt Yes/No dialog with
+  No as the default). Existing Save/New/Rename/Import/Export/
+  Set-as-default behaviour is unchanged.
+- **Compatibility Center**: labelled section on the About page
+  (Win32 + Qt) with live backend counts from the registry and
+  the honest status lines (identification is not support, 5V/12V
+  never interchanged, no vendor SDK DLL bundled). The render's
+  compatibility page title is now "Compatibility Center".
+- **DPI/responsive scaling**: unchanged mechanisms preserved —
+  Win32 uniform design-canvas scaling + per-monitor DPI, Qt
+  stylesheet scaling on resize. New elements use the same
+  geometry/layout systems, so they scale with the window.
+- **Keyboard accessibility**: existing shortcuts kept —
+  Ctrl+1/2/3 switch page, F5 Check again, Ctrl+Q quit (Qt now
+  has these too, via QShortcut, through the normal close/tray
+  rules). **New shortcuts**: Ctrl+Left / Ctrl+Right cycle the
+  colour preset swatches (both UIs; inert while typing a profile
+  name in Win32, and while the Qt HEX field has focus so word
+  navigation still works); Win32 plain arrow keys adjust
+  brightness (Up/Down) and speed (Left/Right) by 5 through the
+  same debounced apply as slider drags. Qt sliders/toggles keep
+  native Tab/arrow behaviour; swatches, HEX field and toggles
+  are focusable with accessible names.
+
+Verification (this machine, 2026-12-12):
+- `python3 tools/render_layout.py` ran clean and regenerated all
+  renders in `~/workspace/your_files/nrgb-layout/`
+  (01-home-dashboard 1600x1025, small 880x564, 02-07 1280x820).
+  The dashboard, profiles and compatibility renders were read
+  back and checked visually: App Running pill, Selected channels
+  / devices, LED count (manual) subtitle, preset swatches,
+  HEX/RGB readout and applies-to chips all fit with no overlap.
+  Renders are design previews, not screenshots of the running app.
+- Win32 cross-compile check passed:
+  `x86_64-w64-mingw32-g++ -std=c++20 -Wall -Wextra -Icpp/include
+  -c cpp/app/win32_main.cpp` (object only; EXE link/GitHub are
+  the parent task). No warnings.
+- Qt6 is not installed on this machine, so `ui_main.cpp` could
+  not be compiled here; it was checked by careful review/grep
+  (includes, captures, profile-button indices, shortcut wiring).
+  A Windows Qt6 build still needs to confirm it visually.
+- Hardware behaviour is unchanged and still not visually
+  verified; no new hardware claim is made.

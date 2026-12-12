@@ -36,8 +36,10 @@
 //   facts so safe mode can clear on verified-free evidence. The
 //   device then stays deselected until the user ticks it (no
 //   auto-resume) and no vendor app is ever terminated.
-// - Profile dropdown (core ProfileStore in profiles\): load, save,
-//   new, rename, delete, import, export, set default. Check Again
+// - Profile dropdown (core ProfileStore in profiles\): preview,
+//   load, save, new, rename, duplicate, delete (two-step confirm),
+//   import, export, set default. Colour preset swatches, HEX/RGB
+//   readout and hover tooltips sit on the Home lighting card. Check Again
 //   re-runs detection + the read-only probe. Errors raise a toast
 //   and land in the Settings activity log (nrgb.log beside the EXE);
 //   settings/profile persistence failures are shown, never hidden.
@@ -198,9 +200,12 @@ std::string g_activeProfile = "Default";
 std::vector<ProfileInfo> g_profileList;
 std::vector<std::string> g_profileWarnings;
 bool g_profileOpen = false;
-int g_profileEdit = 0;  // 0 none, 1 new, 2 rename
+int g_profileEdit = 0;  // 0 none, 1 new, 2 rename, 3 duplicate
 std::string g_profileEditText;
 bool g_profileDeleteArmed = false;
+std::string g_profilePreview;  // cached saved-profile preview text
+std::string g_tooltipText;     // hover tooltip currently shown
+RECT g_tooltipRect{0, 0, 0, 0};
 // Check Again / loading, device-list scroll, toast + activity log.
 bool g_checking = false;
 int g_rowScroll = 0;
@@ -913,8 +918,42 @@ Profile profileSnapshot(const std::string& name) {
 void refreshProfileList() {
     g_profileList.clear();
     g_profileWarnings.clear();
+    g_profilePreview.clear();
     if (!g_profileStore) return;
     g_profileStore->list(g_profileList, g_profileWarnings, g_activeProfile);
+    // Cache the active profile's saved look for the panel preview.
+    // Paint never does file IO; this refresh is the one place that
+    // reads it, so the preview always shows what is actually saved.
+    Profile saved;
+    std::string error;
+    bool recovered = false;
+    if (!g_profileStore->load(g_activeProfile, saved, error, recovered)) {
+        g_profilePreview = "Preview unavailable for \"" + g_activeProfile +
+                           "\" - the saved profile could not be read.";
+        return;
+    }
+    auto it = saved.devices.find(g_moboId);
+    if (it == saved.devices.end() && !saved.devices.empty())
+        it = saved.devices.begin();
+    if (it == saved.devices.end()) {
+        g_profilePreview = "Preview: \"" + g_activeProfile +
+                           "\" has no saved lighting settings yet.";
+        return;
+    }
+    const EffectSettings& st = it->second.settings;
+    char hex[16];
+    std::snprintf(hex, sizeof(hex), "#%02X%02X%02X", st.color.r,
+                  st.color.g, st.color.b);
+    int selected = 0;
+    for (const auto& [id, entry] : saved.devices)
+        if (entry.selected && id != g_moboId) selected++;
+    g_profilePreview =
+        "Preview: " + effectLabel(st.effect) + " - " + hex +
+        " - Brightness " + std::to_string(st.brightness) +
+        "% - Speed " + std::to_string(st.speed) + "% - " +
+        std::to_string(selected) +
+        " selected channel(s)/device(s) saved" +
+        (recovered ? " (recovered from backup)" : "") + ".";
 }
 
 void initProfiles() {
@@ -1398,12 +1437,25 @@ RECT effectItemRect(int i) {
     return {842 + col * 190, 322 + row * 40, 842 + col * 190 + 182,
             322 + row * 40 + 36};
 }
-RECT colourBarRect() { return {834, 330, 1166, 360}; }
-RECT whiteSwatchRect() { return {1178, 330, 1210, 360}; }
-RECT sliderHitRect(int which) {
-    return which == 1 ? RECT{834, 406, 1220, 438}
-                      : RECT{834, 486, 1220, 518};
+RECT colourBarRect() { return {834, 322, 1166, 350}; }
+RECT whiteSwatchRect() { return {1178, 322, 1210, 350}; }
+// Colour preset swatches: one click sets the colour (hue presets
+// plus the white swatch above). Names/hex show in the tooltip and
+// the HEX/RGB readout beside the row.
+struct ColourPreset { const char* name; double hue; };
+const ColourPreset COLOUR_PRESETS[] = {
+    {"Red", 0.0},     {"Orange", 0.083}, {"Yellow", 0.167},
+    {"Green", 0.333}, {"Cyan", 0.5},     {"Blue", 0.667},
+    {"Purple", 0.75}, {"Pink", 0.917}};
+const int COLOUR_PRESET_COUNT = 8;
+RECT presetRect(int i) {
+    return {834 + i * 38, 360, 834 + i * 38 + 26, 386};
 }
+RECT sliderHitRect(int which) {
+    return which == 1 ? RECT{834, 418, 1220, 450}
+                      : RECT{834, 490, 1220, 522};
+}
+RECT runningPillRect() { return {1092, 18, 1252, 52}; }
 RECT profileBoxRect() { return {1034, 106, 1224, 146}; }
 RECT checkAgainRect() { return {612, 728, 758, 764}; }
 // Profile panel: list (up to 6 visible) + action grid + name field.
@@ -1417,7 +1469,7 @@ RECT profileActionRect(int i) {
     return {826 + col * 206, 486 + row * 44, 826 + col * 206 + 196,
             486 + row * 44 + 38};
 }
-const int PROFILE_ACTIONS = 7;  // Save New Rename Delete Import Export Default
+const int PROFILE_ACTIONS = 8;  // Save New Rename Duplicate Delete Import Export Default
 // Settings: 7 toggles in two columns (tray/startup left, detection
 // and profile behaviour right).
 RECT settingsToggleRect(int i) {
@@ -1473,19 +1525,39 @@ std::string runningWord() {
     if (!g_effectsEnabled) return "Paused";
     return "Running";
 }
+// Top pill wording (stage-1 UI): the app state, not just a dot.
+std::string appRunningWord() {
+    if (halted() || safeMode()) return "App Stopped";
+    if (!g_effectsEnabled) return "App Paused";
+    return "App Running";
+}
 COLORREF runningColor() {
     if (halted() || safeMode()) return REDC;
     if (!g_effectsEnabled) return AMBER;
     return GREEN;
 }
 
+void paintTooltip(HDC dc);
 void paintHome(HDC dc) {
     drawTextLine(dc, "Control Center", 246, 16, 24, FW_BOLD, TEXT);
     drawTextLine(dc, "Manage your connected lighting devices", 246, 44, 13,
                  FW_NORMAL, MUTED);
-    rrect(dc, 1136, 18, 116, 34, 17, RGB(20, 43, 41), RGB(36, 80, 68));
-    ellipse(dc, 1152, 30, 10, 10, runningColor(), runningColor(), 1);
-    drawTextLine(dc, runningWord(), 1170, 26, 14, FW_BOLD, runningColor());
+    {
+        RECT pill = runningPillRect();
+        bool badPill = halted() || safeMode();
+        COLORREF pillBg = badPill ? RGB(61, 24, 24)
+                          : !g_effectsEnabled ? RGB(61, 48, 20)
+                                              : RGB(20, 43, 41);
+        COLORREF pillLine = badPill ? RGB(110, 44, 44)
+                            : !g_effectsEnabled ? RGB(110, 84, 36)
+                                                : RGB(36, 80, 68);
+        rrect(dc, pill.left, pill.top, pill.right - pill.left,
+              pill.bottom - pill.top, 17, pillBg, pillLine);
+        ellipse(dc, pill.left + 16, 30, 10, 10, runningColor(),
+                runningColor(), 1);
+        drawTextLine(dc, appRunningWord(), pill.left + 34, 26, 14,
+                     FW_BOLD, runningColor());
+    }
 
     // status card
     cardShadow(dc, 246, 64, 1006, 96, 16);
@@ -1502,19 +1574,20 @@ void paintHome(HDC dc) {
         line(dc, 289, 112, 298, 121, GREEN, 5);
         line(dc, 298, 121, 315, 100, GREEN, 5);
     }
-    drawTextRect(dc, statusTitle(), {348, 86, 840, 114}, 22, FW_BOLD, TEXT,
+    drawTextRect(dc, statusTitle(), {348, 86, 826, 114}, 22, FW_BOLD, TEXT,
                  false);
-    drawTextRect(dc, statusSub(), {348, 118, 840, 142}, 14, FW_NORMAL,
+    drawTextRect(dc, statusSub(), {348, 118, 826, 142}, 14, FW_NORMAL,
                  MUTED, false);
-    line(dc, 852, 84, 852, 140, BORDER, 1);
+    line(dc, 838, 84, 838, 140, BORDER, 1);
     int sel = 0;
     for (const auto& r : g_rows)
         if (r.toggleOn) sel++;
-    drawTextLine(dc, "Selected devices", 876, 84, 14, FW_NORMAL, MUTED);
+    drawTextRect(dc, "Selected channels / devices", {862, 82, 1018, 102},
+                 12, FW_NORMAL, MUTED, false);
     drawTextLine(dc, std::to_string(sel) + " / " +
                          std::to_string(g_rows.size()),
-                 876, 106, 28, FW_BOLD, TEXT);
-    line(dc, 1010, 84, 1010, 140, BORDER, 1);
+                 862, 106, 28, FW_BOLD, TEXT);
+    line(dc, 1018, 84, 1018, 140, BORDER, 1);
     drawTextLine(dc, "Profile", 1034, 84, 14, FW_NORMAL, MUTED);
     rrect(dc, 1034, 106, 190, 40, 10,
           hoverIn(profileBoxRect()) || g_profileOpen
@@ -1527,7 +1600,11 @@ void paintHome(HDC dc) {
     // devices card: dynamic rows, only detected devices
     cardShadow(dc, 246, 176, 540, 612, 16);
     rrect(dc, 246, 176, 540, 612, 16, CARD, BORDER);
-    drawTextLine(dc, "Devices", 274, 196, 21, FW_BOLD, TEXT);
+    drawTextLine(dc, "Devices", 274, 194, 21, FW_BOLD, TEXT);
+    drawTextRect(dc,
+                 std::to_string(g_rows.size()) +
+                     " detected - LED count (manual) per ARGB header",
+                 {274, 220, 620, 238}, 12, FW_NORMAL, MUTED, false);
     int selectable = 0, selectedSelectable = 0;
     for (const auto& r : g_rows) {
         if (r.toggleEnabled) {
@@ -1653,8 +1730,8 @@ void paintHome(HDC dc) {
     cardShadow(dc, 802, 176, 450, 612, 16);
     rrect(dc, 802, 176, 450, 612, 16, CARD, BORDER);
     drawTextLine(dc, "Lighting control", 834, 196, 21, FW_BOLD, TEXT);
-    drawTextLine(dc, "Changes apply only to selected devices", 834, 224, 13,
-                 FW_NORMAL, MUTED);
+    drawTextRect(dc, "Applies to selected channels / devices only",
+                 {834, 224, 1220, 244}, 13, FW_NORMAL, MUTED, false);
     rrect(dc, 834, 250, 386, 56, 12,
           hoverIn(effectRect()) || g_effectOpen
               ? blend(CARD2, PURPLE, 0.08) : CARD2,
@@ -1675,21 +1752,46 @@ void paintHome(HDC dc) {
     RECT bar = colourBarRect();
     rainbowBar(dc, bar.left, bar.top, bar.right - bar.left, 30);
     RECT sw = whiteSwatchRect();
-    ellipse(dc, sw.left, sw.top, 32, 30, RGB(245, 246, 255),
+    ellipse(dc, sw.left, sw.top, 32, 28, RGB(245, 246, 255),
             g_colorIsWhite ? PURPLE : BORDER, g_colorIsWhite ? 3 : 1);
-    drawTextLine(dc, "Brightness", 834, 386, 16, FW_NORMAL, TEXT);
+    // Preset swatches (click to set) + live HEX readout. The full
+    // HEX + RGB values also show in the preview box below.
+    for (int i = 0; i < COLOUR_PRESET_COUNT; i++) {
+        RECT pr = presetRect(i);
+        double savedHue = g_hue;
+        bool savedWhite = g_colorIsWhite;
+        g_hue = COLOUR_PRESETS[i].hue;
+        g_colorIsWhite = false;
+        RgbColor pc = currentColor();
+        g_hue = savedHue;
+        g_colorIsWhite = savedWhite;
+        bool current = !g_colorIsWhite &&
+                       std::fabs(g_hue - COLOUR_PRESETS[i].hue) < 0.01;
+        ellipse(dc, pr.left, pr.top, 26, 26, RGB(pc.r, pc.g, pc.b),
+                current ? TEXT : hoverIn(pr) ? PURPLE : BORDER,
+                current ? 3 : 1);
+    }
+    {
+        RgbColor col = currentColor();
+        char hex[16];
+        std::snprintf(hex, sizeof(hex), "#%02X%02X%02X", col.r, col.g,
+                      col.b);
+        drawTextRect(dc, hex, {1140, 364, 1220, 386}, 13, FW_BOLD,
+                     MUTED, false);
+    }
+    drawTextLine(dc, "Brightness", 834, 402, 16, FW_NORMAL, TEXT);
     std::string bval = std::to_string(g_brightness) + "%";
-    drawTextLine(dc, bval, 1220 - textWidth(dc, bval, 15, FW_NORMAL), 386,
+    drawTextLine(dc, bval, 1220 - textWidth(dc, bval, 15, FW_NORMAL), 402,
                  15, FW_NORMAL, MUTED);
-    slider(dc, 834, 418, 386, g_brightness);
+    slider(dc, 834, 430, 386, g_brightness);
     bool direct = g_effect == "direct";
-    drawTextLine(dc, direct ? "Frame rate" : "Speed", 834, 466, 16,
+    drawTextLine(dc, direct ? "Frame rate" : "Speed", 834, 474, 16,
                  FW_NORMAL, TEXT);
     std::string sval = direct ? std::to_string(directFps()) + " fps"
                               : std::to_string(g_speed) + "%";
-    drawTextLine(dc, sval, 1220 - textWidth(dc, sval, 15, FW_NORMAL), 466,
+    drawTextLine(dc, sval, 1220 - textWidth(dc, sval, 15, FW_NORMAL), 474,
                  15, FW_NORMAL, MUTED);
-    slider(dc, 834, 498, 386, g_speed);
+    slider(dc, 834, 502, 386, g_speed);
     // Selected-colour preview: fills the card with something useful
     // and shows exactly what will be sent, hex included.
     {
@@ -1702,10 +1804,22 @@ void paintHome(HDC dc) {
         std::snprintf(hex, sizeof(hex), "#%02X%02X%02X", col.r, col.g, col.b);
         drawTextLine(dc, g_colorIsWhite ? "Selected colour - White"
                                         : "Selected colour",
-                     902, 544, 15, FW_BOLD, TEXT);
-        drawTextLine(dc, std::string(hex) + "  -  " + effectLabel(g_effect) +
-                             "  -  " + std::to_string(g_brightness) + "%",
-                     902, 568, 13, FW_NORMAL, MUTED);
+                     902, 540, 15, FW_BOLD, TEXT);
+        drawTextRect(dc,
+                     std::string(hex) + "  -  RGB " +
+                         std::to_string(col.r) + ", " +
+                         std::to_string(col.g) + ", " +
+                         std::to_string(col.b) + "  -  " +
+                         effectLabel(g_effect),
+                     {902, 566, 1220, 586}, 13, FW_NORMAL, MUTED, false);
+        int selCount = (int)g_selectedChannels.size();
+        drawTextRect(dc,
+                     selCount == 0
+                         ? "Applies to: no selected channels / devices yet"
+                         : "Applies to: " + std::to_string(selCount) +
+                               " selected channel(s) / device(s)",
+                     {902, 584, 1220, 600}, 11, FW_NORMAL,
+                     selCount == 0 ? AMBER : MUTED, false);
     }
     line(dc, 834, 616, 1220, 616, BORDER, 1);
     const AuraEffect* eff = findAuraEffect(g_effect);
@@ -1785,7 +1899,9 @@ void paintHome(HDC dc) {
                   er.bottom - er.top, 10, CARD2, PURPLE);
             std::string shown = g_profileEditText.empty()
                 ? (g_profileEdit == 1 ? "New profile name"
-                                      : "New name for this profile")
+                   : g_profileEdit == 3
+                       ? "Name for the copy of this profile"
+                       : "New name for this profile")
                 : g_profileEditText + "|";
             drawTextRect(dc, shown, {er.left + 14, er.top + 10,
                                      er.right - 12, er.bottom - 6},
@@ -1830,20 +1946,23 @@ void paintHome(HDC dc) {
                 drawTextRect(dc, "+ " +
                                  std::to_string(g_profileList.size() - 5) +
                                  " more in the profiles folder",
-                             {826, 468, 1228, 486}, 12, FW_NORMAL, MUTED,
+                             {826, 464, 1228, 482}, 12, FW_NORMAL, MUTED,
                              false);
             if (!g_profileWarnings.empty())
                 drawTextRect(dc, "Some profile files could not be read "
                                  "and were skipped. See Settings log.",
-                             {826, 448, 1228, 468}, 12, FW_NORMAL, AMBER,
+                             {826, 464, 1228, 482}, 12, FW_NORMAL, AMBER,
                              false);
         }
+        if (!g_profileEdit && !g_profilePreview.empty())
+            drawTextRect(dc, g_profilePreview, {826, 428, 1228, 462}, 12,
+                         FW_NORMAL, MUTED, true);
         static const char* actions[PROFILE_ACTIONS] = {
-            "Save", "New", "Rename", "Delete",
-            "Import", "Export", "Set as default"};
+            "Save", "New", "Rename", "Duplicate",
+            "Delete", "Import", "Export", "Set as default"};
         for (int i = 0; i < PROFILE_ACTIONS; i++) {
             RECT ar = profileActionRect(i);
-            bool danger = i == 3 && g_profileDeleteArmed;
+            bool danger = i == 4 && g_profileDeleteArmed;
             rrect(dc, ar.left, ar.top, ar.right - ar.left,
                   ar.bottom - ar.top, 9,
                   danger ? RGB(61, 24, 24)
@@ -1938,7 +2057,7 @@ void paintAbout(HDC dc) {
     drawTextLine(dc, "N/RGB", 384, 146, 40, FW_BOLD, TEXT);
     drawTextLine(dc, "Universal RGB Ecosystem Controller", 386, 196, 18,
                  FW_NORMAL, MUTED);
-    drawTextLine(dc, "Version 0.11.0", 300, 262, 17, FW_NORMAL, MUTED);
+    drawTextLine(dc, "Version 0.12.0", 300, 262, 17, FW_NORMAL, MUTED);
     drawTextLine(dc, "Owner: Dawood Musa", 300, 306, 20, FW_BOLD, TEXT);
     drawTextLine(dc, "Copyright (C) 2026 Dawood Musa", 300, 342, 17,
                  FW_NORMAL, TEXT);
@@ -1971,6 +2090,8 @@ void paintAbout(HDC dc) {
     // identification is not support, and only the verified ASUS
     // controller may receive a command today.
     {
+        drawTextLine(dc, "Compatibility Center", 300, 620, 17, FW_BOLD,
+                     TEXT);
         BackendCounts counts = backendCounts();
         std::string line1 =
             "Backends: " + std::to_string(counts.total) + " registered, " +
@@ -1978,15 +2099,20 @@ void paintAbout(HDC dc) {
             " partially supported, " +
             std::to_string(counts.detectedOnly) + " detected only, " +
             std::to_string(counts.unknown) + " unknown.";
-        drawTextLine(dc, line1, 300, 632, 15, FW_NORMAL, MUTED);
+        drawTextLine(dc, line1, 300, 648, 15, FW_NORMAL, MUTED);
         drawTextLine(dc,
                      "Identification is not support. 5V ARGB (3-pin) "
                      "and 12V RGB (4-pin) are never interchanged.",
-                     300, 660, 15, FW_NORMAL, MUTED);
+                     300, 676, 15, FW_NORMAL, MUTED);
         drawTextLine(dc,
                      "No vendor SDK DLL is bundled. Full backend and "
                      "SDK status: docs/BACKENDS-AND-SDK.md",
-                     300, 688, 15, FW_NORMAL, MUTED);
+                     300, 704, 15, FW_NORMAL, MUTED);
+        drawTextLine(dc,
+                     "Keyboard: Ctrl+1/2/3 pages, F5 check again, "
+                     "Ctrl+Left/Right colour preset, arrows adjust, "
+                     "Ctrl+Q quit.",
+                     300, 736, 13, FW_NORMAL, MUTED);
     }
 }
 
@@ -2029,10 +2155,11 @@ void paint(HDC dc) {
     drawTextLine(dc, runningWord(), 46, DH - 100, 15, FW_NORMAL, MUTED);
     drawTextLine(dc, "Offline - No account", 28, DH - 72, 13, FW_NORMAL,
                  MUTED);
-    drawTextLine(dc, "Version 0.11.0", 28, DH - 48, 13, FW_NORMAL, MUTED);
+    drawTextLine(dc, "Version 0.12.0", 28, DH - 48, 13, FW_NORMAL, MUTED);
     if (g_page == 0) paintHome(dc);
     else if (g_page == 1) paintSettings(dc);
     else paintAbout(dc);
+    paintTooltip(dc);
     if (!g_toast.empty()) {
         int w = std::min(560, textWidth(dc, g_toast, 14, FW_BOLD) + 56);
         int x = DW - 28 - w, y = DH - 76;
@@ -2513,6 +2640,13 @@ void confirmProfileEdit() {
         g_activeProfile = name;
         persistActiveProfile();
         g_status = "Profile \"" + name + "\" created and saved.";
+    } else if (g_profileEdit == 3) {  // duplicate active profile
+        if (!g_profileStore->duplicate(g_activeProfile, name, error)) {
+            profileFail(error);
+            return;
+        }
+        g_status = "Profile \"" + g_activeProfile + "\" duplicated as \"" +
+                   name + "\". The copy is in the profile list.";
     } else if (g_profileEdit == 2) {  // rename active
         std::string old = g_activeProfile;
         if (!g_profileStore->rename(old, name, error)) {
@@ -2533,8 +2667,9 @@ void confirmProfileEdit() {
 void deleteActiveProfile() {
     if (!g_profileDeleteArmed) {
         g_profileDeleteArmed = true;
-        g_status = "Press Delete again to permanently delete profile \"" +
-                   g_activeProfile + "\".";
+        g_status = "Delete profile \"" + g_activeProfile +
+                   "\"? Press Confirm delete again to permanently "
+                   "delete it. This cannot be undone.";
         invalidate();
         return;
     }
@@ -2888,6 +3023,125 @@ void pickEffect(const std::string& picked) {
     }
 }
 
+// One-click colour preset / white choice. Applies through the same
+// safety gate as every other change; with nothing ticked it only
+// updates the preview and says so.
+void pickColourPreset(int index) {
+    std::string label;
+    if (index < 0) {
+        g_colorIsWhite = true;
+        label = "White";
+    } else {
+        g_hue = COLOUR_PRESETS[index].hue;
+        g_colorIsWhite = false;
+        label = COLOUR_PRESETS[index].name;
+    }
+    RgbColor col = currentColor();
+    char hex[16];
+    std::snprintf(hex, sizeof(hex), "#%02X%02X%02X", col.r, col.g, col.b);
+    if (!g_selectedChannels.empty() && g_effectsEnabled) {
+        applyCurrent();
+    } else {
+        g_status = "Colour: " + label + " (" + hex + ")." +
+                   (g_selectedChannels.empty()
+                        ? " Tick a device to apply it to the selected "
+                          "channels / devices."
+                        : " Effects are paused, so nothing was sent.");
+        rebuildRows();
+        invalidate();
+    }
+}
+
+// ---- hover tooltips (stage-1 UI) ----
+// Short English hints for the custom-drawn controls. Painted in the
+// design canvas so they scale with the window like everything else.
+std::string tooltipForPoint(POINT p) {
+    if (g_effectOpen || g_profileOpen) return "";
+    for (int i = 0; i < 3; i++)
+        if (inRect(p, {12, 128 + i * 68, SW - 12, 182 + i * 68}))
+            return std::string("Open the ") +
+                   (i == 0 ? "Home" : i == 1 ? "Settings" : "About") +
+                   " page (Ctrl+" + std::to_string(i + 1) + ")";
+    if (g_page != 0) return "";
+    if (inRect(p, runningPillRect()))
+        return appRunningWord() +
+               " - N/RGB state. Effects pause from the tray menu.";
+    if (inRect(p, profileBoxRect()))
+        return "Profiles: preview, load, save, duplicate or delete "
+               "the active profile.";
+    if (inRect(p, checkAgainRect()))
+        return "Check again (F5): re-detect devices. Read-only - "
+               "nothing is sent.";
+    if (inRect(p, selectAllRect()))
+        return "Select all selectable channels / devices. "
+               "Unsupported devices are never selected.";
+    for (int i = 0; i < (int)g_rows.size(); i++) {
+        const Row& row = g_rows[i];
+        if (row.isHeader &&
+            (inRect(p, expandRect(stepperMinusRect(i), 4)) ||
+             inRect(p, expandRect(stepperPlusRect(i), 4)) ||
+             inRect(p, {548, rowRect(i).top, 692, rowRect(i).bottom})))
+            return "LED count (manual) for " + row.name +
+                   ": set how many LEDs are connected (1-120). "
+                   "Used by the Direct effect.";
+        if (inRect(p, expandRect(rowToggleRect(i), 8)))
+            return row.toggleEnabled
+                       ? "Select " + row.name +
+                             " - lighting applies to selected "
+                             "channels / devices only."
+                       : row.name +
+                             " cannot be selected. No commands are "
+                             "sent to it.";
+    }
+    if (inRect(p, effectRect()))
+        return "Choose an effect for the selected channels / devices.";
+    for (int i = 0; i < COLOUR_PRESET_COUNT; i++)
+        if (inRect(p, expandRect(presetRect(i), 3))) {
+            double savedHue = g_hue;
+            bool savedWhite = g_colorIsWhite;
+            g_hue = COLOUR_PRESETS[i].hue;
+            g_colorIsWhite = false;
+            RgbColor pc = currentColor();
+            g_hue = savedHue;
+            g_colorIsWhite = savedWhite;
+            char hex[16];
+            std::snprintf(hex, sizeof(hex), "#%02X%02X%02X", pc.r, pc.g,
+                          pc.b);
+            return std::string("Colour preset: ") +
+                   COLOUR_PRESETS[i].name + " " + hex +
+                   " (Ctrl+Left/Right cycles presets)";
+        }
+    if (inRect(p, whiteSwatchRect()))
+        return "Colour preset: White #FFFFFF";
+    if (inRect(p, colourBarRect()))
+        return "Drag to pick a colour. HEX and RGB values show below.";
+    if (inRect(p, sliderHitRect(1)))
+        return "Brightness for the selected channels / devices "
+               "(Up/Down arrows).";
+    if (inRect(p, sliderHitRect(2)))
+        return "Speed / Direct frame rate (Left/Right arrows). "
+               "Firmware effects use the controller's own speed.";
+    return "";
+}
+RECT tooltipRectFor(const std::string& text, POINT hover) {
+    int w = std::min(360, (int)text.size() * 7 + 24);
+    int h = (int)text.size() > 52 ? 44 : 28;
+    int x = std::clamp((int)hover.x + 14, 8, DW - w - 8);
+    int y = hover.y + 20;
+    if (y + h > DH - 8) y = hover.y - h - 10;
+    return {x, y, x + w, y + h};
+}
+void paintTooltip(HDC dc) {
+    if (g_tooltipText.empty()) return;
+    RECT r = g_tooltipRect;
+    cardShadow(dc, r.left, r.top, r.right - r.left, r.bottom - r.top, 9);
+    rrect(dc, r.left, r.top, r.right - r.left, r.bottom - r.top, 9,
+          RGB(24, 35, 59), RGB(58, 70, 103));
+    drawTextRect(dc, g_tooltipText,
+                 {r.left + 12, r.top + 6, r.right - 10, r.bottom - 4},
+                 12, FW_NORMAL, TEXT, true);
+}
+
 // ---- window procedure ----
 // Uniform view transform: the design canvas is scaled by one factor
 // and centred, never stretched. Any leftover window space is plain
@@ -2981,6 +3235,8 @@ bool isClickable(POINT p) {
             inRect(p, colourBarRect()) || inRect(p, whiteSwatchRect()) ||
             inRect(p, sliderHitRect(1)) || inRect(p, sliderHitRect(2)))
             return true;
+        for (int i = 0; i < COLOUR_PRESET_COUNT; i++)
+            if (inRect(p, expandRect(presetRect(i), 3))) return true;
         if (resetVisible() && inRect(p, resetButtonRect())) return true;
         for (int i = 0; i < (int)g_rows.size(); i++) {
             if (g_rows[i].toggleEnabled &&
@@ -3050,6 +3306,11 @@ std::vector<HoverHit> hoverHits(POINT p) {
         if (resetVisible()) add(600, resetButtonRect());
         add(700, sliderHitRect(1));
         add(701, sliderHitRect(2));
+        add(702, colourBarRect());
+        add(703, whiteSwatchRect());
+        add(704, runningPillRect());
+        for (int i = 0; i < COLOUR_PRESET_COUNT; i++)
+            add(710 + i, expandRect(presetRect(i), 3));
     } else if (g_page == 1) {
         for (int i = 0; i < 7; i++) {
             int col = i < 4 ? 0 : 1;
@@ -3095,8 +3356,8 @@ void setSliderFromPoint(int which, POINT p) {
     if (pct == value) return;  // drag within same percent: no change
     value = pct;
     // Slider + its value label; brightness also shows in the preview.
-    invalidateDesignRect(which == 1 ? RECT{826, 380, 1228, 446}
-                                    : RECT{826, 460, 1228, 526});
+    invalidateDesignRect(which == 1 ? RECT{826, 396, 1228, 456}
+                                    : RECT{826, 468, 1228, 528});
     if (which == 1) invalidateDesignRect({826, 526, 1228, 602});
     if (!g_selectedChannels.empty() && g_effectsEnabled) scheduleApply();
 }
@@ -3117,7 +3378,7 @@ void setColourFromPoint(POINT p) {
         return;
     }
     // Colour bar + white swatch, and the selected-colour preview.
-    invalidateDesignRect({826, 324, 1228, 366});
+    invalidateDesignRect({826, 316, 1228, 392});
     invalidateDesignRect({826, 526, 1228, 602});
     if (!g_selectedChannels.empty() && g_effectsEnabled) scheduleApply();
 }
@@ -3319,7 +3580,7 @@ LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 }
                 for (int i = 0; i < PROFILE_ACTIONS; i++) {
                     if (!inRect(p, profileActionRect(i))) continue;
-                    if (i != 3) g_profileDeleteArmed = false;
+                    if (i != 4) g_profileDeleteArmed = false;
                     if (i == 0) saveActiveProfile();
                     else if (i == 1) {
                         g_profileEdit = 1;
@@ -3329,9 +3590,13 @@ LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                         g_profileEdit = 2;
                         g_profileEditText = g_activeProfile;
                         invalidate();
-                    } else if (i == 3) deleteActiveProfile();
-                    else if (i == 4) importProfileUi();
-                    else if (i == 5) exportProfileUi();
+                    } else if (i == 3) {
+                        g_profileEdit = 3;
+                        g_profileEditText = g_activeProfile + " copy";
+                        invalidate();
+                    } else if (i == 4) deleteActiveProfile();
+                    else if (i == 5) importProfileUi();
+                    else if (i == 6) exportProfileUi();
                     else setActiveAsDefault();
                     return 0;
                 }
@@ -3395,19 +3660,13 @@ LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 invalidate();
                 return 0;
             }
+            for (int i = 0; i < COLOUR_PRESET_COUNT; i++)
+                if (inRect(p, expandRect(presetRect(i), 3))) {
+                    pickColourPreset(i);
+                    return 0;
+                }
             if (inRect(p, whiteSwatchRect())) {
-                g_colorIsWhite = true;
-                invalidate();
-                if (!g_selectedChannels.empty() && g_effectsEnabled)
-                    applyCurrent();
-                else
-                    g_status =
-                        "Colour: white." +
-                        std::string(g_selectedChannels.empty()
-                                        ? " Tick a device to apply it."
-                                        : " Effects are paused, so nothing "
-                                          "was sent.");
-                invalidate();
+                pickColourPreset(-1);
                 return 0;
             }
             if (inRect(p, colourBarRect())) {
@@ -3445,6 +3704,23 @@ LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         }
         POINT oldHover = g_hover;
         g_hover = p;
+        if (!g_drag) {
+            std::string tip = tooltipForPoint(p);
+            RECT tipRect = tip.empty() ? RECT{0, 0, 0, 0}
+                                       : tooltipRectFor(tip, p);
+            bool movedFar =
+                std::abs(tipRect.left - g_tooltipRect.left) > 24 ||
+                std::abs(tipRect.top - g_tooltipRect.top) > 24;
+            if (tip != g_tooltipText || (!tip.empty() && movedFar)) {
+                RECT oldRect = g_tooltipRect;
+                g_tooltipText = tip;
+                g_tooltipRect = tipRect;
+                if (oldRect.right > oldRect.left)
+                    invalidateDesignRect(expandRect(oldRect, 12));
+                if (!tip.empty())
+                    invalidateDesignRect(expandRect(tipRect, 12));
+            }
+        }
         if (g_drag == 1 || g_drag == 2) {
             setSliderFromPoint(g_drag, p);
         } else if (g_drag == 3) {
@@ -3460,6 +3736,11 @@ LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         g_trackingMouse = false;
         POINT oldHover = g_hover;
         g_hover = {-1000, -1000};
+        if (!g_tooltipText.empty()) {
+            invalidateDesignRect(expandRect(g_tooltipRect, 12));
+            g_tooltipText.clear();
+            g_tooltipRect = {0, 0, 0, 0};
+        }
         invalidateHoverChange(oldHover, g_hover);
         return 0;
     }
@@ -3510,6 +3791,42 @@ LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             }
             if (ctrl && w == 'Q') {
                 PostMessageA(h, WM_CLOSE, 0, 0);
+                return 0;
+            }
+            // New in v0.11 UI merge: Ctrl+Left/Right cycles the
+            // colour preset swatches; plain arrows adjust
+            // brightness (Up/Down) and speed (Left/Right) by 5.
+            // Same apply path as dragging the sliders.
+            if (g_page == 0 && ctrl &&
+                (w == VK_LEFT || w == VK_RIGHT)) {
+                int current = -1;
+                if (!g_colorIsWhite)
+                    for (int i = 0; i < COLOUR_PRESET_COUNT; i++)
+                        if (std::fabs(g_hue - COLOUR_PRESETS[i].hue) <
+                            0.01)
+                            current = i;
+                int next = current < 0
+                               ? (w == VK_RIGHT ? 0
+                                                : COLOUR_PRESET_COUNT - 1)
+                               : (current +
+                                  (w == VK_RIGHT ? 1 : -1) +
+                                  COLOUR_PRESET_COUNT) %
+                                     COLOUR_PRESET_COUNT;
+                pickColourPreset(next);
+                return 0;
+            }
+            if (g_page == 0 && !ctrl &&
+                (w == VK_UP || w == VK_DOWN || w == VK_LEFT ||
+                 w == VK_RIGHT)) {
+                if (w == VK_UP || w == VK_DOWN)
+                    g_brightness = std::clamp(
+                        g_brightness + (w == VK_UP ? 5 : -5), 0, 100);
+                else
+                    g_speed = std::clamp(
+                        g_speed + (w == VK_RIGHT ? 5 : -5), 0, 100);
+                invalidate();
+                if (!g_selectedChannels.empty() && g_effectsEnabled)
+                    scheduleApply();
                 return 0;
             }
         }

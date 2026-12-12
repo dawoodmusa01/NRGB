@@ -1,6 +1,6 @@
 # N/RGB — Developer Documentation
 
-Version 0.11.0 · 2026-12-12 · C++20, standalone Win32 UI (optional Qt 6 Widgets UI) · Windows 10/11
+Version 0.12.0 · 2026-12-12 · C++20, standalone Win32 UI (optional Qt 6 Widgets UI) · Windows 10/11
 
 Owner: Musa01.
 
@@ -129,11 +129,11 @@ native build. Copy the two cross-built EXEs into `dist/windows/`
 with `data/`, `docs/`, `LICENSE`, `VERSION` and `CHANGELOG.md`
 (the layout the .bat stages) before compiling an installer.
 
-Status honesty: v0.11.0 is a test build. Colour/effect
+Status honesty: v0.12.0 is a test build. Colour/effect
 sending to the verified AURA controller is implemented and
 simulation-tested — not disabled — but visual confirmation on
 real hardware is still pending and no PC hardware test has been
-done for this build (see `docs/RELEASE-NOTES-v0.11.0.md` and
+done for this build (see `docs/RELEASE-NOTES-v0.12.0.md` and
 `docs/KNOWN-LIMITATIONS.md`). Implemented, software-tested and
 hardware-verified are separate claims; never blur them in code
 comments, docs or release text. Still to verify on the Windows
@@ -264,7 +264,7 @@ Protocol knowledge from public documentation is re-implemented in
 original code, as was done for the AURA and mouse drivers.
 
 N/RGB itself is licensed under GPL-3.0; see the `LICENSE` file and
-`docs/RELEASE-NOTES-v0.11.0.md` for the copyright and credit terms.
+`docs/RELEASE-NOTES-v0.12.0.md` for the copyright and credit terms.
 
 ## Packaging
 
