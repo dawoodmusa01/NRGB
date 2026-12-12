@@ -32,8 +32,10 @@ class C:
     def ellipse(self,box,**kw): self.d.ellipse([v*S for v in box],**kw)
     def text(self,xy,s,f,fill=TEXT,anchor="la"): self.d.text((xy[0]*S,xy[1]*S),s,font=f,fill=fill,anchor=anchor)
     def tw(self,s,f): return self.d.textlength(s,font=f)/S
-    def save(self,name):
-        self.img.resize((W,H),Image.LANCZOS).save(os.path.join(OUT,name)); print(name)
+    def save(self,name,out_w=W,out_h=H):
+        # Same design canvas rendered at any window size: this is
+        # the app's auto-scale (big window = big UI, small = small).
+        self.img.resize((out_w,out_h),Image.LANCZOS).save(os.path.join(OUT,name)); print(name,out_w,out_h)
 
 # ---- icons: one consistent filled style on a 24px grid ----
 def icon_home(c,cx,cy,size,color):
@@ -304,7 +306,10 @@ c.line([(834,710),(1220,710)],BORDER,1)
 c.ellipse([834,728,842,736],fill=AMBER)
 c.text((850,722),"Lighting is not verified yet \u2014 hardware test pending.",font(12.5),fill=MUTED)
 c.text((850,744),"Firmware effects use the controller's own colours and speed.",font(12.5),fill=MUTED)
-c.save("01-home-dashboard.png")
+# Default window opens large (most of a 1920x1080 work area);
+# dragging smaller auto-scales everything down at the same ratio.
+c.save("01-home-dashboard.png",1600,1025)
+c.save("01-home-dashboard-small.png",880,564)
 
 # 2 Effects
 c=C(); sidebar(c,"Home"); window_chrome(c)

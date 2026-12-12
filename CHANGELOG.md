@@ -9,6 +9,17 @@ compatibility.
      the N/RGB UI (2026-12-12). -->
 
 ## [Unreleased]
+- Window auto-scale (2026-12-12, after Musa01 found the window
+  small on Windows and not like a full app): the window now opens
+  large and centred (most of the work area at the design ratio),
+  dragging any edge or corner auto-scales the whole UI up or down
+  with the aspect ratio locked so it always fills the window with
+  no empty margins and is never stretched, the minimum size is
+  smaller (880x564 client at 96 DPI) so it can also be made small,
+  and moving between displays with different Windows scaling
+  (DPI) resizes it to stay the same physical size and sharp.
+  Verified by rendering the dashboard large (1600x1025) and small
+  (880x564) with no overlap; no PC testing, no colour command.
 - Clean-room OpenRGB-method pass (2026-12-12): studied published
   concepts only (zones/resize, direct mode, per-LED frames, profiles,
   save-to-device), no third-party code copied; gap analysis in

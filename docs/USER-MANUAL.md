@@ -17,6 +17,15 @@ background.
 The app, installer and shortcuts use the **N logo** — look for the
 N icon in the sidebar, on the installer, and on any shortcut.
 
+## Window size — auto-scale
+
+N/RGB opens large, using most of your screen, like a full app.
+Drag any edge or corner to make the window bigger or smaller:
+the whole interface scales with it automatically, in both
+directions, keeping its shape — text and toggles never stretch
+or overlap. It also stays the same physical size and sharp if
+you move it to a display with different Windows scaling.
+
 ## Startup and tray (optional, off by default)
 
 - Startup and tray behaviour are **optional**. Installing N/RGB does

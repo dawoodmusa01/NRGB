@@ -31,6 +31,7 @@
 #include <QSignalBlocker>
 #include <QPixmap>
 #include <QPushButton>
+#include <QScreen>
 #include <QSlider>
 #include <QStackedWidget>
 #include <QVBoxLayout>
@@ -359,8 +360,22 @@ int main(int argc, char** argv) {
     MainWindow window;
     window.settings = appSettings;
     window.setWindowTitle("N/RGB");
-    window.resize(1280, 800);
-    window.setMinimumSize(980, 640);
+    // Open large like a full app: most of the available screen at
+    // the design ratio, centred. Layouts reflow on resize, so the
+    // UI auto-scales up and down with the window; Qt handles DPI.
+    window.setMinimumSize(880, 564);
+    if (QScreen* screen = QGuiApplication::primaryScreen()) {
+        QRect avail = screen->availableGeometry();
+        double scale = std::min(avail.width() * 0.94 / 1280.0,
+                                avail.height() * 0.92 / 820.0);
+        int winW = std::max(880, (int)std::lround(1280 * scale));
+        int winH = std::max(564, (int)std::lround(820 * scale));
+        window.resize(winW, winH);
+        window.move(avail.x() + (avail.width() - winW) / 2,
+                    avail.y() + (avail.height() - winH) / 2);
+    } else {
+        window.resize(1490, 955);
+    }
 
     auto* root = new QWidget;
     root->setObjectName("root");

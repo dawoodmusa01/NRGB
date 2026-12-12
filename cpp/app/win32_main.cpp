@@ -29,7 +29,12 @@
 //   dark navy, sidebar Home/Settings/About, Control Center, cards,
 //   purple toggles; the 1280x820 design canvas scales uniformly
 //   (never stretched) and is supersampled 2x then downscaled, so
-//   edges and text stay smooth at any window size. Hover states,
+//   edges and text stay smooth at any window size. The window
+//   opens large (most of the work area, centred, like a full app),
+//   dragging any edge/corner auto-scales the whole UI up or down
+//   with the aspect ratio locked so it always fills the window
+//   with no letterbox margins, and moving to a display with a
+//   different scaling (DPI) resizes it to match. Hover states,
 //   animated toggle knobs and a dark in-window effect picker keep
 //   interaction feeling like one app, not native popups.
 //
@@ -1851,6 +1856,66 @@ View viewFor(RECT rc) {
     int h = (int)std::lround(DH * scale);
     return {scale, (rc.right - w) / 2, (rc.bottom - h) / 2, w, h};
 }
+// ---- window sizing: big by default, auto-scale both ways ----
+// Smallest client size (at 96 DPI): the UI scales down to this
+// cleanly; below it text would get too small to read.
+const int MIN_CLIENT_W = 880, MIN_CLIENT_H = 564;  // same ratio
+UINT dpiForWindow(HWND h) {
+    using GetDpiFn = UINT(WINAPI*)(HWND);
+    if (HMODULE user32 = GetModuleHandleA("user32.dll")) {
+        GetDpiFn getDpi = nullptr;
+        FARPROC proc = GetProcAddress(user32, "GetDpiForWindow");
+        static_assert(sizeof(getDpi) == sizeof(proc));
+        std::memcpy(&getDpi, &proc, sizeof(getDpi));
+        if (getDpi) {
+            UINT dpi = getDpi(h);
+            if (dpi >= 48 && dpi <= 480) return dpi;
+        }
+    }
+    return 96;
+}
+// Frame (title bar + borders) size for a client size at this DPI.
+SIZE frameDelta(UINT dpi) {
+    RECT r{0, 0, DW, DH};
+    using AdjustFn = BOOL(WINAPI*)(LPRECT, DWORD, BOOL, DWORD, UINT);
+    bool ok = false;
+    if (HMODULE user32 = GetModuleHandleA("user32.dll")) {
+        AdjustFn adjust = nullptr;
+        FARPROC proc = GetProcAddress(user32, "AdjustWindowRectExForDpi");
+        static_assert(sizeof(adjust) == sizeof(proc));
+        std::memcpy(&adjust, &proc, sizeof(adjust));
+        if (adjust) ok = adjust(&r, WS_OVERLAPPEDWINDOW, FALSE, 0, dpi) != FALSE;
+    }
+    if (!ok) AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
+    return {(r.right - r.left) - DW, (r.bottom - r.top) - DH};
+}
+SIZE minWindowSize(HWND h) {
+    UINT dpi = dpiForWindow(h);
+    SIZE f = frameDelta(dpi);
+    return {MIN_CLIENT_W * (int)dpi / 96 + f.cx,
+            MIN_CLIENT_H * (int)dpi / 96 + f.cy};
+}
+// Default window: fill most of the work area (94% wide, 92% tall)
+// while keeping the design ratio, so it opens like a full app on
+// any screen instead of a small fixed-size box. Centred.
+RECT defaultWindowRect() {
+    RECT work{};
+    if (!SystemParametersInfoA(SPI_GETWORKAREA, 0, &work, 0))
+        work = {0, 0, 1920, 1040};
+    int workW = work.right - work.left;
+    int workH = work.bottom - work.top;
+    SIZE f = frameDelta(96);
+    double scale = std::min(workW * 0.94 / (DW + f.cx),
+                            workH * 0.92 / (DH + f.cy));
+    if (scale <= 0) scale = 1;
+    int winW = (int)std::lround(DW * scale) + f.cx;
+    int winH = (int)std::lround(DH * scale) + f.cy;
+    winW = std::min(winW, workW);
+    winH = std::min(winH, workH);
+    int x = work.left + (workW - winW) / 2;
+    int y = work.top + (workH - winH) / 2;
+    return {x, y, x + winW, y + winH};
+}
 POINT designPoint(HWND h, LPARAM l) {
     RECT rc;
     GetClientRect(h, &rc);
@@ -2081,9 +2146,56 @@ LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_SIZE:
         invalidate();
         return 0;
+    case WM_SIZING: {
+        // Auto-scale both ways: whichever edge/corner is dragged,
+        // the other dimension follows so the client area always
+        // keeps the design ratio. The UI therefore grows when the
+        // window grows, shrinks when it shrinks, always fills the
+        // window (no empty margins) and is never stretched.
+        RECT* r = (RECT*)l;
+        SIZE f = frameDelta(dpiForWindow(h));
+        int clientW = std::max(1, (int)(r->right - r->left) - (int)f.cx);
+        int clientH = std::max(1, (int)(r->bottom - r->top) - (int)f.cy);
+        bool fromLeft = w == WMSZ_LEFT || w == WMSZ_TOPLEFT ||
+                        w == WMSZ_BOTTOMLEFT;
+        bool fromTop = w == WMSZ_TOP || w == WMSZ_TOPLEFT ||
+                       w == WMSZ_TOPRIGHT;
+        bool widthDriven = w == WMSZ_LEFT || w == WMSZ_RIGHT;
+        bool heightDriven = w == WMSZ_TOP || w == WMSZ_BOTTOM;
+        double scale;
+        if (widthDriven)
+            scale = (double)clientW / DW;
+        else if (heightDriven)
+            scale = (double)clientH / DH;
+        else  // corner: follow whichever dimension moved most
+            scale = std::max((double)clientW / DW, (double)clientH / DH);
+        SIZE minWin = minWindowSize(h);
+        double minScale = (double)(minWin.cx - f.cx) / DW;
+        if (scale < minScale) scale = minScale;
+        int winW = (int)std::lround(DW * scale) + f.cx;
+        int winH = (int)std::lround(DH * scale) + f.cy;
+        if (fromLeft) r->left = r->right - winW; else r->right = r->left + winW;
+        if (fromTop) r->top = r->bottom - winH; else r->bottom = r->top + winH;
+        return TRUE;
+    }
+    case WM_DPICHANGED: {
+        // Moved to a display with different Windows scaling: take
+        // Windows' suggested rectangle (same logical size at the
+        // new DPI) so the UI stays the same physical size and
+        // sharp, instead of shrinking or going blurry.
+        RECT* suggested = (RECT*)l;
+        if (suggested)
+            SetWindowPos(h, nullptr, suggested->left, suggested->top,
+                         suggested->right - suggested->left,
+                         suggested->bottom - suggested->top,
+                         SWP_NOZORDER | SWP_NOACTIVATE);
+        invalidate();
+        return 0;
+    }
     case WM_GETMINMAXINFO: {
         auto* mm = (MINMAXINFO*)l;
-        mm->ptMinTrackSize = {1024, 660};
+        SIZE minWin = minWindowSize(h);
+        mm->ptMinTrackSize = {minWin.cx, minWin.cy};
         return 0;
     }
     case WM_SETCURSOR:
@@ -2405,18 +2517,14 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmdLine, int show) {
     HICON icon = LoadIconA(hi, MAKEINTRESOURCEA(101));
     wc.hIcon = icon ? icon : LoadIconA(nullptr, IDI_APPLICATION);
     RegisterClassA(&wc);
-    RECT want = {0, 0, DW, DH};
-    AdjustWindowRect(&want, WS_OVERLAPPEDWINDOW, FALSE);
-    int winW = want.right - want.left;
-    int winH = want.bottom - want.top;
-    RECT work{};
-    if (SystemParametersInfoA(SPI_GETWORKAREA, 0, &work, 0)) {
-        winW = std::min(winW, (int)(work.right - work.left));
-        winH = std::min(winH, (int)(work.bottom - work.top));
-    }
+    // Open large and centred: most of the work area at the design
+    // ratio, so it looks like a full app on any screen. The user
+    // can drag it smaller or bigger; the UI auto-scales with it.
+    RECT want = defaultWindowRect();
     HWND h = CreateWindowA("NRGBWindow", "N/RGB", WS_OVERLAPPEDWINDOW,
-                           CW_USEDEFAULT, CW_USEDEFAULT, winW, winH, nullptr,
-                           nullptr, hi, nullptr);
+                           want.left, want.top, want.right - want.left,
+                           want.bottom - want.top, nullptr, nullptr, hi,
+                           nullptr);
     if (!h) return 1;
     g_hwnd = h;
     trayAdd(h);
