@@ -32,6 +32,11 @@ public:
                     std::shared_ptr<IHidTransport> transport)
         : database_(database), transport_(std::move(transport)) {}
     DetectionResult scan() const;
+    // Same scan over a caller-enumerated HID list, so one check
+    // pass enumerates the machine once and shares it with the
+    // controller probe. transportAvailable reports true: the list
+    // came from a real enumeration.
+    DetectionResult scan(const std::vector<HidDeviceInfo>& enumerated) const;
 private:
     const DeviceDatabase& database_;
     std::shared_ptr<IHidTransport> transport_;

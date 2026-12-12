@@ -2,6 +2,8 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 
 namespace urgb {
 namespace {
@@ -52,16 +54,31 @@ struct Parser {
             if (p >= end || !std::isdigit((unsigned char)*p)) return fail("bad number");
             while (p < end && std::isdigit((unsigned char)*p)) ++p;
         }
-        try {
-            double v = std::stod(std::string(start, p));
-            if (!std::isfinite(v)) return fail("number out of range");
-            out = Json(v);
-        } catch (...) { return fail("bad number"); }
+        // strtod seedha buffer par: har number ke liye string
+        // allocation + exception wala stod fazool tha. Grammar
+        // upar jaanchi ja chuki hai, strtod sirf qeemat deta hai.
+        char* numEnd = nullptr;
+        double v = std::strtod(start, &numEnd);
+        if (numEnd != p) return fail("bad number");
+        if (!std::isfinite(v)) return fail("number out of range");
+        out = Json(v);
         return true;
     }
     bool string(std::string& out) {
         if (*p != '"') return fail("expected string");
         ++p;
+        // Fast path: escape/control ke baghair poora span ek dafa
+        // append (database ki hazaron strings char-by-char banti
+        // theen). Escape aaye to neeche wala sakht raasta.
+        {
+            const char* span = p;
+            while (p < end && *p != '"' && *p != '\\' &&
+                   (unsigned char)*p >= 0x20)
+                ++p;
+            out.append(span, p);
+            if (p < end && *p == '"') { ++p; return true; }
+            if (p >= end) return fail("unterminated string");
+        }
         while (p < end && *p != '"') {
             if (*p == '\\') {
                 ++p;
@@ -144,8 +161,9 @@ struct Parser {
             ws();
             if (p >= end || *p != ':') return fail("expected :");
             ++p; Json v; if (!value(v)) return false;
-            if (obj.count(key)) return fail("duplicate object key");
-            obj[std::move(key)] = std::move(v); ws();
+            if (!obj.emplace(std::move(key), std::move(v)).second)
+                return fail("duplicate object key");
+            ws();
             if (p < end && *p == ',') { ++p; continue; }
             if (p < end && *p == '}') { ++p; break; }
             return fail("expected , or }");

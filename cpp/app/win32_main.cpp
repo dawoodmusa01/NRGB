@@ -25,6 +25,17 @@
 //   nrgb-settings.json, and only act when the user ticks them.
 // - Tray icon (N logo) with Open / Effects on-off / Exit, double-click
 //   opens. Minimize/close go to the tray only when ticked.
+// - Vendor conflict detection is wired for real: each scan also
+//   enumerates running processes (Toolhelp32, names only) and gives
+//   the core truthful OwnershipProbeFacts (vendor app/service
+//   running, HID exclusive-access error, probe complete or not).
+//   MSI Center / Mystic Light / Armoury Crate and the rest of the
+//   core catalogue are recognised; merely running is NOT a
+//   conflict, exclusive/unknown ownership puts the device in safe
+//   mode with writes off, and Check Again / Reset send the real
+//   facts so safe mode can clear on verified-free evidence. The
+//   device then stays deselected until the user ticks it (no
+//   auto-resume) and no vendor app is ever terminated.
 // - Profile dropdown (core ProfileStore in profiles\): load, save,
 //   new, rename, delete, import, export, set default. Check Again
 //   re-runs detection + the read-only probe. Errors raise a toast
@@ -52,9 +63,11 @@
 #define NOMINMAX
 #include <windows.h>
 #include <shellapi.h>
+#include <tlhelp32.h>
 
 #include "urgb/app_settings.hpp"
 #include "urgb/aura_driver.hpp"
+#include "urgb/conflict.hpp"
 #include "urgb/detection.hpp"
 #include "urgb/device_database.hpp"
 #include "urgb/driver.hpp"
@@ -72,6 +85,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <deque>
 #include <ctime>
 #include <fstream>
 #include <filesystem>
@@ -120,6 +134,9 @@ struct Core {
     OwnershipManager ownership;
     DriverManager drivers{ownership, logger};
     SelectionManager selection{ownership, drivers, logger};
+    // Vendor conflict record (UI/log ke liye). Faisla core karta hai;
+    // ye app sirf asal process/probe facts deti hai.
+    ConflictManager conflicts;
 };
 std::unique_ptr<Core> g_core;
 Core& core() { return *g_core; }
@@ -137,6 +154,14 @@ std::string g_moboId = "asus-aura-0b05-19af";
 AuraProbeResult g_probe;
 bool g_probeOk = false;                 // config table parsed: headers known
 bool g_controllerPresent = false;       // detection or probe saw it
+// Last ownership probe ke asal facts (process scan + HID probe).
+// Check Again / Reset yehi facts core ko dete hain; UI kabhi
+// UnknownOwnership hardcode nahi karti aur kabhi verified-free ka
+// jhoota dawa nahi karti.
+OwnershipProbeFacts g_lastFacts;
+OwnershipEvidence g_lastEvidence = OwnershipEvidence::UnknownOwnership;
+std::string g_vendorAppRunning;   // pehla RGB vendor app jo chal raha hai
+bool g_processScanComplete = false;
 std::set<std::string> g_selectedChannels;   // "onboard", "argb1", ...
 std::set<std::string> g_appliedChannels;    // sent at least once since ticked
 bool g_controlActive = false;           // a real write succeeded
@@ -181,10 +206,14 @@ int g_rowScroll = 0;
 std::string g_toast;
 bool g_toastError = false;
 struct LogEntry { std::string time, level, message; };
-std::vector<LogEntry> g_log;
+std::deque<LogEntry> g_log;
 RECT g_sizingStart{};
 bool g_sizing = false;
 HANDLE g_singleInstanceMutex = nullptr;
+// Adaptive device-event debounce + fallback interval policy. Koi
+// musalsal scanning nahi: sirf hot-plug event ya user ka Check
+// Again scan chalata hai, burst coalesce ho jata hai.
+AdaptivePollPolicy g_pollPolicy;
 
 struct Row {
     std::string key;        // device id or header key ("argb1")
@@ -201,6 +230,7 @@ std::vector<Row> g_rows;
 
 void rebuildRows();
 bool applyCurrent();
+void cancelPendingApply();
 void refreshProfileList();
 void invalidate() {
     if (g_hwnd) InvalidateRect(g_hwnd, nullptr, FALSE);
@@ -217,11 +247,15 @@ std::string nowStamp() {
 // a failure is never only a quiet status-line change.
 void addLog(const std::string& level, const std::string& message) {
     g_log.push_back({nowStamp(), level, message});
-    if (g_log.size() > 200) g_log.erase(g_log.begin());
-    if (!g_exeDir.empty()) {
-        std::ofstream out(g_exeDir / "nrgb.log", std::ios::app);
-        if (out) out << g_log.back().time << " [" << level << "] "
-                     << message << "\n";
+    while (g_log.size() > 200) g_log.pop_front();
+    // File likhai core ke async bounded logger se: har entry par
+    // file kholna aur be-hadd barhti nrgb.log dono khatam. Rotation
+    // hadd core logger ki hai (5 MB + ek .1), error sync flush hota
+    // hai, baaki worker thread par jata hai, UI nahi rukti.
+    if (g_core) {
+        if (level == "ERROR") core().logger.error("ui", message);
+        else if (level == "WARN") core().logger.warn("ui", message);
+        else core().logger.info("ui", message);
     }
 }
 void showToast(const std::string& message, bool error) {
@@ -563,19 +597,84 @@ void loadDatabase() {
     }
 }
 
-// One detection pass: database scan + read-only controller probe.
-// Startup and the user's Check Again button share this exact path,
-// so a re-check can never behave differently from first detection.
-// It never sends a lighting command and never clears a halt or
-// safe mode on its own.
+// Chal rahe process naamon ki asal list (Toolhelp32 snapshot).
+// Sirf naam parhe jate hain: koi process khola, roka ya band nahi
+// kiya jata — vendor app ko terminate karne ka raasta is app mein
+// hai hi nahi. Enumeration adhoori rahe to complete=false, aur
+// ownership phir UnknownOwnership hi rahegi (verified-free ka dawa
+// adhoori list par kabhi nahi).
+struct ProcessScan {
+    bool complete = false;
+    std::vector<std::string> names;
+};
+ProcessScan enumerateProcessNames() {
+    ProcessScan scan;
+    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snapshot == INVALID_HANDLE_VALUE) return scan;
+    PROCESSENTRY32W entry{};
+    entry.dwSize = sizeof(entry);
+    if (!Process32FirstW(snapshot, &entry)) {
+        CloseHandle(snapshot);
+        return scan;
+    }
+    for (;;) {
+        int n = WideCharToMultiByte(CP_UTF8, 0, entry.szExeFile, -1,
+                                    nullptr, 0, nullptr, nullptr);
+        if (n > 1) {
+            std::string name((size_t)n - 1, '\0');
+            WideCharToMultiByte(CP_UTF8, 0, entry.szExeFile, -1,
+                                name.data(), n, nullptr, nullptr);
+            // Sirf catalogue walay naam rakho: sainkadon aam process
+            // naam store/match karna fazool tha. complete flag poori
+            // enumeration ka sach rehta hai, is liye verified-free
+            // ka faisla bilkul waisa hi hai.
+            if (isVendorProcessName(name))
+                scan.names.push_back(std::move(name));
+        }
+        if (!Process32NextW(snapshot, &entry)) {
+            // ERROR_NO_MORE_FILES = list mukammal parhi gayi.
+            scan.complete = GetLastError() == ERROR_NO_MORE_FILES;
+            break;
+        }
+    }
+    CloseHandle(snapshot);
+    return scan;
+}
+
+// One detection pass: database scan + read-only controller probe +
+// vendor-process scan. Startup and the user's Check Again button
+// share this exact path, so a re-check can never behave differently
+// from first detection. It never sends a lighting command and never
+// clears a halt or safe mode on its own: ownership ke asal facts
+// core ko jate hain (assessOwnershipWithFacts + ConflictManager),
+// sirf vendor app chal raha hona conflict nahi banta, aur safe mode
+// sirf Check Again par verified-free saboot se khulta hai, device
+// deselected rehta hai (explicit select lazmi, auto-resume nahi).
 void scanAndProbe() {
+    // Ek hi HID enumeration poore check pass ke liye: detection aur
+    // controller probe wahi list istemal karte hain. Pehle teen
+    // enumerations hoti theen (scan, probe, phir dobara scan), aur
+    // har enumeration har HID interface kholti hai.
     DetectionEngine detection(core().database, core().transport);
-    core().selection.refresh(detection.scan());
+    std::vector<HidDeviceInfo> enumerated;
+    bool enumerationOk = false;
+    if (core().transport) {
+        try {
+            enumerated = core().transport->enumerate();
+            enumerationOk = true;
+        } catch (...) {
+            enumerationOk = false;  // sachhai: presence pata nahi
+        }
+    }
+    if (enumerationOk)
+        core().selection.refresh(detection.scan(enumerated));
+    else
+        core().selection.refresh(detection.scan());
     std::string error;
-    bool ok = core().aura->probeHardware(g_probe, error);
+    bool ok = core().aura->probeHardware(
+        g_probe, error, enumerationOk ? &enumerated : nullptr);
     g_probeOk = ok && g_probe.discovered;
     if (g_probeOk) {
-        core().selection.refresh(detection.scan());
         for (int i = 1; i <= g_probe.argbChannels; ++i) {
             std::string key = "argb" + std::to_string(i);
             int count = ledCountFor(key);
@@ -601,6 +700,69 @@ void scanAndProbe() {
                                                : " ARGB headers. ") +
                    "Tick a device, then choose an effect.";
     }
+    // Ownership ke asal facts: chal rahe vendor process (catalogue
+    // matching core mein), HID open ka exclusive-access saboot, aur
+    // probe mukammal hua ya nahi. Sirf vendor app chal raha hona
+    // conflict NAHI hai; exclusive/unknown par device safe mode mein
+    // jata hai aur write band rehta hai. Controller laga hi na ho to
+    // ownership ka sawal hi nahi — safe mode nahi lagaya jata, lekin
+    // facts phir bhi sachhe rehte hain (probe adhoora = unknown).
+    {
+        ProcessScan scan = enumerateProcessNames();
+        bool exclusive = !ok && isExclusiveAccessErrorText(error);
+        OwnershipProbeInputs inputs;
+        inputs.processScanComplete = scan.complete;
+        inputs.runningProcesses = std::move(scan.names);
+        inputs.exclusiveAccessError = exclusive;
+        inputs.identityProbeResponded = g_probeOk;
+        inputs.probeComplete = scan.complete && (g_probeOk || exclusive);
+        OwnershipProbeAssessment assessed = assessOwnershipProbe(inputs);
+        g_lastFacts = assessed.facts;
+        g_lastEvidence = assessed.evidence;
+        g_vendorAppRunning = assessed.primaryApplication;
+        g_processScanComplete = scan.complete;
+        if (g_controllerPresent || exclusive) {
+            ConflictObservation obs;
+            obs.application = assessed.primaryApplication;
+            obs.processOrService = assessed.primaryProcess;
+            obs.deviceId = g_moboId;
+            obs.evidence = assessed.evidence;
+            obs.detail = exclusive ? error : std::string();
+            core().conflicts.observe(obs);
+            core().selection.assessOwnershipWithFacts(
+                g_moboId, assessed.facts,
+                assessed.primaryApplication.empty()
+                    ? "Unknown ownership"
+                    : assessed.primaryApplication);
+        }
+        if (safeMode()) {
+            // Core ne ownership chhod di hai; UI ticks bhi sachhe
+            // rakho — deselected, koi auto-resume nahi.
+            cancelPendingApply();
+            g_selectedChannels.clear();
+            g_appliedChannels.clear();
+            g_controlActive = false;
+            g_status =
+                "Safe mode: " +
+                (g_lastEvidence ==
+                         OwnershipEvidence::ExclusiveAccessConflict
+                     ? std::string("another program holds the controller "
+                                   "exclusively")
+                     : std::string("controller ownership could not be "
+                                   "verified")) +
+                (g_vendorAppRunning.empty()
+                     ? std::string()
+                     : " (" + g_vendorAppRunning + " is running)") +
+                ", so N/RGB will not send commands. Close the other "
+                "RGB program, then press Check again. N/RGB never "
+                "closes another program for you.";
+        } else if (!g_vendorAppRunning.empty() && g_probeOk) {
+            // Chal raha hona conflict nahi hai — saaf batao, roko mat.
+            g_status += " " + g_vendorAppRunning +
+                        " is running; that alone is not a conflict, "
+                        "so control stays available.";
+        }
+    }
     // Prune ticks for channels that no longer exist after a re-check
     // (for example a header count that changed), so Select All and
     // the selected count can never claim a vanished channel.
@@ -620,8 +782,15 @@ void scanAndProbe() {
 }
 
 void initCore() {
-    g_core = std::make_unique<Core>();
-    core().drivers.addDriver(core().aura);
+    if (!g_core) {
+        g_core = std::make_unique<Core>();
+        core().drivers.addDriver(core().aura);
+        if (!g_exeDir.empty()) {
+            std::string logError;
+            core().logger.setPath((g_exeDir / "nrgb.log").string(),
+                                  logError);
+        }
+    }
     loadDatabase();
     if (g_settings.automaticDetection) {
         scanAndProbe();
@@ -640,48 +809,74 @@ void initCore() {
     addLog(g_controllerPresent ? "INFO" : "WARN", g_status);
 }
 
-// "Check Again": re-run detection and the read-only probe, and ask
-// the core to re-assess a safe-mode/conflict device. Ownership is
-// never claimed verified-free from here (the UI has no verified
-// ownership evidence), so a conflicted device honestly stays in
-// safe mode until the core can prove otherwise; the status line
-// and log say exactly that instead of pretending success.
+// "Check Again": re-run detection, the read-only probe and the
+// vendor-process scan, then give the core the real facts
+// (checkAgainWithFacts). Safe mode clears only on verified-free
+// evidence — no RGB vendor app/service running and the controller
+// identity probe answering — and the device stays deselected until
+// the user ticks it again. A vendor app merely running is not a
+// conflict, but it is also not proof of release, so safe mode stays
+// until it is closed; N/RGB never closes it for the user. An
+// incomplete probe stays UnknownOwnership and nothing is sent.
 void checkAgain() {
     if (g_checking) return;
+    g_pollPolicy.onUserActivity();
+    g_pollPolicy.onDeviceCheckDone();
+    bool wasPresent = g_controllerPresent;
+    bool wasProbeOk = g_probeOk;
+    int wasHeaders = g_probe.argbChannels;
     g_checking = true;
     g_status = "Checking connected devices again...";
     invalidate();
     if (g_hwnd) UpdateWindow(g_hwnd);  // loading state actually paints
     scanAndProbe();
     g_checking = false;
+    g_pollPolicy.onScanResult(wasPresent != g_controllerPresent ||
+                              wasProbeOk != g_probeOk ||
+                              wasHeaders != g_probe.argbChannels);
     if (halted()) {
         g_status =
             "Checked again. Control is still stopped for motherboard "
             "safety; press Reset control when the issue is fixed. "
             "Nothing was sent.";
         addLog("WARN", g_status);
-    } else if (safeMode()) {
-        bool cleared = core().selection.checkAgain(
-            g_moboId, OwnershipEvidence::UnknownOwnership);
-        g_status = cleared
-            ? "Checked again. Safe mode cleared; the device stays "
-              "deselected until you tick it yourself."
-            : "Checked again. This device is still in safe mode "
-              "(ownership conflict or unknown ownership), so N/RGB "
-              "will not send it commands. Close the other RGB "
-              "program's control, then check again.";
-        addLog(cleared ? "INFO" : "WARN", g_status);
-        if (!cleared) showToast("Still in safe mode - no commands sent.", true);
-    } else if (core().ownership.hasConflict(g_moboId)) {
-        const ConflictInfo* c = core().ownership.conflict(g_moboId);
-        g_status = "Checked again. A lighting conflict is still "
-                   "recorded" +
-                   (c && !c->application.empty()
-                        ? " with " + c->application
-                        : std::string()) +
-                   ". N/RGB will not fight it for control.";
-        addLog("WARN", g_status);
-        showToast("Lighting conflict still present.", true);
+    } else if (safeMode() || core().ownership.hasConflict(g_moboId)) {
+        bool cleared =
+            core().selection.checkAgainWithFacts(g_moboId, g_lastFacts);
+        if (cleared) {
+            core().conflicts.clear(g_moboId);
+            g_selectedChannels.clear();
+            g_appliedChannels.clear();
+            g_controlActive = false;
+            g_status = "Checked again. Ownership is verified free and "
+                       "safe mode is cleared; the device stays "
+                       "deselected until you tick it yourself.";
+            addLog("INFO", g_status);
+        } else {
+            std::string why;
+            if (g_lastEvidence ==
+                OwnershipEvidence::ExclusiveAccessConflict)
+                why = "another program still holds the controller "
+                      "exclusively";
+            else if (g_lastEvidence ==
+                     OwnershipEvidence::VendorAppRunningOnly)
+                why = g_vendorAppRunning +
+                      " is still running, so release of the device "
+                      "cannot be verified yet";
+            else if (!g_controllerPresent)
+                why = "the controller was not detected, so ownership "
+                      "cannot be verified";
+            else
+                why = "ownership still could not be verified";
+            g_status = "Checked again. This device stays in safe mode "
+                       "because " +
+                       why +
+                       ", so N/RGB will not send it commands. Close "
+                       "the other RGB program yourself, then check "
+                       "again.";
+            addLog("WARN", g_status);
+            showToast("Still in safe mode - no commands sent.", true);
+        }
     } else {
         addLog("INFO", "Check again: " + g_status);
     }
@@ -873,9 +1068,12 @@ void rebuildRows() {
 }
 
 // ---- drawing helpers ----
-// Fonts, brushes and pens are cached for the life of the process:
-// recreating them on every paint (hundreds of brushes for the colour
-// bar alone) was the main source of repaint lag while dragging.
+// Fonts cached hain (sizes ginay-chunay hain). Brush/pen ke liye
+// stock DC_BRUSH/DC_PEN + rang set karna hai: pehle har naye rang
+// ka brush/pen cache mein hamesha ke liye jama hota tha (colour bar
+// ke sainkadon rang, toggle animation ke har frame ka blend), yani
+// GDI objects session bhar barhte rehte thay. Ab growth band hai;
+// sirf chaudi pen (width>1) chhote bounded cache mein hai.
 HFONT makeFont(int px, int weight) {
     static std::map<std::pair<int, int>, HFONT> cache;
     auto key = std::make_pair(px, weight);
@@ -886,19 +1084,26 @@ HFONT makeFont(int px, int weight) {
     cache[key] = f;
     return f;
 }
-HBRUSH brushFor(COLORREF c) {
-    static std::map<COLORREF, HBRUSH> cache;
-    auto it = cache.find(c);
-    if (it != cache.end()) return it->second;
-    HBRUSH b = CreateSolidBrush(c);
-    cache[c] = b;
-    return b;
+HBRUSH brushFor(HDC dc, COLORREF c) {
+    SetDCBrushColor(dc, c);
+    return (HBRUSH)GetStockObject(DC_BRUSH);
 }
-HPEN penFor(COLORREF c, int w) {
+HPEN penFor(HDC dc, COLORREF c, int w) {
+    if (w <= 1) {
+        SetDCPenColor(dc, c);
+        return (HPEN)GetStockObject(DC_PEN);
+    }
     static std::map<std::pair<COLORREF, int>, HPEN> cache;
     auto key = std::make_pair(c, w);
     auto it = cache.find(key);
     if (it != cache.end()) return it->second;
+    if (cache.size() >= 128) {
+        // Bounded: purane pen delete karke cache saaf. Paint single
+        // thread hai aur helpers pen select karke foran deselect
+        // karte hain, is liye yahan koi pen selected nahi hota.
+        for (auto& [k, pen] : cache) DeleteObject(pen);
+        cache.clear();
+    }
     HPEN pen = CreatePen(PS_SOLID, w, c);
     cache[key] = pen;
     return pen;
@@ -909,11 +1114,11 @@ COLORREF blend(COLORREF a, COLORREF b, double t) {
                (int)std::lround(GetGValue(a) + (GetGValue(b) - GetGValue(a)) * t),
                (int)std::lround(GetBValue(a) + (GetBValue(b) - GetBValue(a)) * t));
 }
-void fillRectC(HDC dc, RECT r, COLORREF c) { FillRect(dc, &r, brushFor(c)); }
+void fillRectC(HDC dc, RECT r, COLORREF c) { FillRect(dc, &r, brushFor(dc, c)); }
 void rrect(HDC dc, int x, int y, int w, int h, int rad, COLORREF fillC,
            COLORREF lineC) {
-    HGDIOBJ ob = SelectObject(dc, brushFor(fillC));
-    HGDIOBJ op = SelectObject(dc, penFor(lineC, 1));
+    HGDIOBJ ob = SelectObject(dc, brushFor(dc, fillC));
+    HGDIOBJ op = SelectObject(dc, penFor(dc, lineC, 1));
     RoundRect(dc, x, y, x + w, y + h, rad * 2, rad * 2);
     SelectObject(dc, ob);
     SelectObject(dc, op);
@@ -921,7 +1126,7 @@ void rrect(HDC dc, int x, int y, int w, int h, int rad, COLORREF fillC,
 void rrectOutline(HDC dc, int x, int y, int w, int h, int rad, COLORREF lineC,
                   int lw) {
     HGDIOBJ ob = SelectObject(dc, GetStockObject(NULL_BRUSH));
-    HGDIOBJ op = SelectObject(dc, penFor(lineC, lw));
+    HGDIOBJ op = SelectObject(dc, penFor(dc, lineC, lw));
     RoundRect(dc, x, y, x + w, y + h, rad * 2, rad * 2);
     SelectObject(dc, ob);
     SelectObject(dc, op);
@@ -961,22 +1166,22 @@ void drawTextRect(HDC dc, const std::string& s, RECT r, int px, int weight,
     SelectObject(dc, of);
 }
 void line(HDC dc, int x1, int y1, int x2, int y2, COLORREF c, int w) {
-    HGDIOBJ op = SelectObject(dc, penFor(c, w));
+    HGDIOBJ op = SelectObject(dc, penFor(dc, c, w));
     MoveToEx(dc, x1, y1, nullptr);
     LineTo(dc, x2, y2);
     SelectObject(dc, op);
 }
 void poly(HDC dc, POINT* pts, int n, COLORREF fillC, COLORREF lineC, int w) {
-    HGDIOBJ ob = SelectObject(dc, brushFor(fillC));
-    HGDIOBJ op = SelectObject(dc, penFor(lineC, w));
+    HGDIOBJ ob = SelectObject(dc, brushFor(dc, fillC));
+    HGDIOBJ op = SelectObject(dc, penFor(dc, lineC, w));
     Polygon(dc, pts, n);
     SelectObject(dc, ob);
     SelectObject(dc, op);
 }
 void ellipse(HDC dc, int x, int y, int w, int h, COLORREF fillC,
              COLORREF lineC, int lw) {
-    HGDIOBJ ob = SelectObject(dc, brushFor(fillC));
-    HGDIOBJ op = SelectObject(dc, penFor(lineC, lw));
+    HGDIOBJ ob = SelectObject(dc, brushFor(dc, fillC));
+    HGDIOBJ op = SelectObject(dc, penFor(dc, lineC, lw));
     Ellipse(dc, x, y, x + w, y + h);
     SelectObject(dc, ob);
     SelectObject(dc, op);
@@ -2375,11 +2580,24 @@ void exportProfileUi() {
 }
 
 void resetControl() {
-    // The click itself is the user's explicit reset. Ownership is not
-    // claimed verified-free; the core refuses if a vendor conflict is
-    // on record, and the status line says so honestly.
-    if (core().selection.resetSafety(g_moboId, true,
-                                     OwnershipEvidence::UnknownOwnership)) {
+    // The click itself is the user's explicit reset. Fresh real
+    // facts first (detection + identity probe + vendor-process
+    // scan): reset goes ahead only on verified-free evidence, or
+    // when a vendor app is merely running with no conflict on
+    // record (running alone is not a conflict). Unknown ownership
+    // or an exclusive-access conflict refuses the reset — the core
+    // decides from evidenceFromFacts, never a hardcoded unknown,
+    // and nothing auto-resumes afterwards.
+    scanAndProbe();
+    OwnershipEvidence evidence = evidenceFromFacts(g_lastFacts);
+    bool mayReset =
+        evidence == OwnershipEvidence::VerifiedFree ||
+        (evidence == OwnershipEvidence::VendorAppRunningOnly &&
+         !core().ownership.hasConflict(g_moboId) &&
+         !core().conflicts.hasConflict(g_moboId));
+    if (mayReset &&
+        core().selection.resetSafety(g_moboId, true, evidence)) {
+        core().conflicts.clear(g_moboId);
         g_selectedChannels.clear();
         g_appliedChannels.clear();
         g_controlActive = false;
@@ -2388,9 +2606,23 @@ void resetControl() {
             "Control reset. Nothing is selected - tick a device to "
             "start again.";
     } else {
-        g_status =
-            "Control could not be reset yet. Check that no other RGB "
-            "program is using the controller, then try again.";
+        std::string why;
+        if (evidence ==
+            OwnershipEvidence::ExclusiveAccessConflict)
+            why = "another program holds the controller exclusively";
+        else if (evidence == OwnershipEvidence::VendorAppRunningOnly)
+            why = g_vendorAppRunning +
+                  " is still running and a conflict is on record";
+        else if (!g_controllerPresent)
+            why = "the controller was not detected";
+        else
+            why = "ownership could not be verified";
+        g_status = "Control could not be reset yet because " + why +
+                   ". Close the other RGB program yourself, then "
+                   "press Check again or Reset control. Nothing "
+                   "was sent.";
+        addLog("WARN", g_status);
+        showToast("Reset refused - no commands sent.", true);
     }
     updateTrayTooltip();
     rebuildRows();
@@ -3203,11 +3435,18 @@ LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         return DefWindowProcA(h, m, w, l);
     }
     case WM_DEVICECHANGE:
-        // Event-driven detection: hardware arrived/left, re-check
-        // once after a short settle delay. Manual Check again and
-        // the safety gates are unaffected.
-        if (g_settings.automaticDetection && g_settings.eventDriven)
-            SetTimer(h, TIMER_DEVICE, 900, nullptr);
+        // Event-driven detection: hardware arrived/left, ek hi
+        // re-check. Burst coalesce hota hai (adaptive policy):
+        // pehla event 250 ms settle, events aate rahen to bhi
+        // deadline pehle event se 2 s se aage nahi jaati, scan
+        // hamesha ke liye talta nahi. Manual Check again aur
+        // safety gates par koi asar nahi. Musalsal scanning nahi hai.
+        if (g_settings.automaticDetection && g_settings.eventDriven &&
+            !g_quitting) {
+            int delay = g_pollPolicy.onDeviceEvent(
+                (int64_t)GetTickCount64(), 250, 2000);
+            SetTimer(h, TIMER_DEVICE, (UINT)std::max(1, delay), nullptr);
+        }
         return TRUE;
     case WM_LBUTTONUP:
         if (g_stepperDir != 0) {
@@ -3239,7 +3478,9 @@ LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             invalidate();
         } else if (w == TIMER_DEVICE) {
             KillTimer(h, TIMER_DEVICE);
-            if (IsWindowVisible(h) && !g_checking) checkAgain();
+            g_pollPolicy.onDeviceCheckDone();
+            if (IsWindowVisible(h) && !g_checking && !g_quitting)
+                checkAgain();
         } else if (w == TIMER_STEPPER && g_stepperDir != 0) {
             for (const auto& row : g_rows)
                 if (row.key == g_stepperKey) {
@@ -3314,11 +3555,18 @@ LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         DestroyWindow(h);
         return 0;
     case WM_DESTROY:
+        // Cancellation: saare timers band, pending apply cancel,
+        // device burst saaf. Band hotay waqt koi scan/apply nahi
+        // chalega; logger WinMain mein drain ho kar band hota hai.
+        g_quitting = true;
+        cancelPendingApply();
+        g_pollPolicy.onDeviceCheckDone();
         KillTimer(h, TIMER_APPLY);
         KillTimer(h, TIMER_STEPPER);
         KillTimer(h, TIMER_ANIM);
         KillTimer(h, TIMER_TOAST);
         KillTimer(h, TIMER_DEVICE);
+        g_animTimerRunning = false;
         trayRemove();
         PostQuitMessage(0);
         return 0;
@@ -3366,6 +3614,15 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmdLine, int show) {
     g_exeDir = fs::path(g_exePath).parent_path();
     if (g_exeDir.empty()) g_exeDir = fs::current_path();
 
+    // Core (aur us ka async logger) settings se pehle, taake shuru
+    // ki warnings bhi nrgb.log mein jayen. Database/scan initCore
+    // mein hi hota hai.
+    g_core = std::make_unique<Core>();
+    core().drivers.addDriver(core().aura);
+    {
+        std::string logError;
+        core().logger.setPath((g_exeDir / "nrgb.log").string(), logError);
+    }
     loadSettingsAndLedCounts();
     initCore();
     initProfiles();
@@ -3422,6 +3679,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmdLine, int show) {
         DispatchMessageA(&msg);
     }
     core().drivers.shutdown();
+    core().logger.shutdown(true);  // queued lines likh kar band
     if (g_singleInstanceMutex) CloseHandle(g_singleInstanceMutex);
     return (int)msg.wParam;
 }

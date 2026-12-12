@@ -693,6 +693,100 @@ int main() {
         facts.vendorServiceRunning = true;
         CHECK(evidenceFromFacts(facts) == OwnershipEvidence::VerifiedFree,
               "evidence: backend verified-free");
+        facts.probeComplete = false;
+        CHECK(evidenceFromFacts(facts) ==
+                  OwnershipEvidence::UnknownOwnership,
+              "evidence: adhoora probe = unknown, verified-free nahi");
+        facts.exclusiveAccessError = true;
+        CHECK(evidenceFromFacts(facts) ==
+                  OwnershipEvidence::ExclusiveAccessConflict,
+              "evidence: exclusive saboot adhoore probe par bhi conflict");
+
+        // --- Shipped Win32 wiring ke pure hisse: process naam
+        // matching aur facts banana (Toolhelp32 list yahan nakli hai,
+        // logic asal hai jo app istemal karti hai). ---
+        auto msi = matchVendorProcesses({"explorer.exe", "MSICenter.exe"});
+        CHECK(msi.size() == 1 && msi[0].application == "MSI Center" &&
+                  msi[0].controlsRgb,
+              "wiring: MSICenter.exe = MSI Center pehchana gaya");
+        auto mystic = matchVendorProcesses({"MysticLight.exe", "LEDKeeper2.exe"});
+        CHECK(mystic.size() == 2 &&
+                  mystic[0].application == "Mystic Light" &&
+                  mystic[1].application == "Mystic Light",
+              "wiring: MysticLight + LEDKeeper2 = Mystic Light");
+        auto asus = matchVendorProcesses({"ArmouryCrate.exe", "LightingService.exe"});
+        CHECK(asus.size() == 2 && asus[0].application == "Armoury Crate" &&
+                  asus[1].application == "ASUS Aura Services" &&
+                  asus[1].serviceName,
+              "wiring: Armoury Crate + LightingService (service) pehchane");
+        auto mixedCase = matchVendorProcesses({"msicenter.EXE", "MSI Center.exe"});
+        CHECK(mixedCase.size() == 2,
+              "wiring: case-insensitive aur .exe ignore hota hai");
+        CHECK(matchVendorProcesses({"notepad.exe", "chrome.exe"}).empty(),
+              "wiring: anjaan process par andaza nahi, koi match nahi");
+        auto companion =
+            matchVendorProcesses({"MSIAfterburner.exe", "RTSS.exe"});
+        CHECK(companion.size() == 2 && !companion[0].controlsRgb &&
+                  !companion[1].controlsRgb,
+              "wiring: Afterburner/RTSS companion hain, RGB nahi chalate");
+
+        OwnershipProbeInputs inputs;
+        inputs.processScanComplete = true;
+        inputs.probeComplete = true;
+        inputs.identityProbeResponded = true;
+        inputs.runningProcesses = {"MSIAfterburner.exe", "RTSS.exe"};
+        auto assessed = assessOwnershipProbe(inputs);
+        CHECK(!assessed.facts.vendorAppRunning &&
+                  assessed.evidence == OwnershipEvidence::VerifiedFree,
+              "wiring: sirf companion chal raha = vendor nahi, verified free");
+        inputs.runningProcesses = {"MSICenter.exe"};
+        assessed = assessOwnershipProbe(inputs);
+        CHECK(assessed.facts.vendorAppRunning &&
+                  assessed.primaryApplication == "MSI Center" &&
+                  assessed.evidence ==
+                      OwnershipEvidence::VendorAppRunningOnly,
+              "wiring: MSI Center chal raha = running-only, conflict nahi");
+        inputs.runningProcesses = {"LightingService.exe"};
+        assessed = assessOwnershipProbe(inputs);
+        CHECK(assessed.facts.vendorServiceRunning &&
+                  assessed.evidence ==
+                      OwnershipEvidence::VendorAppRunningOnly,
+              "wiring: vendor service chal rahi = running-only");
+        inputs.runningProcesses = {};
+        assessed = assessOwnershipProbe(inputs);
+        CHECK(assessed.evidence == OwnershipEvidence::VerifiedFree,
+              "wiring: vendor nahi + identity jawab = verified free");
+        inputs.processScanComplete = false;
+        assessed = assessOwnershipProbe(inputs);
+        CHECK(assessed.evidence == OwnershipEvidence::UnknownOwnership &&
+                  !assessed.facts.probeComplete,
+              "wiring: process scan adhoora = unknown, write nahi");
+        inputs.processScanComplete = true;
+        inputs.probeComplete = false;
+        inputs.identityProbeResponded = false;
+        assessed = assessOwnershipProbe(inputs);
+        CHECK(assessed.evidence == OwnershipEvidence::UnknownOwnership,
+              "wiring: probe fail/adhoora = unknown ownership");
+        inputs.exclusiveAccessError = true;
+        assessed = assessOwnershipProbe(inputs);
+        CHECK(assessed.evidence ==
+                  OwnershipEvidence::ExclusiveAccessConflict,
+              "wiring: exclusive-access saboot = conflict");
+
+        CHECK(isExclusiveAccessErrorText(
+                  "CreateFile(HID) failed, Win32 error 32"),
+              "wiring: HID open error 32 = exclusive-access");
+        CHECK(isExclusiveAccessErrorText(
+                  "CreateFile(HID) failed, Win32 error 5"),
+              "wiring: HID open error 5 = exclusive-access");
+        CHECK(!isExclusiveAccessErrorText(
+                  "CreateFile(HID) failed, Win32 error 2"),
+              "wiring: HID open error 2 exclusive nahi, unknown rahega");
+        CHECK(!isExclusiveAccessErrorText("AURA controller nahi mila"),
+              "wiring: controller na milna exclusive conflict nahi");
+        CHECK(!isExclusiveAccessErrorText(
+                  "WriteFile failed, Win32 error 5"),
+              "wiring: write error ownership ka saboot nahi");
     }
 
     std::printf("%d checks, %d failures\n", checks, failures);

@@ -121,6 +121,51 @@ ResourcePolicy resourcePolicy(const AppSettings& settings, bool windowVisible,
 // FPS cap se frame interval (ceil, taake cap se zyada tez kabhi na ho).
 int animationFrameIntervalMs(int fpsCap);
 
+// --- Adaptive polling / event debounce (Phase 2) --------------------
+// Event-driven pehle: hot-plug event par ek hi re-check, musalsal
+// scanning kabhi nahi. Do hisse hain:
+// 1) Fallback polling interval adaptive hai: scan mein kuch na
+//    badle to interval dugna hota jata hai (max hadd tak), badlaav
+//    ya user activity par base par wapas. Window chhupa ho to
+//    background hadd se sust kabhi nahi hota... matlab susti ki
+//    kam-az-kam hadd background wali hai.
+// 2) Device-change events ka burst coalesce hota hai: pehle event
+//    par chhota settle, baar baar events aayen to deadline pehle
+//    event se maxSettleMs se aage nahi jaati (scan hamesha ke liye
+//    talta nahi), aur khamoshi ke baad burst reset ho jata hai.
+class AdaptivePollPolicy {
+public:
+    AdaptivePollPolicy(int baseIntervalMs = 2000, int maxIntervalMs = 60000);
+    // Scan ka nateeja batao: changed=true par interval base par.
+    void onScanResult(bool changed);
+    // User ne khud kuch kiya (Check Again, window khula): base par.
+    void onUserActivity();
+    // Agla fallback interval. automaticDetection band ho to 0
+    // (koi polling nahi). eventDriven ya chhupi window par kam az
+    // kam background hadd.
+    int nextIntervalMs(bool automaticDetection, bool eventDriven,
+                       bool windowVisible) const;
+    int currentIntervalMs() const { return currentMs_; }
+    int unchangedStreak() const { return unchangedStreak_; }
+
+    // Device-change event aaya (nowMs monotonic). Wapas: kitni der
+    // baad ek re-check chalaya jaye. Burst ke andar deadline pehle
+    // event + maxSettleMs se aage nahi badhti.
+    int onDeviceEvent(int64_t nowMs, int settleMs = 250,
+                      int maxSettleMs = 2000);
+    // Re-check chal gaya / burst khatam: agli dafa naya burst.
+    void onDeviceCheckDone();
+    bool deviceBurstPending() const { return burstStartMs_ >= 0; }
+
+private:
+    int baseMs_;
+    int maxMs_;
+    int currentMs_;
+    int unchangedStreak_ = 0;
+    int64_t burstStartMs_ = -1;
+    int burstEvents_ = 0;
+};
+
 // --- Idle benchmark helper ----------------------------------------------
 // Frame generation (ya koi bhi idle kaam) ka waqt chrono se naapo.
 // Sirf measured numbers wapas aate hain; "itni RAM/CPU lagegi" jaisa

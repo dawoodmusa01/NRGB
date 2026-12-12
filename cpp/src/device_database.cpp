@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <unordered_set>
 
 namespace urgb {
 static std::string lowerOf(std::string s) {
@@ -164,26 +165,46 @@ const DeviceRecord* DeviceDatabase::findById(const std::string& id) const {
     for (const auto& d : devices_) if (d.id == id) return &d;
     return nullptr;
 }
-const IdentificationRecord* DeviceDatabase::findIdentification(uint16_t vid,
-                                                               uint16_t pid) const {
-    if (vid == 0 || pid == 0) return nullptr;
-    for (const auto& r : identification_)
-        if (r.device.vid == vid && r.device.pid == pid) return &r;
-    return nullptr;
-}
-const IdentificationRecord* DeviceDatabase::findVendorFamily(uint16_t vid) const {
-    if (vid == 0) return nullptr;
-    const IdentificationRecord* found = nullptr;
-    for (const auto& r : identification_) {
-        if (!r.vendorFamilyOnly() || r.device.vid != vid) continue;
+void DeviceDatabase::rebuildIdentificationIndex() {
+    identificationIndex_.clear();
+    vendorFamilyIndex_.clear();
+    vendorFamilyAmbiguous_.clear();
+    identificationIndex_.reserve(identification_.size());
+    for (size_t i = 0; i < identification_.size(); ++i) {
+        const auto& r = identification_[i];
+        if (r.device.vid != 0 && r.device.pid != 0)
+            identificationIndex_.emplace_back(
+                ((uint32_t)r.device.vid << 16) | r.device.pid, i);
+        if (!r.vendorFamilyOnly()) continue;
         // Ek VID par kai families ho sakti hain (ASUS Aura + ROG).
         // Maker ek hi ho to pehchan maker tak pakki hai; maker alag
         // hon to pehchan mashkook, koi dawa nahi.
-        if (found && found->device.manufacturer != r.device.manufacturer)
-            return nullptr;
-        if (!found) found = &r;
+        auto [it, inserted] = vendorFamilyIndex_.emplace(r.device.vid, i);
+        if (!inserted &&
+            identification_[it->second].device.manufacturer !=
+                r.device.manufacturer)
+            vendorFamilyAmbiguous_.insert(r.device.vid);
     }
-    return found;
+    std::sort(identificationIndex_.begin(), identificationIndex_.end());
+}
+const IdentificationRecord* DeviceDatabase::findIdentification(uint16_t vid,
+                                                               uint16_t pid) const {
+    if (vid == 0 || pid == 0) return nullptr;
+    uint32_t key = ((uint32_t)vid << 16) | pid;
+    auto it = std::lower_bound(
+        identificationIndex_.begin(), identificationIndex_.end(), key,
+        [](const std::pair<uint32_t, size_t>& entry, uint32_t value) {
+            return entry.first < value;
+        });
+    return it == identificationIndex_.end() || it->first != key
+               ? nullptr
+               : &identification_[it->second];
+}
+const IdentificationRecord* DeviceDatabase::findVendorFamily(uint16_t vid) const {
+    if (vid == 0 || vendorFamilyAmbiguous_.count(vid)) return nullptr;
+    auto it = vendorFamilyIndex_.find(vid);
+    return it == vendorFamilyIndex_.end() ? nullptr
+                                         : &identification_[it->second];
 }
 Identification DeviceDatabase::identify(uint16_t vid, uint16_t pid) const {
     Identification out;
@@ -328,21 +349,24 @@ bool DeviceDatabase::load(const std::filesystem::path& file, std::string& error)
     const Json* list = json.find("devices");
     if (!list || !list->isArray()) { error = "database has no devices array"; return false; }
     std::vector<DeviceRecord> loaded;
+    loaded.reserve(list->asArray().size());
+    // Duplicate jaanch hash set se: pehle har record pichle tamam
+    // records se milta tha (494 records = ~122k muqable har load par).
+    std::unordered_set<std::string> seenIds;
+    std::unordered_set<uint32_t> seenVidPids;
     for (const auto& item : list->asArray()) {
         DeviceRecord d;
         if (!parseRecord(item, d, error)) return false;
-        for (const auto& prev : loaded) {
-            if (prev.id == d.id) {
-                error = "duplicate device record id '" + d.id + "'";
-                return false;
-            }
-            // Ek hi VID/PID par do records hon to pehchan mashkook
-            // hai (status jo bhi ho); load rok do, andaza mat lagao.
-            if (d.vid != 0 && d.pid != 0 && prev.vid == d.vid &&
-                prev.pid == d.pid) {
-                error = "duplicate VID/PID for '" + d.id + "'";
-                return false;
-            }
+        if (!seenIds.insert(d.id).second) {
+            error = "duplicate device record id '" + d.id + "'";
+            return false;
+        }
+        // Ek hi VID/PID par do records hon to pehchan mashkook
+        // hai (status jo bhi ho); load rok do, andaza mat lagao.
+        if (d.vid != 0 && d.pid != 0 &&
+            !seenVidPids.insert(((uint32_t)d.vid << 16) | d.pid).second) {
+            error = "duplicate VID/PID for '" + d.id + "'";
+            return false;
         }
         enforceHonestStatus(d);
         loaded.push_back(std::move(d));
@@ -356,29 +380,32 @@ bool DeviceDatabase::load(const std::filesystem::path& file, std::string& error)
             error = "identificationRecords is not an array";
             return false;
         }
+        ident.reserve(ilist->asArray().size());
+        std::unordered_set<std::string> identIds;
+        std::unordered_set<uint32_t> identVidPids;
+        identIds.reserve(ilist->asArray().size() * 2);
+        identVidPids.reserve(ilist->asArray().size() * 2);
         for (const auto& item : ilist->asArray()) {
             IdentificationRecord r;
             if (!parseRecord(item, r.device, error)) return false;
             if (auto* v = item.find("ecosystem")) r.ecosystem = v->asString();
             if (auto* v = item.find("driverFamily")) r.driverFamily = v->asString();
-            for (const auto& prev : loaded)
-                if (prev.id == r.device.id) {
-                    error = "duplicate device record id '" + r.device.id + "'";
-                    return false;
-                }
-            for (const auto& prev : ident) {
-                if (prev.device.id == r.device.id) {
-                    error = "duplicate identification record id '" + r.device.id + "'";
-                    return false;
-                }
-                // Ek exact VID/PID par do model ke daway: pehchan
-                // mashkook, load rok do.
-                if (r.device.vid != 0 && r.device.pid != 0 &&
-                    prev.device.vid == r.device.vid &&
-                    prev.device.pid == r.device.pid) {
-                    error = "duplicate identification VID/PID for '" + r.device.id + "'";
-                    return false;
-                }
+            if (seenIds.count(r.device.id)) {
+                error = "duplicate device record id '" + r.device.id + "'";
+                return false;
+            }
+            if (!identIds.insert(r.device.id).second) {
+                error = "duplicate identification record id '" + r.device.id + "'";
+                return false;
+            }
+            // Ek exact VID/PID par do model ke daway: pehchan
+            // mashkook, load rok do.
+            if (r.device.vid != 0 && r.device.pid != 0 &&
+                !identVidPids
+                     .insert(((uint32_t)r.device.vid << 16) | r.device.pid)
+                     .second) {
+                error = "duplicate identification VID/PID for '" + r.device.id + "'";
+                return false;
             }
             if (mayReceiveCommands(r.device.status) ||
                 r.device.status == CompatibilityStatus::ConflictDetected ||
@@ -399,6 +426,7 @@ bool DeviceDatabase::load(const std::filesystem::path& file, std::string& error)
     }
     devices_ = std::move(loaded);
     identification_ = std::move(ident);
+    rebuildIdentificationIndex();
     return true;
 }
 

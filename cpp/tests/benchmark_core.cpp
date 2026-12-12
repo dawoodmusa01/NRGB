@@ -4,12 +4,19 @@
 //       -Lbuild-master -lurgb_core -o /tmp/benchmark_core
 //   /tmp/benchmark_core data/device-database.json
 // Hardware ko kuch nahi likhta; sirf CPU/memory naapta hai.
+#include "urgb/aura_driver.hpp"
+#include "urgb/conflict.hpp"
+#include "urgb/detection.hpp"
 #include "urgb/device_database.hpp"
+#include "urgb/logger.hpp"
 #include "urgb/effects_engine.hpp"
 #include "urgb/profiles.hpp"
 #include "urgb/safety.hpp"
 #include "urgb/selection.hpp"
 #include <chrono>
+#include <ctime>
+#include <memory>
+#include <thread>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -30,6 +37,71 @@ static long rssKb() {
         if (line.rfind("VmRSS:", 0) == 0)
             return std::stol(line.substr(6));
     return -1;
+}
+
+
+// Fake HID transport: counts enumerations/opens/writes so the HID
+// traffic of an apply (and of a repeated identical apply) is a
+// measured number, not a claim. Simulation only, no hardware.
+struct BenchSession : IHidSession {
+    int* writes;
+    explicit BenchSession(int* w) : writes(w) {}
+    bool writeReport(const std::vector<uint8_t>&, std::string&) override {
+        ++*writes; return true;
+    }
+    bool readReport(std::vector<uint8_t>&, int, std::string&) override {
+        return false;
+    }
+    bool setFeature(const std::vector<uint8_t>&, std::string&) override {
+        return true;
+    }
+    bool getFeature(uint8_t, size_t, std::vector<uint8_t>& r,
+                    std::string&) override { r.clear(); return true; }
+};
+struct BenchTransport : IHidTransport {
+    int enumerations = 0, opens = 0, writes = 0;
+    int extraDevices = 0;  // unknown HID interfaces beside the Aura one
+    std::vector<HidDeviceInfo> enumerate() override {
+        ++enumerations;
+        std::vector<HidDeviceInfo> out;
+        HidDeviceInfo info;
+        info.path = "fake-aura"; info.vid = 0x0B05; info.pid = 0x19AF;
+        info.usagePage = 0xFF72; info.usage = 0x00A1;
+        out.push_back(info);
+        for (int i = 0; i < extraDevices; ++i) {
+            HidDeviceInfo u;
+            u.path = "fake-unknown-" + std::to_string(i);
+            u.vid = (uint16_t)(0x1000 + i); u.pid = (uint16_t)(0x2000 + i);
+            u.usagePage = 0x0001; u.usage = 0x0002;
+            out.push_back(u);
+        }
+        return out;
+    }
+    std::unique_ptr<IHidSession> open(const HidDeviceInfo&,
+                                      std::string&) override {
+        ++opens;
+        return std::make_unique<BenchSession>(&writes);
+    }
+};
+static DeviceRecord benchAuraRecord() {
+    DeviceRecord d;
+    d.id = "asus-aura-0b05-19af"; d.manufacturer = "ASUS";
+    d.model = "AURA LED Controller"; d.category = "motherboard";
+    d.connection = "usb-hid"; d.vid = 0x0B05; d.pid = 0x19AF;
+    d.status = CompatibilityStatus::PartiallySupported;
+    for (const auto& e : auraEffects()) d.effects.push_back(e.name);
+    d.brightnessSupport = true; d.speedSupport = true;
+    d.saveRestoreSupport = true; d.present = true;
+    return d;
+}
+static AuraProbeResult benchProbe() {
+    AuraProbeResult pr;
+    pr.present = true; pr.discovered = true;
+    pr.firmware = "AULA3-AR32-0309"; pr.argbChannels = 3;
+    pr.rgbHeaders = 1; pr.mainboardLeds = 0;
+    pr.headerMaxLeds = {120, 120, 120};
+    pr.headerConfiguredLeds = {60, 60, 60};
+    return pr;
 }
 
 int main(int argc, char** argv) {
@@ -126,5 +198,156 @@ int main(int argc, char** argv) {
                     rssKb(), db.devices().size(),
                     db.identificationRecords().size());
     }
+    
+    // ---- Phase 2 sections (Linux VM simulation; Windows numbers
+    // ---- stay UNVERIFIED until measured on the real PC) ----
+
+    // Device scanning: detection over 32 HID interfaces (1 Aura +
+    // 31 unknown) against the full database, and vendor-process
+    // matching over 300 running-process names (2 of them vendor).
+    {
+        DeviceDatabase db;
+        std::string err;
+        db.load(dbPath, err);
+        auto transport = std::make_shared<BenchTransport>();
+        transport->extraDevices = 31;
+        DetectionEngine detection(db, transport);
+        const int iterations = 200;
+        auto start = Clock::now();
+        size_t found = 0;
+        for (int i = 0; i < iterations; ++i)
+            found = detection.scan().devices.size();
+        std::printf("detection scan (32 HID, full database): %.4f ms avg "
+                    "(%zu rows, %d enumerations)\n",
+                    msSince(start) / iterations, found,
+                    transport->enumerations);
+        std::vector<std::string> processes;
+        for (int i = 0; i < 298; ++i)
+            processes.push_back("ordinary-app-" + std::to_string(i) + ".exe");
+        processes.push_back("LightingService.exe");
+        processes.push_back("MSIAfterburner.exe");
+        start = Clock::now();
+        size_t matches = 0;
+        for (int i = 0; i < iterations; ++i)
+            matches = matchVendorProcesses(processes).size();
+        std::printf("vendor process match (300 names): %.4f ms avg "
+                    "(%zu matches)\n",
+                    msSince(start) / iterations, matches);
+        // No-device scan: no transport at all, honest unknown.
+        DetectionEngine noDevice(db, nullptr);
+        start = Clock::now();
+        for (int i = 0; i < iterations; ++i)
+            found = noDevice.scan().devices.size();
+        std::printf("no-device scan (no transport): %.4f ms avg\n",
+                    msSince(start) / iterations);
+    }
+
+    // HID traffic: identical apply repeated, alternating colours,
+    // and a direct frame. Writes/enumerations/opens are counted.
+    {
+        auto transport = std::make_shared<BenchTransport>();
+        AuraDriver driver(transport);
+        driver.adoptProbeResult(benchProbe());
+        driver.setSelectedChannels({"argb1", "argb2", "argb3"});
+        EffectSettings s;
+        s.effect = "static"; s.color = {255, 0, 0};
+        std::string err;
+        auto start = Clock::now();
+        for (int i = 0; i < 100; ++i) driver.apply(benchAuraRecord(), s, err);
+        std::printf("HID identical static apply x100: %.3f ms total, "
+                    "%d writes, %d enumerations, %d opens\n",
+                    msSince(start), transport->writes,
+                    transport->enumerations, transport->opens);
+        transport->writes = transport->enumerations = transport->opens = 0;
+        start = Clock::now();
+        for (int i = 0; i < 100; ++i) {
+            s.color = (i % 2) ? RgbColor{255, 0, 0} : RgbColor{0, 0, 255};
+            driver.apply(benchAuraRecord(), s, err);
+        }
+        std::printf("HID alternating colour apply x100: %.3f ms total, "
+                    "%d writes, %d enumerations, %d opens\n",
+                    msSince(start), transport->writes,
+                    transport->enumerations, transport->opens);
+        transport->writes = transport->enumerations = transport->opens = 0;
+        s.effect = "direct"; s.color = {10, 200, 30};
+        start = Clock::now();
+        for (int i = 0; i < 20; ++i) driver.apply(benchAuraRecord(), s, err);
+        std::printf("HID identical direct apply x20 (3x60 LEDs): %.3f ms "
+                    "total, %d writes, %d enumerations, %d opens\n",
+                    msSince(start), transport->writes,
+                    transport->enumerations, transport->opens);
+    }
+
+    // Logging: 20000 info lines to a temp file (bounded rotation
+    // applies), caller time + resulting file size + ring size.
+    {
+        fs::path file = fs::temp_directory_path() / "nrg-benchmark.log";
+        fs::remove(file); fs::remove(file.string() + ".1");
+        long rssBefore = rssKb();
+        auto start = Clock::now();
+        double callerMs = 0;
+        {
+            Logger logger(file.string());
+            for (int i = 0; i < 20000; ++i)
+                logger.info("bench", "entry " + std::to_string(i));
+            callerMs = msSince(start);
+            logger.flush();
+            std::printf("logger 20000 info lines: %.3f ms caller, "
+                        "%.3f ms caller+flush, recent ring %zu, "
+                        "RSS %ld -> %ld kB\n",
+                        callerMs, msSince(start),
+                        logger.recentEntries().size(), rssBefore, rssKb());
+        }
+        std::error_code ec;
+        auto size = fs::file_size(file, ec);
+        std::printf("logger file size after 20000 lines: %zu bytes "
+                    "(rotation cap applies)\n", ec ? (size_t)0 : (size_t)size);
+        fs::remove(file); fs::remove(file.string() + ".1");
+    }
+
+    // Idle / no-device CPU: process CPU time burned while simply
+    // waiting 500 ms with nothing scheduled (event-driven idle).
+    {
+        std::clock_t cpu0 = std::clock();
+        auto start = Clock::now();
+        std::this_thread::sleep_for(std::chrono::milliseconds(500));
+        double wall = msSince(start);
+        double cpu = 1000.0 * (std::clock() - cpu0) / CLOCKS_PER_SEC;
+        std::printf("idle wait 500 ms: wall %.1f ms, process CPU %.2f ms "
+                    "(%.2f%% of one core)\n",
+                    wall, cpu, wall > 0 ? 100.0 * cpu / wall : 0.0);
+    }
+
+    // Prolonged session growth: 20000 rainbow frames (360 LEDs) +
+    // 50000 log lines into a capped logger; RSS before/after.
+    {
+        long rssBefore = rssKb();
+        EffectsEngine engine;
+        EffectParams params;
+        params.kind = EffectKind::Rainbow;
+        size_t sink = 0;
+        for (int i = 0; i < 20000; ++i)
+            sink += engine.render(params, 360, i * 16)[0].r;
+        fs::path file = fs::temp_directory_path() / "nrg-benchmark-long.log";
+        fs::remove(file); fs::remove(file.string() + ".1");
+        {
+            Logger logger(file.string());
+            logger.setMaxFileBytes(256 * 1024);
+            for (int i = 0; i < 50000; ++i)
+                logger.info("bench", "long session entry " +
+                                         std::to_string(i));
+            logger.flush();
+        }
+        std::error_code ec;
+        auto size = fs::file_size(file, ec);
+        auto size1 = fs::file_size(file.string() + ".1", ec);
+        std::printf("prolonged session (20000 frames + 50000 log lines): "
+                    "RSS %ld -> %ld kB, log files %zu + %zu bytes, "
+                    "sink=%zu\n",
+                    rssBefore, rssKb(), ec ? (size_t)0 : (size_t)size,
+                    (size_t)size1, sink);
+        fs::remove(file); fs::remove(file.string() + ".1");
+    }
+    std::printf("RSS end: %ld kB\n", rssKb());
     return 0;
 }

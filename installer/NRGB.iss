@@ -43,9 +43,9 @@ AppCopyright=Copyright (C) 2026 Dawood Musa. Licensed under GPL-3.0.
 DefaultDirName={localappdata}\Programs\NRGB
 DefaultGroupName=N-RGB
 DisableProgramGroupPage=yes
-; Per-user install: no administrator password is requested.
+; Per-user install: no administrator password is requested, and no
+; override dialog offers an admin install - per-user only, always.
 PrivilegesRequired=lowest
-PrivilegesRequiredOverridesAllowed=dialog
 OutputDir=..\dist
 OutputBaseFilename=NRGB-Setup-Inno
 Compression=lzma2

@@ -51,6 +51,8 @@ VIAddVersionKey "ProductVersion" "${APP_VERSION}"
 !define MUI_ABORTWARNING
 !define MUI_FINISHPAGE_RUN "$INSTDIR\NRGB.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "Launch N/RGB"
+; Launch tick OFF by default: nothing turns on by itself.
+!define MUI_FINISHPAGE_RUN_NOTCHECKED
 !define MUI_WELCOMEPAGE_TITLE "Welcome to N/RGB Setup"
 !define MUI_WELCOMEPAGE_TEXT "N/RGB is a lightweight, offline RGB controller for your motherboard and ARGB headers.$\r$\n$\r$\nThis is a test build: hardware colour control is implemented and software-tested, but visual confirmation on real hardware is still pending. See docs\KNOWN-LIMITATIONS.md after installing.$\r$\n$\r$\nMotherboard safety comes first. Nothing turns on by itself after install - the desktop shortcut and startup options are off by default.$\r$\n$\r$\nClick Next to continue."
 !define MUI_LICENSEPAGE_TEXT_TOP "Please read the license before choosing any options. N/RGB is free software under GPL-3.0; the copyright notice and credit must be kept."

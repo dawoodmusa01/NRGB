@@ -263,17 +263,25 @@ static bool readMarker(IHidSession& session, uint8_t marker,
     return false;
 }
 
-bool AuraDriver::probeHardware(AuraProbeResult& out, std::string& error) {
+bool AuraDriver::probeHardware(AuraProbeResult& out, std::string& error,
+                               const std::vector<HidDeviceInfo>* enumerated) {
     out = AuraProbeResult{};
+    // Explicit re-check: duplicate suppression reset, taake Check
+    // Again ke baad wahi apply user chahe to dobara bheja jaye.
+    lastSentSignature_.clear();
     auto fail = [&](const std::string& e) {
         // Fail par purani topology bhi saaf: disconnect ke baad purane
         // probe par write nahi jayega.
         probe_ = AuraProbeResult{};
+        cachedInfo_.reset();
         error = e;
         return false;
     };
     if (!transport_) return fail("no HID transport on this platform");
-    const HidDeviceInfo* info = transport_->findUsage(kVid, kPid, kUsagePage, kUsage);
+    const HidDeviceInfo* info =
+        enumerated ? IHidTransport::findUsageIn(*enumerated, kVid, kPid,
+                                                kUsagePage, kUsage)
+                   : transport_->findUsage(kVid, kPid, kUsagePage, kUsage);
     if (!info) return fail("AURA controller nahi mila");
     HidDeviceInfo copy = *info;
     auto session = transport_->open(copy, error);
@@ -299,6 +307,7 @@ bool AuraDriver::probeHardware(AuraProbeResult& out, std::string& error) {
         return fail(error);
     }
     probe_ = out;
+    cachedInfo_ = copy;  // apply ab enumeration ke baghair khulega
     return true;
 }
 
@@ -320,7 +329,30 @@ std::vector<AuraChannel> AuraDriver::channels() const {
     return out;
 }
 
-bool AuraDriver::writeSelected(const EffectSettings& settings, std::string& error) {
+std::string AuraDriver::wireSignature(const EffectSettings& settings,
+                                      RgbColor scaledColor) const {
+    std::string sig = settings.effect;
+    sig += '|' + std::to_string(scaledColor.r) + ',' +
+           std::to_string(scaledColor.g) + ',' +
+           std::to_string(scaledColor.b);
+    sig += "|topo" + std::to_string(probe_.argbChannels) + '/' +
+           std::to_string(probe_.mainboardLeds);
+    for (const auto& key : selected_) {
+        sig += '|' + key;
+        if (key != "onboard") {
+            sig += ':' + std::to_string(headerLedCount(key));
+            RgbColor overrideColor;
+            if (headerColor(key, overrideColor))
+                sig += ":ov" + std::to_string(overrideColor.r) + ',' +
+                       std::to_string(overrideColor.g) + ',' +
+                       std::to_string(overrideColor.b);
+        }
+    }
+    return sig;
+}
+
+bool AuraDriver::writeSelected(const EffectSettings& settings, std::string& error,
+                               bool force) {
     const AuraEffect* effect = findAuraEffect(settings.effect);
     if (!effect) { error = "effect '" + settings.effect + "' AURA par verified nahi"; return false; }
     if (selected_.empty()) {
@@ -362,13 +394,52 @@ bool AuraDriver::writeSelected(const EffectSettings& settings, std::string& erro
         error = "motherboard par fixed LEDs detect nahi hue; command nahi bheja gaya";
         return false;
     }
+    // Sirf onboard select ho, fixed LEDs hon hi na, aur effect rang
+    // wala ho: ye pehle EC35 bhej kar phir error deta tha. Ab
+    // validation packet se pehle hai, kuch nahi jata.
+    if (effect->usesColor && settings.effect != "direct" &&
+        selected_.size() == 1 && selected_.count("onboard") &&
+        probe_.mainboardLeds == 0) {
+        error = "motherboard par fixed LEDs detect nahi hue; command nahi bheja gaya";
+        return false;
+    }
     if (!transport_) { error = "no HID transport on this platform"; return false; }
-    const HidDeviceInfo* info = transport_->findUsage(kVid, kPid, kUsagePage, kUsage);
-    if (!info) { error = "AURA controller nahi mila"; return false; }
-    HidDeviceInfo copy = *info;
-    auto session = transport_->open(copy, error);
-    if (!session) return false;
     RgbColor color = scaleBrightness(settings.color, settings.brightness);
+    // Duplicate write band: bilkul wahi wire halat dobara bhejna
+    // HID traffic ke siwa kuch nahi. Validation upar ho chuki hai,
+    // is liye ghalat selection yahan success nahi banti. Restore
+    // force=true se aata hai: deselect par packet lazmi jata hai.
+    std::string signature = wireSignature(settings, color);
+    if (!force && !lastSentSignature_.empty() &&
+        signature == lastSentSignature_) {
+        ++suppressedApplies_;
+        return true;
+    }
+    // Probe wala device path cache se; cache na ho to ek dafa
+    // enumerate karke yaad kar lo. Open fail par cache saaf aur
+    // error wapas — usi call mein retry kabhi nahi.
+    if (!cachedInfo_) {
+        const HidDeviceInfo* info =
+            transport_->findUsage(kVid, kPid, kUsagePage, kUsage);
+        if (!info) { error = "AURA controller nahi mila"; return false; }
+        cachedInfo_ = *info;
+    }
+    auto session = transport_->open(*cachedInfo_, error);
+    if (!session) {
+        cachedInfo_.reset();
+        lastSentSignature_.clear();
+        return false;
+    }
+    // Har packet ginati ke saath; koi bhi fail signature saaf kar
+    // deta hai taake agli koshish aadhi halat par bharosa na kare.
+    auto writeCounted = [&](const std::vector<uint8_t>& packet) {
+        if (!session->writeReport(packet, error)) {
+            lastSentSignature_.clear();
+            return false;
+        }
+        ++sentPackets_;
+        return true;
+    };
     // Only selected channels are written; unselected headers untouched.
     // Firmware effects (static included): EC35 mode per channel type,
     // plus EC36 colour for the selected mask bits ONLY when the mode
@@ -390,7 +461,7 @@ bool AuraDriver::writeSelected(const EffectSettings& settings, std::string& erro
     }
     if (direct) {
         for (int ch : effectChannels)
-            if (!session->writeReport(auraModePacket(ch, 0xFF), error))
+            if (!writeCounted(auraModePacket(ch, 0xFF)))
                 return false;
         for (const auto& key : ordered) {
             int leds = key == "onboard" ? probe_.mainboardLeds
@@ -401,16 +472,20 @@ bool AuraDriver::writeSelected(const EffectSettings& settings, std::string& erro
             }
             for (const auto& packet :
                  auraDirectPackets(auraDirectChannel(key), leds, color))
-                if (!session->writeReport(packet, error)) return false;
+                if (!writeCounted(packet)) return false;
         }
+        lastSentSignature_ = signature;
         return true;
     }
     for (int ch : effectChannels)
-        if (!session->writeReport(auraModePacket(ch, effect->mode), error))
+        if (!writeCounted(auraModePacket(ch, effect->mode)))
             return false;
     // EC36 only for colour-supporting modes; rainbow/spectrum and
     // other colourless modes must not receive a colour packet.
-    if (!effect->usesColor) return true;
+    if (!effect->usesColor) {
+        lastSentSignature_ = signature;
+        return true;
+    }
     if (headerMask != 0) {
         // Per-header colour overrides ride in their own EC36 slots;
         // headers without one keep the shared apply colour.
@@ -434,19 +509,15 @@ bool AuraDriver::writeSelected(const EffectSettings& settings, std::string& erro
         } else {
             packet = auraEffectColorPacket(headerMask, color);
         }
-        if (!session->writeReport(packet, error)) return false;
-    }
-    if (onboardSelected && !direct && effect->usesColor &&
-        probe_.mainboardLeds == 0 && headerMask == 0) {
-        error = "motherboard par fixed LEDs detect nahi hue; command nahi bheja gaya";
-        return false;
+        if (!writeCounted(packet)) return false;
     }
     if (onboardSelected && probe_.mainboardLeds > 0) {
         int fixedLeds = probe_.mainboardLeds;
         uint16_t mask = (uint16_t)((1u << fixedLeds) - 1u);
-        if (!session->writeReport(auraEffectColorPacket(mask, color), error))
+        if (!writeCounted(auraEffectColorPacket(mask, color)))
             return false;
     }
+    lastSentSignature_ = signature;
     return true;
 }
 
@@ -469,6 +540,7 @@ bool AuraDriver::setHeaderLedCount(const std::string& key, int count) {
     if (count < 1 || count > ceiling) return false;
     if ((int)headerLedCounts_.size() < probe_.argbChannels)
         headerLedCounts_.resize(probe_.argbChannels, 0);
+    if (headerLedCounts_[i - 1] != count) lastSentSignature_.clear();
     headerLedCounts_[i - 1] = count;
     return true;
 }
@@ -499,13 +571,17 @@ bool AuraDriver::setHeaderColor(const std::string& key, RgbColor color,
     }
     headerColors_[i - 1] = scaleBrightness(color, brightnessPercent);
     headerColorSet_[i - 1] = true;
+    lastSentSignature_.clear();
     return true;
 }
 
 void AuraDriver::clearHeaderColor(const std::string& key) {
     int i = argbIndex(key);
-    if (i >= 1 && i - 1 < (int)headerColorSet_.size())
+    if (i >= 1 && i - 1 < (int)headerColorSet_.size() &&
+        headerColorSet_[i - 1]) {
         headerColorSet_[i - 1] = false;
+        lastSentSignature_.clear();
+    }
 }
 
 bool AuraDriver::headerColor(const std::string& key, RgbColor& out) const {
@@ -530,7 +606,9 @@ bool AuraDriver::restore(const DeviceRecord& device, std::string& error) {
     }
     EffectSettings rainbow;
     rainbow.effect = "rainbow";
-    return writeSelected(rainbow, error);
+    // Restore hamesha asal packet bhejta hai, duplicate
+    // suppression is par nahi lagti.
+    return writeSelected(rainbow, error, /*force=*/true);
 }
 
 bool AuraDriver::saveToBoard(const DeviceRecord& device, std::string& error) {
@@ -540,14 +618,22 @@ bool AuraDriver::saveToBoard(const DeviceRecord& device, std::string& error) {
         return false;
     }
     if (!transport_) { error = "no HID transport on this platform"; return false; }
-    const HidDeviceInfo* info = transport_->findUsage(kVid, kPid, kUsagePage, kUsage);
-    if (!info) { error = "AURA controller nahi mila"; return false; }
-    HidDeviceInfo copy = *info;
-    auto session = transport_->open(copy, error);
-    if (!session) return false;
+    if (!cachedInfo_) {
+        const HidDeviceInfo* info =
+            transport_->findUsage(kVid, kPid, kUsagePage, kUsage);
+        if (!info) { error = "AURA controller nahi mila"; return false; }
+        cachedInfo_ = *info;
+    }
+    auto session = transport_->open(*cachedInfo_, error);
+    if (!session) {
+        cachedInfo_.reset();
+        return false;
+    }
     // The one and only EC3F 0x55 sender: explicit save to board
     // memory so the current state survives power-off.
-    return session->writeReport(auraSavePacket(), error);
+    if (!session->writeReport(auraSavePacket(), error)) return false;
+    ++sentPackets_;
+    return true;
 }
 
 } // namespace urgb

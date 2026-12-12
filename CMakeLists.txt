@@ -82,6 +82,10 @@ add_library(urgb_core
 )
 target_include_directories(urgb_core PUBLIC cpp/include)
 nrgb_apply_warnings(urgb_core)
+if(MINGW)
+    target_compile_options(urgb_core PRIVATE
+        -ffunction-sections -fdata-sections)
+endif()
 
 # Console foundation check. On Windows it ships next to the GUI app as
 # NRGB-core.exe (the name the installers and the portable package use);
@@ -107,16 +111,30 @@ if(WIN32)
         # Static runtime: the shipped EXE needs no MinGW DLLs. This is
         # also what makes the Linux -> Windows MinGW cross-build produce
         # a genuinely standalone .exe (see BUILD-WINDOWS.txt).
+        # Phase 2 size: unused sections garbage-collected and symbols
+        # stripped in Release, so the static runtime does not carry
+        # dead code into the shipped EXE.
+        target_compile_options(nrgb_win32 PRIVATE
+            -ffunction-sections -fdata-sections)
         target_link_options(nrgb_win32 PRIVATE
-            -static -static-libgcc -static-libstdc++)
+            -static -static-libgcc -static-libstdc++
+            -Wl,--gc-sections
+            $<$<CONFIG:Release>:-s>)
     endif()
 
+    # Version resource for the console core too, so Windows
+    # Properties shows 0.9.0 / Musa01 like the app and the Setup.
+    target_sources(urgb_foundation PRIVATE cpp/app/nrgb-core.rc)
     set_target_properties(urgb_foundation PROPERTIES
         OUTPUT_NAME "NRGB-core"
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/win32/$<CONFIG>")
     if(MINGW)
+        target_compile_options(urgb_foundation PRIVATE
+            -ffunction-sections -fdata-sections)
         target_link_options(urgb_foundation PRIVATE
-            -static -static-libgcc -static-libstdc++)
+            -static -static-libgcc -static-libstdc++
+            -Wl,--gc-sections
+            $<$<CONFIG:Release>:-s>)
     endif()
 endif()
 
@@ -181,6 +199,7 @@ if(NRGB_BUILD_TESTS)
     nrgb_add_test(nrgb_tray_tests cpp/tests/test_tray.cpp)
     nrgb_add_test(nrgb_hardening_tests cpp/tests/test_hardening.cpp)
     nrgb_add_test(nrgb_simulation_tests cpp/tests/test_simulation.cpp)
+    nrgb_add_test(nrgb_optimization_tests cpp/tests/test_optimization.cpp)
 endif()
 
 # ---------------------------------------------------------------------------

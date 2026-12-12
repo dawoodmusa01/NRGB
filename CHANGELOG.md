@@ -9,6 +9,56 @@ compatibility.
      the N/RGB UI (2026-12-12). -->
 
 ## [Unreleased]
+- Low-resource & performance optimization (Phase 2, 2026-12-12):
+  measured before/after on the Linux VM simulation (Windows and
+  hardware numbers remain UNVERIFIED; no PC test, no colour
+  command). One HID enumeration per check pass now serves detection
+  and the controller probe (was three), apply reuses the probed
+  device path instead of re-enumerating every time, and an
+  identical apply (same effect, scaled colour, selection, LED
+  counts and header colours) sends no duplicate packet at all in
+  the core driver; restore and Check Again always send for real,
+  and any failure clears the remembered state so nothing is ever
+  falsely assumed. Vendor-process matching uses a precomputed
+  catalogue index and the app keeps only catalogue process names
+  from the system scan. Device-change bursts coalesce adaptively
+  (250 ms settle, 2 s deadline cap) and the fallback polling
+  interval backs off while nothing changes; there is still no
+  continuous scanning. Logging is async on one bounded-queue
+  worker thread with rotation (the UI log no longer opens the
+  file per entry or grows without bound); error lines remain a
+  sync barrier so evidence is in the file before the caller
+  proceeds, and queue-full drops are counted, never hidden.
+  Rainbow frame generation, database identification lookup,
+  detection matching and JSON parsing lost their per-item
+  rescans/allocations. The Win32 UI no longer caches a GDI
+  brush/pen per colour forever (stock DC brush/pen, bounded
+  wide-pen cache), keeping the partial-repaint behaviour. MinGW
+  Release builds garbage-collect unused sections and strip
+  symbols, shrinking the standalone EXEs. New optimization test
+  suite (46 checks: duplicate suppression, unchanged colour,
+  adaptive polling, cancellation, bounded growth); 758 checks
+  total, ctest 11/11 Debug and Release. Full measured table:
+  docs/BENCHMARK-REPORT.md.
+- Verification-defect fixes (2026-12-12): the shipped Win32 app now
+  wires real vendor-conflict detection — running processes are
+  enumerated (Toolhelp32, names only) and matched against the core
+  catalogue (MSI Center/Mystic Light, Armoury Crate/Aura and the
+  rest), truthful OwnershipProbeFacts (vendor app/service running,
+  HID exclusive-access error, probe complete or not) go through
+  evidenceFromFacts / assessOwnershipWithFacts / ConflictManager,
+  and Check Again and Reset control send those real facts instead
+  of a hardcoded UnknownOwnership, so safe mode can clear on
+  verified-free evidence while the device stays deselected until
+  explicitly ticked (no auto-resume, vendor apps never terminated,
+  merely running is still not a conflict, incomplete probe stays
+  unknown with writes off). NRGB-core.exe gained a version resource
+  (0.9.0, CompanyName Musa01) and NRGB.exe CompanyName is now
+  Musa01 to match Setup (copyright line unchanged). The Inno
+  script no longer allows an admin-install override dialog
+  (per-user, no admin, always) and the NSIS Finish-page Launch
+  tick is now off by default. No PC test and no colour command in
+  this pass; hardware verification still pending with the owner.
 - Master repair & release pass (2026-12-12): full-project repair
   with pre-repair backup. Core safety: safe mode never writes a
   restore to vendor-owned/unknown-ownership devices, Check Again

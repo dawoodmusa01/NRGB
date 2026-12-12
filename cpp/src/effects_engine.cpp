@@ -373,6 +373,32 @@ void EffectsEngine::renderInto(const EffectParams& params,
             }
         }
 
+        // Rainbow fast path: hue har LED par x se dobara hisaab aur
+        // hsvToRgb ke do fmod fazool thay. Base hue ek dafa, phir
+        // seedha qadam; sector hisaab wahi hai jo hsvToRgb karta
+        // hai (s=v=1), nateeja wahi rang.
+        if (params.kind == EffectKind::Rainbow) {
+            double baseHue = frac(zphase) * 360.0;
+            double step = count > 1 ? 360.0 / (double)(count - 1) : 0.0;
+            for (int i = 0; i < count; ++i) {
+                double hue = baseHue + step * i;
+                if (hue >= 360.0) hue -= 360.0;
+                if (hue >= 360.0) hue -= 360.0;  // base<360, step*i<=360
+                double xx = 1.0 - std::fabs(std::fmod(hue / 60.0, 2.0) - 1.0);
+                double r = 0, g = 0, b = 0;
+                if (hue < 60) { r = 1; g = xx; }
+                else if (hue < 120) { r = xx; g = 1; }
+                else if (hue < 180) { g = 1; b = xx; }
+                else if (hue < 240) { g = xx; b = 1; }
+                else if (hue < 300) { r = xx; b = 1; }
+                else { r = 1; b = xx; }
+                RgbColor c{toByte(r * 255), toByte(g * 255), toByte(b * 255)};
+                out[(size_t)(start + i)] =
+                    bright >= 1.0 ? c : scaleColor(c, bright);
+            }
+            continue;
+        }
+
         for (int i = 0; i < count; ++i) {
             const int idx = start + i;
             const double x = count > 1 ? (double)i / (double)(count - 1) : 0.0;
@@ -380,8 +406,6 @@ void EffectsEngine::renderInto(const EffectParams& params,
             double env = 1.0;
             // Sirf spatial effects yahan aate hain; uniform upar fill ho gaye.
             switch (params.kind) {
-                case EffectKind::Rainbow:
-                    c = hsvToRgb(x * 360.0 + zphase * 360.0, 1.0, 1.0); break;
                 case EffectKind::Wave:
                     c = sampleSequence(params.colors, x, true);
                     env = 0.15 + 0.85 * (0.5 + 0.5 * std::sin(

@@ -1,6 +1,7 @@
 #include "urgb/conflict.hpp"
 #include <algorithm>
 #include <cctype>
+#include <unordered_map>
 
 namespace urgb {
 namespace {
@@ -64,29 +65,67 @@ const std::vector<VendorAppInfo>& vendorAppCatalogue() {
     return apps;
 }
 
+namespace {
+// Catalogue index, ek dafa banta hai: normalized process/service
+// naam -> app, aur normalized app naam -> app. Pehle har running
+// process ke liye poori catalogue dobara normalize hoti thi
+// (300 process x ~50 naam = hazaron string allocations har scan
+// par). Pehla match jeet-ta hai, bilkul purani tartib ki tarah:
+// apps catalogue order mein, har app ke processes phir services.
+struct VendorIndex {
+    struct Entry { const VendorAppInfo* app; bool serviceName; };
+    std::unordered_map<std::string, Entry> byProcess;
+    std::unordered_map<std::string, const VendorAppInfo*> byName;
+    VendorIndex() {
+        for (const auto& app : vendorAppCatalogue()) {
+            byName.emplace(normalize(app.name), &app);
+            for (const auto& proc : app.processes)
+                byProcess.emplace(normalize(proc), Entry{&app, false});
+            for (const auto& svc : app.services) {
+                auto [it, inserted] =
+                    byProcess.emplace(normalize(svc), Entry{&app, true});
+                // Wahi naam usi app ka process bhi ho to service
+                // wala sach barqarar (purana code app ki service
+                // list alag se jaanchta tha).
+                if (!inserted && it->second.app == &app)
+                    it->second.serviceName = true;
+            }
+        }
+    }
+};
+const VendorIndex& vendorIndex() {
+    static const VendorIndex index;
+    return index;
+}
+} // namespace
+
 const VendorAppInfo* findVendorAppByProcess(const std::string& processOrService) {
     std::string want = normalize(processOrService);
     if (want.empty()) return nullptr;
-    for (const auto& app : vendorAppCatalogue()) {
-        for (const auto& p : app.processes)
-            if (normalize(p) == want) return &app;
-        for (const auto& s : app.services)
-            if (normalize(s) == want) return &app;
-    }
-    return nullptr;
+    auto it = vendorIndex().byProcess.find(want);
+    return it == vendorIndex().byProcess.end() ? nullptr : it->second.app;
+}
+bool isVendorProcessName(const std::string& processOrService) {
+    return findVendorAppByProcess(processOrService) != nullptr;
 }
 const VendorAppInfo* findVendorAppByName(const std::string& name) {
     std::string want = normalize(name);
-    for (const auto& app : vendorAppCatalogue())
-        if (normalize(app.name) == want) return &app;
-    return nullptr;
+    if (want.empty()) return nullptr;
+    auto it = vendorIndex().byName.find(want);
+    return it == vendorIndex().byName.end() ? nullptr : it->second;
 }
 
 OwnershipEvidence evidenceFromFacts(const OwnershipProbeFacts& facts) {
+    // Exclusive-access / verified vendor-owned khud pakka saboot hai,
+    // adhoore probe par bhi conflict hi rahega.
     if (facts.exclusiveAccessError)
         return OwnershipEvidence::ExclusiveAccessConflict;
     if (facts.backendReportsVendorOwned)
         return OwnershipEvidence::VerifiedVendorOwned;
+    // Probe adhoora/fail: kuch bhi pakka nahi, UnknownOwnership.
+    // Verified-free ka dawa kabhi nahi, write kabhi nahi.
+    if (!facts.probeComplete)
+        return OwnershipEvidence::UnknownOwnership;
     if (facts.backendReportsFree)
         return OwnershipEvidence::VerifiedFree;
     if (!facts.vendorAppRunning && !facts.vendorServiceRunning &&
@@ -95,6 +134,72 @@ OwnershipEvidence evidenceFromFacts(const OwnershipProbeFacts& facts) {
     if (facts.vendorAppRunning || facts.vendorServiceRunning)
         return OwnershipEvidence::VendorAppRunningOnly;
     return OwnershipEvidence::UnknownOwnership;
+}
+
+std::vector<VendorProcessMatch> matchVendorProcesses(
+    const std::vector<std::string>& processNames) {
+    std::vector<VendorProcessMatch> out;
+    for (const auto& name : processNames) {
+        std::string want = normalize(name);
+        if (want.empty()) continue;
+        auto it = vendorIndex().byProcess.find(want);
+        if (it == vendorIndex().byProcess.end()) continue;
+        const VendorAppInfo* app = it->second.app;
+        VendorProcessMatch match;
+        match.application = app->name;
+        match.process = name;
+        match.controlsRgb = app->controlsRgb;
+        match.serviceName = it->second.serviceName;
+        out.push_back(std::move(match));
+    }
+    return out;
+}
+
+bool isExclusiveAccessErrorText(const std::string& errorText) {
+    // Backend error ki shakal: "CreateFile(HID) failed, Win32 error N".
+    // Sirf HID open ka error exclusive saboot ban sakta hai; kisi aur
+    // operation ka access-denied ownership ka saboot nahi.
+    std::string e = errorText;
+    std::transform(e.begin(), e.end(), e.begin(),
+                   [](unsigned char c) { return (char)std::tolower(c); });
+    if (e.find("createfile(hid)") == std::string::npos) return false;
+    size_t pos = e.find("win32 error");
+    if (pos == std::string::npos) return false;
+    long code = -1;
+    for (size_t i = pos + 11; i < e.size(); ++i) {
+        if (std::isdigit((unsigned char)e[i])) {
+            if (code < 0) code = 0;
+            code = code * 10 + (e[i] - '0');
+        } else if (code >= 0) break;
+    }
+    // 32 = ERROR_SHARING_VIOLATION, 5 = ERROR_ACCESS_DENIED.
+    return code == 32 || code == 5;
+}
+
+OwnershipProbeAssessment assessOwnershipProbe(
+    const OwnershipProbeInputs& inputs) {
+    OwnershipProbeAssessment out;
+    out.matches = matchVendorProcesses(inputs.runningProcesses);
+    for (const auto& match : out.matches) {
+        // Companion app (Afterburner/RTSS) RGB nahi chalata: us ka
+        // chalna vendorAppRunning kabhi nahi banata, conflict kabhi
+        // nahi.
+        if (!match.controlsRgb) continue;
+        out.facts.vendorAppRunning = true;
+        if (match.serviceName) out.facts.vendorServiceRunning = true;
+        if (out.primaryApplication.empty()) {
+            out.primaryApplication = match.application;
+            out.primaryProcess = match.process;
+        }
+    }
+    out.facts.exclusiveAccessError = inputs.exclusiveAccessError;
+    out.facts.identityProbeResponded = inputs.identityProbeResponded;
+    // Process scan adhoora ho to "vendor nahi chal raha" kehna jhoot
+    // hoga; probe mukammal tab hi jab scan bhi mukammal ho.
+    out.facts.probeComplete =
+        inputs.probeComplete && inputs.processScanComplete;
+    out.evidence = evidenceFromFacts(out.facts);
+    return out;
 }
 
 bool isCompanionApp(const std::string& processOrService) {

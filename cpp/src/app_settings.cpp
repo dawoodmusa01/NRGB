@@ -283,6 +283,60 @@ ResourcePolicy resourcePolicy(const AppSettings& settings, bool windowVisible,
     return policy;
 }
 
+AdaptivePollPolicy::AdaptivePollPolicy(int baseIntervalMs, int maxIntervalMs)
+    : baseMs_(std::clamp(baseIntervalMs, kMinPollingIntervalMs,
+                         kMaxPollingIntervalMs)),
+      maxMs_(std::clamp(maxIntervalMs, baseMs_, kMaxPollingIntervalMs)),
+      currentMs_(baseMs_) {}
+
+void AdaptivePollPolicy::onScanResult(bool changed) {
+    if (changed) {
+        currentMs_ = baseMs_;
+        unchangedStreak_ = 0;
+        return;
+    }
+    ++unchangedStreak_;
+    // Dugna, lekin max hadd se aage kabhi nahi (overflow bhi nahi).
+    currentMs_ = std::min(maxMs_, currentMs_ * 2);
+}
+
+void AdaptivePollPolicy::onUserActivity() {
+    currentMs_ = baseMs_;
+    unchangedStreak_ = 0;
+}
+
+int AdaptivePollPolicy::nextIntervalMs(bool automaticDetection,
+                                       bool eventDriven,
+                                       bool windowVisible) const {
+    if (!automaticDetection) return 0;  // polling bilkul band
+    int interval = currentMs_;
+    if (eventDriven || !windowVisible)
+        interval = std::max(interval, kBackgroundPollingIntervalMs);
+    return interval;
+}
+
+int AdaptivePollPolicy::onDeviceEvent(int64_t nowMs, int settleMs,
+                                      int maxSettleMs) {
+    settleMs = std::clamp(settleMs, 0, 10000);
+    maxSettleMs = std::clamp(maxSettleMs, settleMs, 30000);
+    if (burstStartMs_ < 0 || nowMs < burstStartMs_) {
+        burstStartMs_ = nowMs;
+        burstEvents_ = 0;
+    }
+    ++burstEvents_;
+    // Deadline pehle event se bandhi hai: events aate rahen to bhi
+    // re-check maxSettleMs ke andar chalega, hamesha nahi talega.
+    int64_t deadline = burstStartMs_ + maxSettleMs;
+    int64_t want = nowMs + settleMs;
+    int64_t at = std::min(want, deadline);
+    return (int)std::max<int64_t>(0, at - nowMs);
+}
+
+void AdaptivePollPolicy::onDeviceCheckDone() {
+    burstStartMs_ = -1;
+    burstEvents_ = 0;
+}
+
 IdleBenchmarkResult benchmarkIdleWork(int iterations,
                                       const std::function<void(int)>& work) {
     IdleBenchmarkResult result;

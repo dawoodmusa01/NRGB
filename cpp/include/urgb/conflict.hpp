@@ -39,6 +39,10 @@ const std::vector<VendorAppInfo>& vendorAppCatalogue();
 // Process/service naam se pehchan (case-insensitive, ".exe" ignore).
 // Na mile to nullptr — andaza kabhi nahi lagaya jata.
 const VendorAppInfo* findVendorAppByProcess(const std::string& processOrService);
+// Sirf ye jaanchna ho ke naam catalogue mein hai ya nahi
+// (process enumeration filter ke liye): app ka pointer
+// nahi chahiye to yehi halka raasta hai.
+bool isVendorProcessName(const std::string& processOrService);
 const VendorAppInfo* findVendorAppByName(const std::string& name);
 
 // Platform layer ki ek observation: kis app ke baare mein, kis device par,
@@ -94,8 +98,64 @@ struct OwnershipProbeFacts {
     bool backendReportsVendorOwned = false;
     bool backendReportsFree = false;
     bool identityProbeResponded = false;
+    // Probe mukammal hua ya nahi (process scan + identity probe dono
+    // asal mein chal kar khatam hue). Adhoora/fail probe kabhi
+    // verified-free ka saboot nahi banta: evidence UnknownOwnership
+    // rahega aur write nahi jayega. Sirf exclusive-access /
+    // backend vendor-owned saboot is se bhaari hai, kyunki woh khud
+    // conflict ka pakka saboot hai. Default true purane callers ke
+    // liye hai jo mukammal facts dete hain; platform layer hamesha
+    // asal halat likhegi.
+    bool probeComplete = true;
 };
 OwnershipEvidence evidenceFromFacts(const OwnershipProbeFacts& facts);
+
+// --- Platform wiring ke pure hisse (unit-testable, koi OS call nahi) ---
+// Platform layer (Win32 app) chal rahe process naamon ki list deti hai;
+// pehchan aur facts banana yahan hota hai taake shipped app aur tests
+// ek hi logic istemal karein. Process naam sirf parhe jate hain —
+// vendor app ko terminate/disable karne ka koi raasta yahan bhi nahi.
+struct VendorProcessMatch {
+    std::string application;  // catalogue naam, masalan "MSI Center"
+    std::string process;      // jaisa naam mila, masalan "MSICenter.exe"
+    bool controlsRgb = true;  // false = companion (Afterburner/RTSS)
+    bool serviceName = false; // naam catalogue ki service list se mila
+};
+// Har chal rahe process ko catalogue se milao (case-insensitive,
+// ".exe" ignore). Na mile to koi match nahi — andaza kabhi nahi.
+std::vector<VendorProcessMatch> matchVendorProcesses(
+    const std::vector<std::string>& processNames);
+
+// HID open fail honay par backend error text se exclusive-access ka
+// saboot: sirf Win32 ERROR_SHARING_VIOLATION (32) ya
+// ERROR_ACCESS_DENIED (5) asal exclusive-access hai. Baaki har open
+// fail (device gaya, driver masla, ...) unknown ownership hai,
+// conflict ka jhoota dawa nahi.
+bool isExclusiveAccessErrorText(const std::string& errorText);
+
+// Platform layer ke kacche inputs; assessOwnershipProbe in se sachhe
+// OwnershipProbeFacts banata hai.
+struct OwnershipProbeInputs {
+    bool processScanComplete = false;  // process enumeration mukammal hui
+    std::vector<std::string> runningProcesses;
+    bool exclusiveAccessError = false; // HID open par exclusive saboot
+    bool identityProbeResponded = false;
+    // Poora probe mukammal: process scan bhi aur identity probe bhi
+    // asal mein khatam hua (ya exclusive saboot mila). Platform layer
+    // ye sach likhegi; adhoora probe = UnknownOwnership.
+    bool probeComplete = false;
+};
+struct OwnershipProbeAssessment {
+    OwnershipProbeFacts facts;
+    std::vector<VendorProcessMatch> matches;
+    // Pehla RGB-control karne wala vendor app jo chal raha hai
+    // (companion kabhi nahi); koi na ho to khaali.
+    std::string primaryApplication;
+    std::string primaryProcess;
+    OwnershipEvidence evidence = OwnershipEvidence::UnknownOwnership;
+};
+OwnershipProbeAssessment assessOwnershipProbe(
+    const OwnershipProbeInputs& inputs);
 
 class ConflictManager {
 public:

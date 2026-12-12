@@ -36,13 +36,33 @@ public:
     virtual ~IHidTransport() = default;
     virtual std::vector<HidDeviceInfo> enumerate() = 0;
     virtual std::unique_ptr<IHidSession> open(const HidDeviceInfo& info, std::string& error) = 0;
+    // Match inside an already-enumerated list. Enumeration opens
+    // every HID interface on the machine, so one scan pass must
+    // enumerate once and share the list (detection + probe + apply
+    // used to enumerate three times per check, and again on every
+    // apply). The pointer borrows from the caller's list.
+    static const HidDeviceInfo* findIn(
+        const std::vector<HidDeviceInfo>& list, uint16_t vid, uint16_t pid,
+        uint16_t usagePage = 0) {
+        for (const auto& d : list)
+            if (d.vid == vid && d.pid == pid &&
+                (usagePage == 0 || d.usagePage == usagePage))
+                return &d;
+        return nullptr;
+    }
+    static const HidDeviceInfo* findUsageIn(
+        const std::vector<HidDeviceInfo>& list, uint16_t vid, uint16_t pid,
+        uint16_t usagePage, uint16_t usage) {
+        for (const auto& d : list)
+            if (d.vid == vid && d.pid == pid && d.usagePage == usagePage &&
+                d.usage == usage)
+                return &d;
+        return nullptr;
+    }
     // First interface matching VID/PID (and usage page when non-zero).
     const HidDeviceInfo* find(uint16_t vid, uint16_t pid, uint16_t usagePage = 0) {
         cache_ = enumerate();
-        for (const auto& d : cache_)
-            if (d.vid == vid && d.pid == pid && (usagePage == 0 || d.usagePage == usagePage))
-                return &d;
-        return nullptr;
+        return findIn(cache_, vid, pid, usagePage);
     }
     // Exact collection match. Some controllers expose several collections
     // on one usage page; picking the first can silently send lighting
@@ -50,11 +70,7 @@ public:
     const HidDeviceInfo* findUsage(uint16_t vid, uint16_t pid,
                                    uint16_t usagePage, uint16_t usage) {
         cache_ = enumerate();
-        for (const auto& d : cache_)
-            if (d.vid == vid && d.pid == pid && d.usagePage == usagePage &&
-                d.usage == usage)
-                return &d;
-        return nullptr;
+        return findUsageIn(cache_, vid, pid, usagePage, usage);
     }
 private:
     std::vector<HidDeviceInfo> cache_;

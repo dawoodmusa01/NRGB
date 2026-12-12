@@ -1,6 +1,7 @@
 #pragma once
 #include "urgb/driver.hpp"
 #include "urgb/hid_transport.hpp"
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -156,10 +157,26 @@ public:
 
     // Read-only hardware probe (firmware + config table). Safe: no writes
     // to lighting state, only the two documented query reports.
-    bool probeHardware(AuraProbeResult& out, std::string& error);
+    // enumerated diya jaye to wahi list istemal hoti hai (ek check
+    // pass mein machine ek hi dafa enumerate hoti hai); na diya
+    // jaye to driver khud enumerate karta hai. Probe explicit
+    // re-check hai, is liye duplicate-write suppression bhi reset
+    // ho jati hai: Check Again ke baad wahi apply dobara bheja
+    // ja sakta hai.
+    bool probeHardware(AuraProbeResult& out, std::string& error,
+                       const std::vector<HidDeviceInfo>* enumerated = nullptr);
     const AuraProbeResult& lastProbe() const { return probe_; }
     // Probe result adopt karo (probeHardware ke baad, ya unit test mein).
-    void adoptProbeResult(AuraProbeResult probe) { probe_ = std::move(probe); }
+    void adoptProbeResult(AuraProbeResult probe) {
+        probe_ = std::move(probe);
+        cachedInfo_.reset();
+        lastSentSignature_.clear();
+    }
+    // Measured HID traffic (benchmark/tests): kitne packets asal
+    // mein gaye, aur kitne identical apply baghair packet bheje
+    // rokay gaye. Dawa nahi, ginati hai.
+    uint64_t sentPacketCount() const { return sentPackets_; }
+    uint64_t suppressedApplyCount() const { return suppressedApplies_; }
     std::vector<AuraChannel> channels() const;
 
     // Resize: user-set LED count per ARGB header (the board cannot
@@ -185,12 +202,33 @@ public:
     bool headerColor(const std::string& key, RgbColor& out) const;
 
     // Channel selection: only selected channels are ever written.
-    void setSelectedChannels(std::set<std::string> keys) { selected_ = std::move(keys); }
+    // Selection badle to duplicate suppression reset: naye channel
+    // ko wahi effect bhi asal packet se jayega.
+    void setSelectedChannels(std::set<std::string> keys) {
+        if (keys != selected_) lastSentSignature_.clear();
+        selected_ = std::move(keys);
+    }
     const std::set<std::string>& selectedChannels() const { return selected_; }
 
 private:
-    bool writeSelected(const EffectSettings& settings, std::string& error);
+    bool writeSelected(const EffectSettings& settings, std::string& error,
+                       bool force = false);
+    // Aakhri kamyab apply ka wire signature. Bilkul wahi apply
+    // dobara aaye to koi packet nahi jata (duplicate write band);
+    // rang/effect/selection/LED-count/probe kuch bhi badle, ya
+    // restore/Check Again ho, to signature saaf aur packet jata
+    // hai. Fail honay par bhi saaf: aadha write halat mashkook hai.
+    std::string wireSignature(const EffectSettings& settings,
+                              RgbColor scaledColor) const;
     std::shared_ptr<IHidTransport> transport_;
+    // Probe par mila device path yaad rehta hai: har apply par
+    // poori HID enumeration (har interface open) fazool thi.
+    // Open fail ho to cache saaf, lekin usi call mein retry nahi
+    // (motherboard safety: error par auto-stop, retry kabhi nahi).
+    std::optional<HidDeviceInfo> cachedInfo_;
+    std::string lastSentSignature_;
+    uint64_t sentPackets_ = 0;
+    uint64_t suppressedApplies_ = 0;
     AuraProbeResult probe_;
     std::set<std::string> selected_{"onboard"};
     std::vector<int> headerLedCounts_;  // resize values, per header

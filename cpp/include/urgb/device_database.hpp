@@ -1,6 +1,8 @@
 #pragma once
 #include "urgb/types.hpp"
 #include <filesystem>
+#include <unordered_map>
+#include <unordered_set>
 #include <string>
 #include <vector>
 
@@ -107,8 +109,17 @@ public:
     int supportedRecordCount() const;
     int identificationCountForFamily(const std::string& driverFamily) const;
 private:
+    void rebuildIdentificationIndex();
     std::vector<DeviceRecord> devices_;
     std::vector<IdentificationRecord> identification_;
+    // Sorted (VID/PID, index) jode: 494 records par har identify()
+    // linear scan karta tha; binary search se woh ~9 muqable hai
+    // aur hash table ke muqable RAM bhi kam hai.
+    // Vendor-family: VID -> index, aur woh VID jahan maker
+    // mashkook hai (do alag makers) wahan koi dawa nahi.
+    std::vector<std::pair<uint32_t, size_t>> identificationIndex_;
+    std::unordered_map<uint16_t, size_t> vendorFamilyIndex_;
+    std::unordered_set<uint16_t> vendorFamilyAmbiguous_;
 };
 
 } // namespace urgb
