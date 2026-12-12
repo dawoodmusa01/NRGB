@@ -1,0 +1,42 @@
+('0x1A86', '0x0000') 2
+  family-arctic-rgb-1a86 Arctic Arctic USB device (exact model unverified) unknown DETECTED ONLY
+  family-jginyue-1a86 JGINYUE JGINYUE USB device (exact model unverified) unknown DETECTED ONLY
+('0x0B05', '0x0000') 2
+  family-asus-0b05 ASUS ASUS USB device (exact model unverified) unknown DETECTED ONLY
+  family-asus-rog-peripherals-0b05 ASUS ASUS USB device (exact model unverified) unknown DETECTED ONLY
+('0x048D', '0x0000') 3
+  family-clevo-ionico-048d Clevo Clevo USB device (exact model unverified) unknown DETECTED ONLY
+  family-ite-048d ITE controller (Gigabyte/ASRock-class boards) ITE controller (Gigabyte/ASRock-class boards) USB device (exact model unverified) unknown DETECTED ONLY
+  family-lenovo-laptop-048d Lenovo Lenovo USB device (exact model unverified) unknown DETECTED ONLY
+('0x2516', '0x0000') 2
+  family-coolermaster-2516 Cooler Master Cooler Master USB device (exact model unverified) unknown DETECTED ONLY
+  family-intel-arc-2516 Intel Intel USB device (exact model unverified) unknown DETECTED ONLY
+('0x1E71', '0x0000') 2
+  family-cryorig-1e71 Cryorig Cryorig USB device (exact model unverified) unknown DETECTED ONLY
+  family-nzxt-1e71 NZXT NZXT USB device (exact model unverified) unknown DETECTED ONLY
+('0x258A', '0x0000') 2
+  family-glorious-258a Glorious (Sinowealth controller) Glorious (Sinowealth controller) USB device (exact model unverified) unknown DETECTED ONLY
+  family-sinowealth-oem-258a Sinowealth OEM Sinowealth OEM USB device (exact model unverified) unknown DETECTED ONLY
+('0x04D9', '0x0000') 2
+  family-holtek-04d9 Holtek-controller peripheral (brand unverified) Holtek-controller peripheral (brand unverified) USB device (exact model unverified) unknown DETECTED ONLY
+  family-obinslab-anne-04d9 Obinslab Obinslab USB device (exact model unverified) unknown DETECTED ONLY
+('0x1038', '0x0000') 2
+  family-msi-mystic-light-1038 MSI MSI USB device (exact model unverified) unknown DETECTED ONLY
+  family-steelseries-1038 SteelSeries SteelSeries USB device (exact model unverified) unknown DETECTED ONLY
+('0x0000', '0x0000') 16
+  ram-colorful Colorful CVN / iGame RGB memory ram DETECTED ONLY
+  ram-corsair-dominator Corsair Dominator Platinum RGB ram DETECTED ONLY
+  ram-corsair-vengeance Corsair Vengeance RGB DDR4/DDR5 ram DETECTED ONLY
+  ram-crucial-pro Crucial Pro / Ballistix RGB ram DETECTED ONLY
+  ram-galax-hof Galax HOF RGB ram DETECTED ONLY
+  ram-gigabyte-aorus Gigabyte AORUS Memory RGB ram DETECTED ONLY
+  ram-hyperx-fury HyperX Fury RGB (legacy) ram DETECTED ONLY
+  ram-kingston-fury Kingston FURY Beast/Renegade RGB ram DETECTED ONLY
+  ram-klevv-cras Klevv / Essencore CRAS RGB ram DETECTED ONLY
+  ram-lexar-ares Lexar ARES RGB ram DETECTED ONLY
+  ram-pny-xlr8 PNY XLR8 RGB ram DETECTED ONLY
+  ram-patriot-viper Patriot Viper RGB / Viper Steel RGB ram DETECTED ONLY
+  ram-teamgroup-tforce TeamGroup T-Force Delta RGB ram DETECTED ONLY
+  ram-thermaltake-toughram Thermaltake TOUGHRAM RGB ram DETECTED ONLY
+  ram-xpg-spectrix XPG / ADATA Spectrix D50 / Lancer RGB ram DETECTED ONLY
+  ram-zadak Zadak Spark / Twist RGB ram DETECTED ONLY

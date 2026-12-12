@@ -1,6 +1,6 @@
 N/RGB - Portable Version
 ========================
-Version 0.13.0 - 2026-12-12 - Owner: Musa01
+Version 0.14.0 - 2026-12-13 - Owner: Musa01
 
 Portable means running from a folder, without installing. No
 administrator rights and no Start menu entry. The app uses the
@@ -32,7 +32,7 @@ What the package contains
   docs\BACKENDS-AND-SDK.md
   docs\HARDWARE-MATRIX.md
   docs\BENCHMARK-REPORT.md
-  docs\RELEASE-NOTES-v0.13.0.md
+  docs\RELEASE-NOTES-v0.14.0.md
   LICENSE, VERSION, CHANGELOG.md
   README.txt                  <- this file
 

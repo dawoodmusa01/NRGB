@@ -1569,7 +1569,7 @@ void paintTooltip(HDC dc);
 void paintHome(HDC dc) {
     drawTextLine(dc, "Control Center", 246, 16, 24, FW_BOLD, TEXT);
     drawTextLine(dc, "ASUS motherboards only for now - other motherboards "
-                 "coming soon", 246, 44, 13,
+                 "coming soon  |  Sync Center: selected devices only", 246, 44, 13,
                  FW_NORMAL, MUTED);
     {
         RECT pill = runningPillRect();
@@ -2090,7 +2090,7 @@ void paintAbout(HDC dc) {
                  "Currently works with ASUS motherboards only. Support "
                  "for other motherboards is coming soon.",
                  300, 222, 15, FW_BOLD, AMBER);
-    drawTextLine(dc, "Version 0.13.0", 300, 262, 17, FW_NORMAL, MUTED);
+    drawTextLine(dc, "Version 0.14.0", 300, 262, 17, FW_NORMAL, MUTED);
     drawTextLine(dc, "Owner: Dawood Musa", 300, 306, 20, FW_BOLD, TEXT);
     drawTextLine(dc, "Copyright (C) 2026 Dawood Musa", 300, 342, 17,
                  FW_NORMAL, TEXT);
@@ -2188,7 +2188,7 @@ void paint(HDC dc) {
     drawTextLine(dc, runningWord(), 46, DH - 100, 15, FW_NORMAL, MUTED);
     drawTextLine(dc, "Offline - No account", 28, DH - 72, 13, FW_NORMAL,
                  MUTED);
-    drawTextLine(dc, "Version 0.13.0", 28, DH - 48, 13, FW_NORMAL, MUTED);
+    drawTextLine(dc, "Version 0.14.0", 28, DH - 48, 13, FW_NORMAL, MUTED);
     if (g_page == 0) paintHome(dc);
     else if (g_page == 1) paintSettings(dc);
     else paintAbout(dc);

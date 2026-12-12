@@ -1,0 +1,27 @@
+BACKUP
+test_hardening.cpp {'lines': 272, 'assert_word': 0, 'CHECK': 30, 'EXPECT': 0, 'REQUIRE': 0, 'check_call': 0, 'fail_if': 0, 'skip_word': 0, 'return_0': 0}
+test_main.cpp {'lines': 156, 'assert_word': 0, 'CHECK': 29, 'EXPECT': 0, 'REQUIRE': 0, 'check_call': 0, 'fail_if': 0, 'skip_word': 0, 'return_0': 0}
+test_nrgb.cpp {'lines': 421, 'assert_word': 0, 'CHECK': 67, 'EXPECT': 0, 'REQUIRE': 0, 'check_call': 0, 'fail_if': 0, 'skip_word': 2, 'return_0': 0}
+test_safety.cpp {'lines': 422, 'assert_word': 0, 'CHECK': 60, 'EXPECT': 0, 'REQUIRE': 0, 'check_call': 0, 'fail_if': 0, 'skip_word': 0, 'return_0': 0}
+test_simulation.cpp {'lines': 305, 'assert_word': 0, 'CHECK': 15, 'EXPECT': 0, 'REQUIRE': 0, 'check_call': 0, 'fail_if': 0, 'skip_word': 0, 'return_0': 0}
+test_stage2.cpp {'lines': 330, 'assert_word': 0, 'CHECK': 45, 'EXPECT': 0, 'REQUIRE': 0, 'check_call': 0, 'fail_if': 0, 'skip_word': 0, 'return_0': 0}
+test_stage3.cpp {'lines': 304, 'assert_word': 0, 'CHECK': 40, 'EXPECT': 0, 'REQUIRE': 0, 'check_call': 0, 'fail_if': 0, 'skip_word': 2, 'return_0': 0}
+test_stage456.cpp {'lines': 721, 'assert_word': 0, 'CHECK': 156, 'EXPECT': 0, 'REQUIRE': 0, 'check_call': 0, 'fail_if': 0, 'skip_word': 1, 'return_0': 0}
+test_stage678.cpp {'lines': 604, 'assert_word': 0, 'CHECK': 117, 'EXPECT': 0, 'REQUIRE': 0, 'check_call': 0, 'fail_if': 0, 'skip_word': 2, 'return_0': 0}
+test_tray.cpp {'lines': 138, 'assert_word': 0, 'CHECK': 35, 'EXPECT': 0, 'REQUIRE': 0, 'check_call': 0, 'fail_if': 0, 'skip_word': 0, 'return_0': 0}
+TOTAL {'lines': 3673, 'assert_word': 0, 'CHECK': 594, 'EXPECT': 0, 'REQUIRE': 0, 'check_call': 0, 'fail_if': 0, 'skip_word': 7, 'return_0': 0}
+
+CURRENT
+benchmark_core.cpp {'lines': 131, 'assert_word': 0, 'CHECK': 0, 'EXPECT': 0, 'REQUIRE': 0, 'check_call': 0, 'fail_if': 0, 'skip_word': 0, 'return_0': 1}
+test_hardening.cpp {'lines': 702, 'assert_word': 0, 'CHECK': 111, 'EXPECT': 0, 'REQUIRE': 0, 'check_call': 0, 'fail_if': 0, 'skip_word': 0, 'return_0': 0}
+test_main.cpp {'lines': 156, 'assert_word': 0, 'CHECK': 29, 'EXPECT': 0, 'REQUIRE': 0, 'check_call': 0, 'fail_if': 0, 'skip_word': 0, 'return_0': 0}
+test_nrgb.cpp {'lines': 427, 'assert_word': 0, 'CHECK': 67, 'EXPECT': 0, 'REQUIRE': 0, 'check_call': 0, 'fail_if': 0, 'skip_word': 2, 'return_0': 0}
+test_safety.cpp {'lines': 422, 'assert_word': 0, 'CHECK': 60, 'EXPECT': 0, 'REQUIRE': 0, 'check_call': 0, 'fail_if': 0, 'skip_word': 0, 'return_0': 0}
+test_simulation.cpp {'lines': 311, 'assert_word': 0, 'CHECK': 15, 'EXPECT': 0, 'REQUIRE': 0, 'check_call': 0, 'fail_if': 0, 'skip_word': 0, 'return_0': 0}
+test_stage2.cpp {'lines': 336, 'assert_word': 0, 'CHECK': 45, 'EXPECT': 0, 'REQUIRE': 0, 'check_call': 0, 'fail_if': 0, 'skip_word': 0, 'return_0': 0}
+test_stage3.cpp {'lines': 307, 'assert_word': 0, 'CHECK': 40, 'EXPECT': 0, 'REQUIRE': 0, 'check_call': 0, 'fail_if': 0, 'skip_word': 2, 'return_0': 0}
+test_stage456.cpp {'lines': 733, 'assert_word': 0, 'CHECK': 156, 'EXPECT': 0, 'REQUIRE': 0, 'check_call': 0, 'fail_if': 0, 'skip_word': 1, 'return_0': 0}
+test_stage678.cpp {'lines': 604, 'assert_word': 0, 'CHECK': 117, 'EXPECT': 0, 'REQUIRE': 0, 'check_call': 0, 'fail_if': 0, 'skip_word': 2, 'return_0': 0}
+test_tray.cpp {'lines': 138, 'assert_word': 0, 'CHECK': 35, 'EXPECT': 0, 'REQUIRE': 0, 'check_call': 0, 'fail_if': 0, 'skip_word': 0, 'return_0': 0}
+TOTAL {'lines': 4267, 'assert_word': 0, 'CHECK': 675, 'EXPECT': 0, 'REQUIRE': 0, 'check_call': 0, 'fail_if': 0, 'skip_word': 7, 'return_0': 1}
+

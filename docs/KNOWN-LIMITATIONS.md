@@ -1,6 +1,6 @@
 # N/RGB — Known Limitations
 
-Version 0.13.0 · 2026-12-12 · Owner: Musa01
+Version 0.14.0 · 2026-12-13 · Owner: Musa01
 
 This file states everything N/RGB does **not** do yet, or that has
 not been verified yet. An item is removed from here only after a
@@ -143,7 +143,7 @@ records are none of these: a recognised VID/PID is not support.
   (the core library is tested there, but the hardware transport is
   Windows-only).
 
-## Phase 3 backends, SDKs and security (2026-12-12)
+## Phase 3 backends, SDKs and security (2026-12-13)
 
 - 43 modular backends are registered (ASUS, MSI, Gigabyte, ASRock,
   Colorful, Biostar, NZXT and every existing database family), but
@@ -163,14 +163,14 @@ records are none of these: a recognised VID/PID is not support.
 - Physical hardware verification is still PENDING for every claim
   above; Phase 3 did no PC test and sent no colour command.
 
-## Phase 4 release pass and exact blockers (2026-12-12)
+## Phase 4 release pass and exact blockers (2026-12-13)
 
 Phase 4 audited the whole project and fixed everything fixable
-without a PC/hardware test (see `CHANGELOG.md` [0.13.0]). The
+without a PC/hardware test (see `CHANGELOG.md` [0.14.0]). The
 remaining blockers are exact and external; none is hidden behind a
 placeholder or a fake feature:
 
-1. **Windows runtime** — this exact v0.13.0 build has not been run
+1. **Windows runtime** — this exact v0.14.0 build has not been run
    on Windows yet (cross-compiled with MinGW-w64; MSVC compile and
    a Defender scan are also pending).
 2. **Physical RGB** — colour/effect/LED-count/restore/conflict
@@ -203,7 +203,7 @@ DPI, but it has no native tab stops, no screen-reader (MSAA/UIA)
 support and no Windows high-contrast theme yet. Those need a
 Windows runtime to implement and verify honestly.
 
-## RGB RAM (v0.13.0)
+## RGB RAM (v0.14.0)
 
 RAM modules are detected and classified, but no RAM lighting
 command is sent yet: there is no verified safe SMBus write path and

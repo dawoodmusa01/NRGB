@@ -84,6 +84,7 @@ add_library(urgb_core
     cpp/src/security.cpp
     cpp/src/asus_backend.cpp
     cpp/src/ram_backend.cpp
+    cpp/src/ecosystem.cpp
 )
 target_include_directories(urgb_core PUBLIC cpp/include)
 nrgb_apply_warnings(urgb_core)
@@ -209,6 +210,7 @@ if(NRGB_BUILD_TESTS)
     nrgb_add_test(nrgb_asus_tests cpp/tests/test_asus.cpp)
     nrgb_add_test(nrgb_ui_ux_tests cpp/tests/test_ui_ux.cpp)
     nrgb_add_test(nrgb_ram_tests cpp/tests/test_ram.cpp)
+    nrgb_add_test(nrgb_ecosystem_tests cpp/tests/test_ecosystem.cpp)
 endif()
 
 # ---------------------------------------------------------------------------
@@ -229,6 +231,7 @@ install(FILES data/device-database.json data/research-catalog.json
 install(FILES docs/USER-MANUAL.md docs/KNOWN-LIMITATIONS.md
               docs/BACKENDS-AND-SDK.md docs/HARDWARE-MATRIX.md
               docs/RELEASE-NOTES-v${NRGB_VERSION}.md
+              docs/RAM-COMPATIBILITY-MATRIX.md docs/ECOSYSTEM-SYNC-REPORT.md
         DESTINATION docs)
 install(FILES LICENSE VERSION CHANGELOG.md DESTINATION .)
 

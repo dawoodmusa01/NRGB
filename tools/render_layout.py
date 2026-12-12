@@ -130,7 +130,7 @@ def sidebar(c,active):
     c.ellipse([29,H-109,45,H-93],outline=(112,227,165,70),width=int(2*S))
     c.text((52,H-110),"App Running",font(14,med=True),fill=(201,205,234))
     c.text((32,H-82),"Offline - No account",font(12),fill=MUTED)
-    c.text((32,H-56),"Version 0.13.0",font(12),fill=MUTED)
+    c.text((32,H-56),"Version 0.14.0",font(12),fill=MUTED)
 
 def window_chrome(c):
     for i,g in enumerate(("min","max","close")):
@@ -202,7 +202,7 @@ DEVICES=[
 # segmented selected count, applies-to chips, honest status lines.
 c=C(); sidebar(c,"Home")
 c.text((246,16),"Control Center",font(22,bold=True))
-c.text((246,46),"ASUS motherboards only for now - other motherboards coming soon",font(12.5),fill=MUTED)
+c.text((246,46),"ASUS motherboards only for now - other motherboards coming soon  |  Sync Center: selected devices only",font(12.5),fill=MUTED)
 c.rr([1092,18,1252,52],17,fill=(20,43,41),outline=(36,80,68),width=int(1*S))
 c.ellipse([1108,30,1118,40],fill=GREEN); c.text((1126,26),"App Running",font(13.5,bold=True),fill=GREEN)
 
@@ -459,7 +459,7 @@ c.save("06-logs.png")
 c=C(); sidebar(c,"About"); window_chrome(c)
 logo(c,698,118,110)
 c.text((753,252),"N/RGB",font(40,bold=True),anchor="ma")
-c.text((753,306),"Version 0.13.0",font(15),fill=MUTED,anchor="ma")
+c.text((753,306),"Version 0.14.0",font(15),fill=MUTED,anchor="ma")
 c.text((753,356),"Lightweight RGB control for Windows. Fully offline \u2014",font(15.5),fill=MUTED,anchor="ma")
 c.text((753,382),"no account, no telemetry, no advertisements.",font(15.5),fill=MUTED,anchor="ma")
 card(c,[448,438,1058,756])

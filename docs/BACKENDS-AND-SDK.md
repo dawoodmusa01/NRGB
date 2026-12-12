@@ -1,6 +1,6 @@
 # N/RGB — Backends, SDK licensing and security (Phase 3)
 
-Last updated: 2026-12-12 · Version 0.13.0 · Owner: Musa01
+Last updated: 2026-12-13 · Version 0.14.0 · Owner: Musa01
 
 Copyright © 2026 Dawood Musa. All rights reserved.
 
@@ -37,7 +37,7 @@ ASUS AURA `0B05:19AF` controller. Colour output on it remains
 hardware-UNVERIFIED until the visual test with Musa01 present
 (`verification/HARDWARE-ACCEPTANCE-CHECKLIST.md`).
 
-## Backend table (generated from the registry, 2026-12-12)
+## Backend table (generated from the registry, 2026-12-13)
 
 Implemented/software-tested/hardware-verified are shown as
 `impl/tested/verified`.
@@ -97,7 +97,7 @@ Colorful, Klevv, Lexar, Zadak) are identification records only:
 RAM is out of scope, never shown in the UI, never probed, and no
 SMBus command exists.
 
-## SDK licensing check (2026-12-12)
+## SDK licensing check (2026-12-13)
 
 Question asked for every brand: does an official developer SDK
 exist, and does its licence allow redistributing (bundling) its DLL
@@ -168,7 +168,7 @@ find+identify about 0.34 µs per pair; command authorisation about
 not regress (see `docs/BENCHMARK-REPORT.md`, Phase 3 addendum).
 Windows/hardware numbers remain UNVERIFIED.
 
-## RGB RAM backends (v0.13.0)
+## RGB RAM backends (v0.14.0)
 
 Modular per-brand RAM backends with SMBIOS detection. The CORSAIR
 iCUE SDK is not bundled (redistribution licence not verified) and

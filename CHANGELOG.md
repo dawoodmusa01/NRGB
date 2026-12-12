@@ -4,6 +4,28 @@ Every version states the truth: what has been verified, and what is
 still pending. Mock/unit tests are not proof of hardware
 compatibility.
 
+## [0.14.0] - 2026-12-13
+- Universal RGB Ecosystem stage on the v0.13.0 base: central
+  synchronization engine (global sync, custom groups, RAM+motherboard,
+  fans+strips, all-supported, pause/resume, shared timeline phase,
+  LED-count position mapping, known-latency compensation, failed-device
+  isolation), advanced effects catalogue (Static, Rainbow, Breathing,
+  Color Cycle, Wave, Pulse, Spectrum, Gradient, Color Transition,
+  Comet, Custom) with per-device capability mapping and disclosed
+  approximations, custom effect designer (colour stops, gradient,
+  preview, save/rename/duplicate/delete), device intelligence records
+  (VERIFIED/COMPATIBLE/DETECTED ONLY/UNSUPPORTED/CONFLICT/NOT
+  CONNECTED), conflict manager summaries with safe recovery (vendor
+  software is never terminated), Gaming/Movie/Work/Idle profile
+  presets, and Dashboard/Lighting Studio/Sync Center/Compatibility
+  Center UI section model. New ecosystem test suite; ctest 16/16.
+- Honesty unchanged: motherboard control is ASUS only (other
+  motherboards coming soon), RAM status unchanged (CORSAIR COMPATIBLE
+  via iCUE, most DETECTED ONLY, Crucial/KLEVV UNSUPPORTED, nothing
+  VERIFIED), no unsafe SMBus/I2C write, no unknown-hardware write,
+  no fake synchronization. No PC test, no colour command; physical
+  hardware verification still pending.
+
 ## [0.13.0] - 2026-12-13
 - Universal RGB RAM support stage: modular backends for G.SKILL,
   CORSAIR, Kingston, ADATA, TEAMGROUP, Crucial, GeIL, Patriot,

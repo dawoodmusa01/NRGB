@@ -1,6 +1,6 @@
 # N/RGB — Hardware Compatibility Test Matrix
 
-Last updated: 2026-12-12 · Version 0.13.0 · Owner: Musa01
+Last updated: 2026-12-13 · Version 0.14.0 · Owner: Musa01
 
 Copyright © 2026 Dawood Musa. All rights reserved.
 
@@ -33,7 +33,7 @@ tiers must never be blurred:
    `data/research-catalog.json`, all `UNKNOWN HARDWARE`. Research
    scope only; never receives a command, never shown as supported.
 
-Clean-room note (2026-12-12): the scale of tier 2/3 follows the
+Clean-room note (2026-12-13): the scale of tier 2/3 follows the
 approach of large RGB projects (detector identification by VID/PID,
 then controller, then zones/modes), studied from public
 documentation and public supported-device listings, including
@@ -45,7 +45,7 @@ all code here are this project's own. That another project supports
 a device does **not** make it supported here — every protocol here
 stays unverified until proven on real hardware with Musa01 present.
 
-As of 2026-12-12, the visual test of changing colours on real
+As of 2026-12-13, the visual test of changing colours on real
 hardware has **not** been done yet, and no PC hardware test has
 been done for this build. Sending colours to the one verified
 AURA controller is implemented and simulation-tested — it is not
@@ -59,10 +59,10 @@ and never controlled.
 
 | Device (database record) | Connection / VID:PID | Status | What is verified | What remains | Date |
 |---|---|---|---|---|---|
-| ASUS TUF GAMING B850M-E WIFI AURA LED Controller (firmware `AULA3-AR32-0309`) — motherboard onboard RGB + ARGB headers | USB HID `0B05:19AF` | PARTIALLY SUPPORTED | Probe verified: firmware read, 3 ARGB channels from the config table. Onboard + each header is a separate channel/select; only the selected channel receives a packet (unit test). Off + 14 named hardware modes + direct-frame builder in the catalogue, all `tested=false` (implemented, simulation-tested, none hardware-verified). Restore = Aura default rainbow (code). | Change colour/effect on real hardware and confirm visually; confirm the header count by probing on the PC; test each effect one by one with Musa01 present (remove any that glitch); deselect restore on real hardware; hot-plug on real USB. Whether a fan/strip is plugged into a header cannot be detected electrically and will never be claimed. | 2026-12-12 (probe first via the Python prototype; C++ driver Stage 2) |
-| Glorious Model O (wired) — mouse | USB HID `258A:0036` | DETECTED ONLY | Config read verified: 520-byte report, effect=1 (rainbow) parsed. Presence is detected. | Writing colours: not implemented (it writes EEPROM). The write test will be done with Musa01 present; until then select is disabled, reason "write test pending". DPI/buttons/profile will never be touched. | 2026-12-12 |
-| Bloody MS68 — keyboard | USB HID `1956:BA11` | UNSUPPORTED | Presence is detected; no command is ever sent (refusal verified by unit test). | Protocol is not documented. The KeyDominator capture plan is in `docs/keyboard-ms68-capture-plan.md`; capture with Musa01 present, half a day or more, outcome not guaranteed. It stays unsupported until then. | 2026-12-12 |
-| G.Skill Trident Z5 Neo RGB DDR5 2x16GB 6000MHz (`F5-6000J3636F16G`) — RAM | SMBus (no VID/PID) | DETECTED ONLY | Only the record exists, with Musa01's restriction noted. RAM is out of scope and not shown in the UI. The detection engine never probes SMBus records (unit test). Select is disabled in code; it does not open via profile or Select All. | Everything remains — and stays that way until Musa01 himself says otherwise: no RAM test, no SMBus write, no PawnIO, no admin service. | 2026-12-12 |
+| ASUS TUF GAMING B850M-E WIFI AURA LED Controller (firmware `AULA3-AR32-0309`) — motherboard onboard RGB + ARGB headers | USB HID `0B05:19AF` | PARTIALLY SUPPORTED | Probe verified: firmware read, 3 ARGB channels from the config table. Onboard + each header is a separate channel/select; only the selected channel receives a packet (unit test). Off + 14 named hardware modes + direct-frame builder in the catalogue, all `tested=false` (implemented, simulation-tested, none hardware-verified). Restore = Aura default rainbow (code). | Change colour/effect on real hardware and confirm visually; confirm the header count by probing on the PC; test each effect one by one with Musa01 present (remove any that glitch); deselect restore on real hardware; hot-plug on real USB. Whether a fan/strip is plugged into a header cannot be detected electrically and will never be claimed. | 2026-12-13 (probe first via the Python prototype; C++ driver Stage 2) |
+| Glorious Model O (wired) — mouse | USB HID `258A:0036` | DETECTED ONLY | Config read verified: 520-byte report, effect=1 (rainbow) parsed. Presence is detected. | Writing colours: not implemented (it writes EEPROM). The write test will be done with Musa01 present; until then select is disabled, reason "write test pending". DPI/buttons/profile will never be touched. | 2026-12-13 |
+| Bloody MS68 — keyboard | USB HID `1956:BA11` | UNSUPPORTED | Presence is detected; no command is ever sent (refusal verified by unit test). | Protocol is not documented. The KeyDominator capture plan is in `docs/keyboard-ms68-capture-plan.md`; capture with Musa01 present, half a day or more, outcome not guaranteed. It stays unsupported until then. | 2026-12-13 |
+| G.Skill Trident Z5 Neo RGB DDR5 2x16GB 6000MHz (`F5-6000J3636F16G`) — RAM | SMBus (no VID/PID) | DETECTED ONLY | Only the record exists, with Musa01's restriction noted. RAM is out of scope and not shown in the UI. The detection engine never probes SMBus records (unit test). Select is disabled in code; it does not open via profile or Select All. | Everything remains — and stays that way until Musa01 himself says otherwise: no RAM test, no SMBus write, no PawnIO, no admin service. | 2026-12-13 |
 
 ## Identification records by driver family (494)
 
@@ -149,7 +149,7 @@ as no-RGB where applicable, for completeness. An entry becomes a
 database record only after per-model research; it becomes supported
 only after a real hardware test.
 
-## Phase 3 backend registry (2026-12-12)
+## Phase 3 backend registry (2026-12-13)
 
 All brands now sit behind one modular backend registry
 (`cpp/include/urgb/backend_registry.hpp`, full table and SDK

@@ -1,6 +1,6 @@
 # N/RGB Installer — How to Build
 
-Owner: Musa01. Current version: 0.13.0 (see the root `VERSION` file,
+Owner: Musa01. Current version: 0.14.0 (see the root `VERSION` file,
 the single source of truth for the version).
 
 There are two installer scripts. They package **the same files the
@@ -43,7 +43,7 @@ fails, which is intentional:
 - `dist\windows\NRGB.exe`, `dist\windows\NRGB-core.exe`
 - `data\device-database.json`, `data\research-catalog.json`
 - `docs\USER-MANUAL.md`, `docs\KNOWN-LIMITATIONS.md`,
-  `docs\RELEASE-NOTES-v0.13.0.md` (version in the name; a version
+  `docs\RELEASE-NOTES-v0.14.0.md` (version in the name; a version
   bump without matching release notes fails the build on purpose)
 - `LICENSE`, `VERSION`, `CHANGELOG.md`
 - `assets\nrgb.ico`, `assets\wizard.bmp`, `assets\header.bmp`
@@ -70,7 +70,7 @@ cd installer
 
 A **Windows Defender scan is mandatory** — the installer is not
 given to anyone until the scan passes. Also state the honest
-status when sharing: v0.13.0 is a test build, hardware colour
+status when sharing: v0.14.0 is a test build, hardware colour
 control is implemented and software/simulation-tested but not yet
 visually verified on real hardware, and no PC hardware test has
 been done for this build (see `docs/KNOWN-LIMITATIONS.md`).

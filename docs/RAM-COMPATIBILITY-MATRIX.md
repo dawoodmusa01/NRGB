@@ -1,4 +1,4 @@
-# RGB RAM compatibility matrix (v0.13.0)
+# RGB RAM compatibility matrix (v0.14.0)
 
 Detection is real: N/RGB reads SMBIOS Type 17 memory-device records
 (manufacturer, part number, capacity, locator) on Windows. No admin
