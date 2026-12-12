@@ -44,6 +44,18 @@ public:
                 return &d;
         return nullptr;
     }
+    // Exact collection match. Some controllers expose several collections
+    // on one usage page; picking the first can silently send lighting
+    // reports to a collection that ignores them.
+    const HidDeviceInfo* findUsage(uint16_t vid, uint16_t pid,
+                                   uint16_t usagePage, uint16_t usage) {
+        cache_ = enumerate();
+        for (const auto& d : cache_)
+            if (d.vid == vid && d.pid == pid && d.usagePage == usagePage &&
+                d.usage == usage)
+                return &d;
+        return nullptr;
+    }
 private:
     std::vector<HidDeviceInfo> cache_;
 };

@@ -3,10 +3,16 @@
 // haath lagane wala koi function hai hi nahi (yeh bhi jaancha gaya hai
 // ke catalogue sirf pehchan hai aur running-only conflict nahi banta).
 #include "urgb/conflict.hpp"
+#include "urgb/detection.hpp"
+#include "urgb/device_database.hpp"
 #include "urgb/effects_engine.hpp"
+#include "urgb/peripheral_drivers.hpp"
 #include "urgb/safety.hpp"
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <set>
 
 static int failures = 0, passes = 0;
 #define CHECK(cond, name) do { \
@@ -435,6 +441,277 @@ int main() {
         std::string line = log.format(log.entries().back());
         CHECK(line.find("blind-smbus") != std::string::npos &&
               line.find("dev-1") != std::string::npos, "error log line saaf");
+    }
+
+    // --- Device database / catalog / driver skeletons (2026-12-12) ---
+    // Sainkadon entries pehchan ke liye hain, command ke liye nahi:
+    // supported dawa sirf verified AURA 19AF ka hai, baaki sab
+    // DETECTED ONLY / UNSUPPORTED / UNKNOWN, aur har skeleton driver
+    // apply par saaf error deta hai, transport ko haath nahi lagata.
+    {
+        namespace fs = std::filesystem;
+        auto findData = [](const char* name) {
+            for (const char* dir : {"data", "../data", "../../data",
+                                    "../../../data"}) {
+                fs::path p = fs::path(dir) / name;
+                if (fs::exists(p)) return p;
+            }
+            return fs::path("data") / name;
+        };
+        struct CountingTransport : IHidTransport {
+            std::vector<HidDeviceInfo> devices;
+            int opens = 0;
+            std::vector<HidDeviceInfo> enumerate() override { return devices; }
+            std::unique_ptr<IHidSession> open(const HidDeviceInfo&,
+                                              std::string& error) override {
+                ++opens;
+                error = "mock: open band hai, skeleton ko kholna hi nahi chahiye";
+                return nullptr;
+            }
+        };
+        std::string err;
+        DeviceDatabase db;
+        CHECK(db.load(findData("device-database.json"), err),
+              "device database load (verified + identification tiers)");
+        CHECK(db.devices().size() == 4,
+              "verified records sirf 4 (owner ke PC ke)");
+        CHECK(db.identificationRecords().size() >= 400,
+              "identification records sainkadon (400+)");
+        CHECK(db.supportedRecordCount() == 1,
+              "supported dawa sirf ek: verified AURA 19AF");
+        bool onlyAuraSupported = true, identNeverSupported = true,
+             ramAlwaysDetectedOnly = true;
+        for (const auto& d : db.devices())
+            if (mayReceiveCommands(d.status) &&
+                !(d.vid == 0x0B05 && d.pid == 0x19AF))
+                onlyAuraSupported = false;
+        int exactModels = 0, vendorFamilies = 0, ramRecords = 0;
+        std::set<std::string> identFamilies;
+        for (const auto& r : db.identificationRecords()) {
+            if (mayReceiveCommands(r.device.status)) identNeverSupported = false;
+            if (r.isRam()) {
+                ++ramRecords;
+                if (r.device.status != CompatibilityStatus::DetectedOnly ||
+                    r.device.connection != "smbus")
+                    ramAlwaysDetectedOnly = false;
+            } else if (r.vendorFamilyOnly()) ++vendorFamilies;
+            else ++exactModels;
+            identFamilies.insert(r.driverFamily);
+        }
+        CHECK(onlyAuraSupported, "19AF ke ilawa koi supported nahi");
+        CHECK(identNeverSupported,
+              "identification record kabhi supported nahi");
+        CHECK(exactModels >= 400 && vendorFamilies >= 30 && ramRecords >= 10,
+              "exact model + vendor-family + RAM records ki ginati");
+        CHECK(ramAlwaysDetectedOnly,
+              "RAM records hamesha DETECTED ONLY, SMBus, screen se bahar");
+
+        // Research catalog: sainkadon entries, sab UNKNOWN.
+        std::vector<ResearchEntry> catalog;
+        CHECK(loadResearchCatalog(findData("research-catalog.json"), catalog, err),
+              "research catalog load");
+        CHECK(catalog.size() >= 350, "research catalog sainkadon entries (350+)");
+        std::set<std::string> brands;
+        bool allUnknown = true, allComplete = true;
+        for (const auto& e : catalog) {
+            brands.insert(e.manufacturer);
+            if (e.status != CompatibilityStatus::UnknownHardware) allUnknown = false;
+            if (e.ecosystem.empty() || e.connection.empty() ||
+                e.researchNote.empty() || e.categories.empty())
+                allComplete = false;
+        }
+        CHECK(allUnknown, "catalog ki har entry UNKNOWN HARDWARE");
+        CHECK(brands.size() >= 120, "catalog mein 120+ manufacturers");
+        CHECK(allComplete,
+              "har entry: ecosystem/categories/connection/research note");
+
+        // Pehchan ki haden: verified > exact > vendor-family > unknown.
+        auto idAura = db.identify(0x0B05, 0x19AF);
+        CHECK(idAura.kind == IdentificationKind::VerifiedRecord &&
+                  idAura.mayReceiveCommands(),
+              "19AF verified, command ki ijazat sirf isay");
+        auto idMsi = db.identify(0x1462, 0x7D75);
+        CHECK(idMsi.kind == IdentificationKind::ExactModel &&
+                  !idMsi.mayReceiveCommands() &&
+                  idMsi.identification->device.manufacturer == "MSI",
+              "MSI exact model pehchana gaya, command nahi");
+        auto idFamily = db.identify(0x1532, 0xFFFF);
+        CHECK(idFamily.kind == IdentificationKind::VendorFamilyOnly &&
+                  !idFamily.mayReceiveCommands(),
+              "anjaan Razer PID: sirf maker pakka, model ka andaza nahi");
+        auto idUnknown = db.identify(0x1234, 0x5678);
+        CHECK(idUnknown.kind == IdentificationKind::Unknown &&
+                  !idUnknown.mayReceiveCommands(),
+              "bilkul anjaan hardware UNKNOWN, command kabhi nahi");
+
+        // Jhooti supported claim file se bhi nahi chalti.
+        {
+            fs::path dir = fs::temp_directory_path() / "nrgb-db-test";
+            fs::create_directories(dir);
+            fs::path f = dir / "db.json";
+            {
+                std::ofstream out(f);
+                out << R"({"devices":[{"id":"fake","manufacturer":"X","model":"Y",)"
+                       R"("category":"motherboard","connection":"usb-hid",)"
+                       R"("vid":"0x1462","pid":"0x7D75","effects":["static"],)"
+                       R"("driverVersion":"x1","status":"FULLY SUPPORTED"}],)"
+                       R"("identificationRecords":[{"id":"fake2","manufacturer":"X",)"
+                       R"("model":"Z","category":"ram","connection":"smbus",)"
+                       R"("vid":"0x0000","pid":"0x0000","status":"FULLY SUPPORTED",)"
+                       R"("driverFamily":"ram-smbus-out-of-scope"}]})";
+            }
+            DeviceDatabase fakeDb;
+            CHECK(fakeDb.load(f, err) && fakeDb.supportedRecordCount() == 0 &&
+                      fakeDb.identificationRecords().size() == 1 &&
+                      fakeDb.identificationRecords()[0].device.status ==
+                          CompatibilityStatus::DetectedOnly,
+                  "jhooti supported claim load par downgrade (device + RAM)");
+            fs::remove_all(dir);
+        }
+
+        // Driver family catalog data file se milta hai.
+        CHECK(driverFamilyCatalog().size() >= 35,
+              "driver family skeletons 35+ families");
+        bool descriptorsHonest = true, exactIdsInDb = true;
+        for (const auto& fam : driverFamilyCatalog()) {
+            if (fam.protocolVerified || fam.zonesKnown || fam.modesKnown ||
+                fam.directModeKnown)
+                descriptorsHonest = false;
+            if (db.identificationCountForFamily(fam.familyId) == 0)
+                descriptorsHonest = false;
+            for (const auto& id : fam.exactIds) {
+                const auto* r = db.findIdentification(id.first, id.second);
+                if (!r || r->driverFamily != fam.familyId) exactIdsInDb = false;
+            }
+        }
+        CHECK(descriptorsHonest,
+              "koi family protocol-verified nahi, har family ke records hain");
+        CHECK(exactIdsInDb,
+              "skeleton exact IDs identification records se milte hain");
+        bool everyIdentFamilyHasDriver = true;
+        for (const auto& famId : identFamilies)
+            if (famId != "ram-smbus-out-of-scope" && !findDriverFamily(famId))
+                everyIdentFamilyHasDriver = false;
+        CHECK(everyIdentFamilyHasDriver,
+              "har identification family ka skeleton driver hai (RAM ke ilawa)");
+
+        // Har skeleton: probe sirf exact pehchan, apply/restore error,
+        // transport kabhi khulta nahi (opens == 0).
+        auto transport = std::make_shared<CountingTransport>();
+        auto skeletons = makeSkeletonDrivers(transport);
+        CHECK(skeletons.size() == driverFamilyCatalog().size(),
+              "registry: har family ka ek skeleton driver");
+        bool allRefuse = true, probeExactOnly = true;
+        for (size_t i = 0; i < skeletons.size(); ++i) {
+            const auto& fam = driverFamilyCatalog()[i];
+            DeviceRecord rec;
+            rec.id = "test-" + fam.familyId;
+            rec.manufacturer = fam.manufacturer;
+            rec.category = fam.categories.empty() ? "unknown" : fam.categories[0];
+            rec.connection = "usb-hid";
+            rec.status = CompatibilityStatus::DetectedOnly;
+            if (!fam.exactIds.empty()) {
+                rec.vid = fam.exactIds[0].first;
+                rec.pid = fam.exactIds[0].second;
+                if (!skeletons[i]->probe(rec, err)) probeExactOnly = false;
+            } else {
+                rec.vid = fam.vendorIds.empty() ? 0x1234 : fam.vendorIds[0];
+                rec.pid = 0x9999;
+                if (skeletons[i]->probe(rec, err)) probeExactOnly = false;
+            }
+            std::string applyErr, restoreErr;
+            if (skeletons[i]->apply(rec, EffectSettings{}, applyErr) ||
+                applyErr.empty())
+                allRefuse = false;
+            if (skeletons[i]->restore(rec, restoreErr) || restoreErr.empty())
+                allRefuse = false;
+            // Supported/RAM record skeleton kabhi claim nahi karta.
+            DeviceRecord ram = rec;
+            ram.category = "ram";
+            ram.connection = "smbus";
+            if (skeletons[i]->probe(ram, err)) probeExactOnly = false;
+        }
+        CHECK(probeExactOnly,
+              "skeleton probe sirf exact pehchan par haan, RAM par kabhi nahi");
+        CHECK(allRefuse, "har skeleton apply/restore par saaf error deta hai");
+        CHECK(transport->opens == 0,
+              "skeleton drivers transport kholte hi nahi, command zero");
+        // Aura skeleton verified 19AF ko claim nahi karta (do driver
+        // ek device ke dawedar kabhi nahi).
+        AsusAuraFamilyDriver auraSkeleton(transport);
+        const DeviceRecord* aura = db.findById("asus-aura-0b05-19af");
+        CHECK(aura && !auraSkeleton.probe(*aura, err),
+              "Aura skeleton 19AF claim nahi karta, woh real driver ka hai");
+        MsiMysticDriver msiSkeleton(transport);
+        CHECK(msiSkeleton.name() == "msi-mystic-light" &&
+                  !msiSkeleton.descriptor().protocolVerified,
+              "named skeleton: MSI Mystic, protocol unverified saaf");
+
+
+        // Detector registry: exact pehchan ek family, anjaan koi nahi,
+        // verified 19AF skeleton ka dawa nahi.
+        {
+            DetectorRegistry registry(driverFamilyCatalog());
+            const auto* msiFam = registry.unambiguousFamily(0x1462, 0x7D75);
+            CHECK(msiFam && msiFam->familyId == "msi-mystic-light",
+                  "registry: MSI exact ID ek hi family");
+            CHECK(registry.matchCandidates(0x0B05, 0x19AF).empty(),
+                  "registry: verified 19AF skeleton claim nahi karta");
+            CHECK(registry.matchCandidates(0x1234, 0x5678).empty() &&
+                      !registry.unambiguousFamily(0x1234, 0x5678),
+                  "registry: anjaan hardware ka koi dawedar nahi");
+            const auto* corsairFam =
+                registry.unambiguousFamily(0x1B1C, 0x1B13);
+            CHECK(corsairFam && corsairFam->familyId == "corsair-icue" &&
+                      corsairFam->transport == FamilyTransportKind::UsbHid,
+                  "registry: Corsair K70 exact pehchan, USB HID transport");
+            CHECK(std::string(toString(FamilyTransportKind::Smbus)).find("band") !=
+                      std::string::npos,
+                  "transport: SMBus band saaf likha hai");
+        }
+
+        // Detection: exact naam ke saath, vendor-family UNKNOWN maker
+        // ke saath, anjaan UNKNOWN, RAM screen par nahi.
+        transport->devices = {
+            {"mock-msi", 0x1462, 0x7D75, 0xFF00, 0, 64, 64, 64},
+            {"mock-razer-unknown-pid", 0x1532, 0xFFFF, 0xFF00, 0, 64, 64, 64},
+            {"mock-unknown", 0x1234, 0x5678, 0xFF00, 0, 64, 64, 64},
+        };
+        DetectionEngine detection(db, transport);
+        auto result = detection.scan();
+        bool msiNamed = false, razerUnknownNamed = false, unknownPlain = false,
+             ramOnScreen = false, anyNewCommandable = false;
+        for (const auto& d : result.devices) {
+            if (d.vid == 0x1462 && d.pid == 0x7D75)
+                msiNamed = d.present &&
+                           d.status == CompatibilityStatus::DetectedOnly &&
+                           d.manufacturer == "MSI";
+            if (d.vid == 0x1532)
+                razerUnknownNamed =
+                    d.present &&
+                    d.status == CompatibilityStatus::UnknownHardware &&
+                    d.manufacturer == "Razer";
+            if (d.vid == 0x1234)
+                unknownPlain =
+                    d.present &&
+                    d.status == CompatibilityStatus::UnknownHardware &&
+                    d.manufacturer == "Unknown";
+            if (d.category == "ram" && d.id.rfind("ram-", 0) == 0)
+                ramOnScreen = true;
+            if (d.present && mayReceiveCommands(d.status) &&
+                d.id != "asus-aura-0b05-19af")
+                anyNewCommandable = true;
+        }
+        CHECK(msiNamed, "detection: MSI exact model naam ke saath DETECTED ONLY");
+        CHECK(razerUnknownNamed,
+              "detection: vendor-family UNKNOWN, maker ka naam saath");
+        CHECK(unknownPlain, "detection: anjaan UNKNOWN HARDWARE");
+        CHECK(!ramOnScreen, "detection: RAM identification records screen par nahi");
+        CHECK(!anyNewCommandable,
+              "detection: present finds mein koi commandable nahi (19AF ke ilawa)");
+        CHECK(result.exactIdentified == 1 && result.vendorFamilyOnly == 1 &&
+                  result.unknown == 1,
+              "detection ginati: exact/vendor-family/unknown alag alag");
     }
 
     std::printf("\n%d passed, %d failed\n", passes, failures);

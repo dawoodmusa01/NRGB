@@ -1,0 +1,16 @@
+NRGB Windows x64 build
+
+This source package was checked in a Linux build environment. It cannot produce a genuine Windows .exe there. Use a Windows 10/11 x64 PC with:
+- Visual Studio 2022, Desktop development with C++ (MSVC x64)
+- CMake 3.20 or newer
+- Qt 6 Widgets, MSVC 2022 64-bit kit
+
+Steps:
+1. Extract the ZIP.
+2. Open "x64 Native Tools Command Prompt for VS 2022".
+3. cd to the extracted NRGB folder.
+4. Run build_windows_release.bat
+
+The script configures the Qt UI target, builds Release, runs all CTest tests, then deploys Qt runtime DLLs/plugins. Output is release\NRGB\NRGB.exe plus required runtime files. Do not distribute the EXE alone.
+
+Important: v0.9.0 is a test build. Real RGB hardware control is not verified; many device categories are detection-only or unsupported. MSI conflict safe-mode logic is covered by unit tests, not yet validated against a physical MSI Mystic Light system.

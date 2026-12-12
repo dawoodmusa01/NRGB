@@ -7,12 +7,32 @@
 
 namespace urgb {
 
-// ASUS AURA LED Controller (USB HID 0B05:19AF, usage page 0xFF72),
-// motherboard onboard RGB + multiple 5V ARGB headers as separate
-// channels. Protocol knowledge comes from the verified Python prototype
-// (firmware AULA3-AR32-0309 probe); this C++ driver is a fresh
-// implementation. Hardware effects only: writes happen on Apply, there
-// is no polling and no software streaming.
+// ASUS AURA LED Controller (USB HID 0B05:19AF, usage page 0xFF72,
+// usage 0x00A1), motherboard onboard RGB + multiple 5V ARGB headers as
+// separate channels. This is a fresh implementation from published
+// protocol facts (no third-party code copied): 65-byte EC reports,
+// EC35 effect/direct mode select, EC36 effect colour, EC3F 0x55
+// save-to-board-memory, EC40 direct per-LED frames in 20-LED chunks
+// with apply bit 0x10 (1<<4) on the last packet of a channel; the
+// start-LED offset is its own byte (packet byte 3). Effect mode is
+// selected per channel TYPE, not per header: fixed/onboard = 0,
+// addressable headers = 1 (0 only when the board has no fixed
+// lights). Which header an effect colour belongs to is chosen by
+// the EC36 mask bit (Header i = bit i-1, colour stored in that same
+// slot). EC36 is sent only when the selected mode supports colour;
+// colourless modes (rainbow, spectrum, ...) get EC35 alone. Direct
+// channels are per header: Header i = i-1 and onboard = 4. Static
+// is a firmware effect (mode 0x01 + EC36 colour), never a direct
+// frame; direct (0xFF + EC40) is only for per-LED streaming and
+// sticks until another mode is selected. EC3F 0x55 preserves the
+// current state in board memory across power-off; it is NOT an
+// apply/commit step, and sending it on every apply would wear the
+// board flash, so ordinary apply/restore never send it -- only the
+// explicit saveToBoard() API does. Brightness is applied by scaling
+// the colour before sending. Speed has no verified byte on this
+// controller, so it is never sent blind; firmware effects run at
+// controller speed. Writes happen on Apply; there is no polling
+// and no software streaming.
 //
 // Honest limits:
 // - The controller reports how many ARGB headers exist, not whether a
@@ -43,18 +63,43 @@ struct AuraProbeResult {
     bool present = false;
     bool discovered = false;      // config table parsed successfully
     std::string firmware;
-    int argbChannels = 0;         // 0 = detect nahi hua; fixed ginati kabhi nahi
-    int mainboardLeds = 0;        // 0 = detect nahi hua
+    int argbChannels = 0;         // config table byte 0x02; 0 = unknown
+    int mainboardLeds = 0;        // config table byte 0x1B; 0 = unknown
+    int rgbHeaders = 0;           // config table byte 0x1D (12V headers)
+    // Per-ARGB-header rows in the config table (6 bytes each, first
+    // row at table offset 6): row byte 0 is the header ceiling/max
+    // (0x78 = 120 on the B850 board), row byte 1 is the LED count
+    // currently configured on the controller (0x3C = 60 there).
+    // Firmware-effect length comes from that controller config; the
+    // user's resize setting (saved in the app) only changes direct
+    // frame length, because no verified packet exists to push a new
+    // count to the controller for firmware effects. 0 = unknown /
+    // implausible row value, never a guessed count.
+    std::vector<int> headerMaxLeds;         // row byte 0: ceiling
+    std::vector<int> headerConfiguredLeds;  // row byte 1: configured
     std::vector<uint8_t> configTable;  // raw, kept for later inspection
 };
 
 // Pure packet builders (65-byte reports, report ID 0xEC). Unit-testable
 // without hardware; they prove packet shape, never compatibility.
 std::vector<uint8_t> auraPacket(std::initializer_list<uint8_t> bytes);
-std::vector<uint8_t> auraArgbPacket(int channelIndex, uint8_t mode, RgbColor color);
-std::vector<uint8_t> auraOnboardModePacket(uint8_t mode);
-std::vector<uint8_t> auraOnboardColorPacket(int ledCount, RgbColor color);
-std::vector<uint8_t> auraApplyPacket();
+// EC35: select a firmware effect (or 0xFF direct) on an effect channel.
+std::vector<uint8_t> auraModePacket(int effectChannel, uint8_t mode);
+// EC36: effect colour with a 16-bit light mask; colours start at byte 5.
+std::vector<uint8_t> auraEffectColorPacket(uint16_t mask, RgbColor color);
+// EC40: one solid-colour direct frame, chunked at 20 LEDs per packet.
+// Byte 2 = direct channel | apply bit 0x10 on the final packet only;
+// byte 3 = start LED, byte 4 = LED count in this packet. Empty when
+// inputs are invalid.
+std::vector<std::vector<uint8_t>> auraDirectPackets(int directChannel,
+                                                    int ledCount,
+                                                    RgbColor color);
+// EC3F 55: save current state to board memory. Explicit save only.
+std::vector<uint8_t> auraSavePacket();
+bool auraAr32Firmware(const std::string& firmware);
+// Channel numbering for a zone key ("onboard", "argb1", ...); -1 invalid.
+int auraEffectChannel(const AuraProbeResult& probe, const std::string& key);
+int auraDirectChannel(const std::string& key);
 RgbColor scaleBrightness(RgbColor color, int brightnessPercent);
 bool parseAuraFirmware(const std::vector<uint8_t>& response, std::string& firmware);
 bool parseAuraConfigTable(const std::vector<uint8_t>& response, AuraProbeResult& out);
@@ -64,6 +109,8 @@ public:
     static constexpr uint16_t kVid = 0x0B05;
     static constexpr uint16_t kPid = 0x19AF;
     static constexpr uint16_t kUsagePage = 0xFF72;
+    static constexpr uint16_t kUsage = 0x00A1;  // 19AF lighting collection
+    static constexpr int kArgbDirectLeds = 120; // per-header frame length
 
     explicit AuraDriver(std::shared_ptr<IHidTransport> transport)
         : transport_(std::move(transport)) {}
@@ -74,6 +121,10 @@ public:
     bool apply(const DeviceRecord& device, const EffectSettings& settings,
                std::string& error) override;
     bool restore(const DeviceRecord& device, std::string& error) override;
+    // Explicit user action only: EC3F 0x55, preserve the current
+    // lighting state in board memory across power-off. Ordinary
+    // apply/restore never send this (flash wear).
+    bool saveToBoard(const DeviceRecord& device, std::string& error);
 
     // Read-only hardware probe (firmware + config table). Safe: no writes
     // to lighting state, only the two documented query reports.
@@ -82,6 +133,16 @@ public:
     // Probe result adopt karo (probeHardware ke baad, ya unit test mein).
     void adoptProbeResult(AuraProbeResult probe) { probe_ = std::move(probe); }
     std::vector<AuraChannel> channels() const;
+
+    // Resize: user-set LED count per ARGB header (the board cannot
+    // read strip length), saved as an app setting. 1..header ceiling
+    // (headerMaxLeds). Direct/streaming frames use this count;
+    // firmware effects keep the controller-configured length
+    // (headerConfiguredLeds) -- no verified resize packet exists, so
+    // none is invented. Before any resize, headerLedCount() mirrors
+    // the configured count, falling back to the ceiling.
+    bool setHeaderLedCount(const std::string& key, int count);
+    int headerLedCount(const std::string& key) const;
 
     // Channel selection: only selected channels are ever written.
     void setSelectedChannels(std::set<std::string> keys) { selected_ = std::move(keys); }
@@ -92,6 +153,7 @@ private:
     std::shared_ptr<IHidTransport> transport_;
     AuraProbeResult probe_;
     std::set<std::string> selected_{"onboard"};
+    std::vector<int> headerLedCounts_;  // resize values, per header
 };
 
 } // namespace urgb

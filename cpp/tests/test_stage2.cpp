@@ -82,16 +82,27 @@ static DeviceRecord auraRecord() {
 int main(int argc, char** argv) {
     std::string err;
 
-    // AURA packet shape (65-byte reports, report ID 0xEC)
-    auto argb = auraArgbPacket(1, 0x01, {255, 0, 128});
-    CHECK(argb.size() == 65 && argb[0] == 0xEC && argb[1] == 0x3B &&
-          argb[2] == 1 && argb[4] == 0x01 && argb[5] == 255 && argb[7] == 128,
-          "aura argb packet shape");
-    auto onboard = auraOnboardColorPacket(3, {10, 20, 30});
-    CHECK(onboard[1] == 0x36 && onboard[2] == 0 && onboard[3] == 0x07 &&
-          onboard[5] == 10 && onboard[11] == 10, "aura onboard color packet");
+    // AURA packet shape (65-byte reports, report ID 0xEC): EC35 mode
+    // select, EC40 direct frames (20 LEDs/packet, apply bit 0x10 on
+    // the last packet only, start LED in its own byte 3).
+    auto modePkt = auraModePacket(0, 0xFF);
+    CHECK(modePkt.size() == 65 && modePkt[0] == 0xEC && modePkt[1] == 0x35 &&
+          modePkt[2] == 0 && modePkt[5] == 0xFF, "aura direct mode packet");
+    auto direct = auraDirectPackets(0, 120, {255, 0, 0});
+    CHECK(direct.size() == 6 && direct[0][1] == 0x40 && direct[0][2] == 0 &&
+          direct[0][3] == 0 && direct[0][4] == 20 && direct[0][5] == 255 &&
+          direct[1][2] == 0 && direct[1][3] == 20 &&
+          direct[5][2] == 0x10 && direct[5][3] == 100 && direct[5][4] == 20,
+          "aura direct frame chunks with apply 0x10 on last packet");
+    CHECK(auraDirectPackets(9, 120, {255, 0, 0}).empty() &&
+          auraDirectPackets(0, 0, {255, 0, 0}).empty(),
+          "aura direct frame refuses invalid channel/count");
+    auto effectColor = auraEffectColorPacket(0x0007, {10, 20, 30});
+    CHECK(effectColor[1] == 0x36 && effectColor[2] == 0 &&
+          effectColor[3] == 0x07 && effectColor[5] == 10 &&
+          effectColor[11] == 10, "aura effect colour packet");
     CHECK(scaleBrightness({200, 100, 50}, 50).r == 100, "brightness scaling");
-    CHECK(auraEffects().size() == 15 && findAuraEffect("rainbow") &&
+    CHECK(auraEffects().size() == 16 && findAuraEffect("rainbow") &&
           !findAuraEffect("meteor"), "aura effect table honest");
     bool anyTested = false;
     for (const auto& e : auraEffects()) anyTested = anyTested || e.tested;
@@ -104,13 +115,30 @@ int main(int argc, char** argv) {
     for (int i = 0; fwText[i]; ++i) fw[2 + i] = (uint8_t)fwText[i];
     std::string firmware;
     CHECK(parseAuraFirmware(fw, firmware) && firmware == fwText, "firmware parse");
+    // Asal B850 (19AF) config table, row by row. Byte 0x02 = 3 ARGB
+    // headers, byte 0x03 = 1 RGB header, byte 0x1B = 0 mainboard
+    // LEDs. Har header row 78 3C ...: byte0 = ceiling 120,
+    // byte1 = configured 60 (byte0 configured count nahi hai).
     std::vector<uint8_t> cfg(65, 0);
-    cfg[0] = 0xEC; cfg[1] = 0x30; cfg[4 + 0x02] = 3; cfg[4 + 0x1C] = 3;
+    cfg[0] = 0xEC; cfg[1] = 0x30;
+    const uint8_t b850Table[] = {
+        0x1E, 0x9F, 0x03, 0x01, 0x00, 0x00,
+        0x78, 0x3C, 0x00, 0x01, 0x00, 0x00,
+        0x78, 0x3C, 0x00, 0x01, 0x00, 0x00,
+        0x78, 0x3C, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x03, 0x03,
+        0x01, 0xF4, 0x00, 0x00, 0x00, 0x00,
+    };
+    for (size_t i = 0; i < sizeof(b850Table); ++i) cfg[4 + i] = b850Table[i];
     AuraProbeResult probe;
     CHECK(parseAuraConfigTable(cfg, probe) && probe.discovered &&
-          probe.argbChannels == 3 && probe.mainboardLeds == 3, "config table parse");
+          probe.argbChannels == 3 && probe.rgbHeaders == 1 &&
+          probe.mainboardLeds == 0 &&
+          probe.headerMaxLeds == std::vector<int>({120, 120, 120}) &&
+          probe.headerConfiguredLeds == std::vector<int>({60, 60, 60}),
+          "B850 config table parse: max 120, configured 60");
     std::vector<uint8_t> badCfg(65, 0);
-    badCfg[0] = 0xEC; badCfg[1] = 0x30; badCfg[4 + 0x02] = 99;
+    badCfg[0] = 0xEC; badCfg[1] = 0x30; badCfg[4] = 0x1E; badCfg[5] = 0x9F; badCfg[4 + 0x02] = 99;
     AuraProbeResult badProbe;
     CHECK(!parseAuraConfigTable(badCfg, badProbe) && badProbe.argbChannels == 0,
           "implausible channel count rejected, ginati unknown rehti hai");
@@ -118,7 +146,7 @@ int main(int argc, char** argv) {
     // Mock transport with AURA + mouse + keyboard + one unknown device
     auto transport = std::make_shared<MockTransport>();
     transport->devices = {
-        {"mock-aura", 0x0B05, 0x19AF, 0xFF72, 0, 65, 65, 0},
+        {"mock-aura", 0x0B05, 0x19AF, 0xFF72, 0x00A1, 65, 65, 0},
         {"mock-mouse-ctrl", 0x258A, 0x0036, 0xFF00, 0, 0, 0, 6},
         {"mock-mouse-data", 0x258A, 0x0036, 0xFF00, 0, 0, 0, 520},
         {"mock-kbd", 0x1956, 0xBA11, 0x0001, 6, 8, 0, 0},
@@ -132,18 +160,91 @@ int main(int argc, char** argv) {
     CHECK(!aura.probe(stranger, err), "aura refuses unknown hardware");
     CHECK(aura.channels().size() == 1,
           "probe se pehle koi header nahi dikhta, fixed ginati nahi");
+    probe.firmware = "AULA3-AR32-0309";
     aura.adoptProbeResult(probe);  // config table se 3 headers detect hue
+    CHECK(auraEffectChannel(probe, "argb1") == 1 &&
+          auraEffectChannel(probe, "argb3") == 1 &&
+          auraEffectChannel(probe, "onboard") == 0 &&
+          auraDirectChannel("argb1") == 0 && auraDirectChannel("onboard") == 4,
+          "effect channel is per type, direct channels per header");
     aura.setSelectedChannels({"argb2"});
     EffectSettings settings; settings.effect = "static"; settings.color = {255, 0, 0};
     transport->session->writes.clear();
     CHECK(aura.apply(auraRecord(), settings, err), "aura apply selected header");
-    int argbWrites = 0; bool wrongChannel = false; bool onboardWritten = false;
-    for (const auto& w : transport->session->writes) {
-        if (w[1] == 0x3B) { ++argbWrites; if (w[2] != 1) wrongChannel = true; }
-        if (w[1] == 0x35 || w[1] == 0x36) onboardWritten = true;
+    // Static red on Header 2 is a firmware effect: EC35 addressable
+    // type channel 1 mode 0x01, EC36 mask bit1 with red in slot 1.
+    // No direct frame, no other header touched, and no EC3F: that is
+    // the explicit board-memory save, never part of ordinary apply.
+    {
+        auto& w = transport->session->writes;
+        CHECK(w.size() == 2 && w[0][1] == 0x35 && w[0][2] == 1 &&
+              w[0][5] == 0x01 && w[1][1] == 0x36 && w[1][2] == 0 &&
+              w[1][3] == 0x02 && w[1][8] == 255 && w[1][5] == 0,
+              "static uses firmware effect + mask slot, no EC3F save");
     }
-    CHECK(argbWrites == 1 && !wrongChannel && !onboardWritten,
-          "only selected ARGB header written, others untouched");
+    // Resize: direct frames follow the user-set LED count. Resize se
+    // pehle count controller-configured 60 ko mirror karta hai;
+    // ceiling headerMaxLeds = 120 hai.
+    CHECK(aura.headerLedCount("argb1") == 60 &&
+          aura.setHeaderLedCount("argb1", 30) &&
+          aura.headerLedCount("argb1") == 30 &&
+          aura.headerLedCount("argb2") == 60 &&
+          !aura.setHeaderLedCount("argb1", 121) &&
+          !aura.setHeaderLedCount("argb9", 30),
+          "header resize within ceiling only");
+    aura.setSelectedChannels({"argb1"});
+    settings.effect = "direct";
+    transport->session->writes.clear();
+    CHECK(aura.apply(auraRecord(), settings, err), "direct applies");
+    {
+        auto& w = transport->session->writes;
+        int directWrites = 0;
+        for (auto& pkt : w) if (pkt[1] == 0x40) ++directWrites;
+        CHECK(w.size() == 3 && w[0][1] == 0x35 && w[0][2] == 1 &&
+              w[0][5] == 0xFF && directWrites == 2 &&
+              w[1][2] == 0 && w[1][3] == 0 && w[1][4] == 20 &&
+              w[2][2] == 0x10 && w[2][3] == 20 && w[2][4] == 10,
+              "direct mode select then resized frames, apply 0x10 last");
+    }
+
+    // Leaving static/direct must select the controller's moving rainbow
+    // firmware effect. Addressable type is effect channel 1 (board has
+    // an RGB header), mode 0x05. Rainbow is colourless: EC35 alone --
+    // no EC36 colour, no EC40 frame, no EC3F board-memory save.
+    aura.setSelectedChannels({"argb1"});
+    settings.effect = "rainbow";
+    transport->session->writes.clear();
+    CHECK(aura.apply(auraRecord(), settings, err),
+          "aura rainbow effect applies to Header 1");
+    {
+        auto& w = transport->session->writes;
+        CHECK(w.size() == 1 && w[0][1] == 0x35 && w[0][2] == 1 &&
+              w[0][5] == 0x05,
+              "rainbow sends EC35 only, no EC36, no EC3F");
+    }
+
+    // Restore: rainbow on both channel types, EC35 only. Never a
+    // static direct frame, never EC36/EC3F.
+    transport->session->writes.clear();
+    CHECK(aura.restore(auraRecord(), err), "aura restore applies");
+    {
+        auto& w = transport->session->writes;
+        CHECK(w.size() == 2 && w[0][1] == 0x35 && w[0][2] == 0 &&
+              w[0][5] == 0x05 && w[1][1] == 0x35 && w[1][2] == 1 &&
+              w[1][5] == 0x05,
+              "restore sends rainbow EC35 to both types only");
+    }
+
+    // EC3F 0x55 sirf explicit saveToBoard() se jata hai, ek packet.
+    transport->session->writes.clear();
+    CHECK(aura.saveToBoard(auraRecord(), err), "explicit save to board");
+    {
+        auto& w = transport->session->writes;
+        CHECK(w.size() == 1 && w[0][0] == 0xEC && w[0][1] == 0x3F &&
+              w[0][2] == 0x55,
+              "saveToBoard sends exactly one EC3F 55");
+    }
+
     settings.effect = "meteor";
     CHECK(!aura.apply(auraRecord(), settings, err), "unverified effect refused");
     auto channels = aura.channels();

@@ -23,6 +23,7 @@ const std::vector<AuraEffect>& auraEffects() {
         {"chase-rainbow", 0x0C, false, false},
         {"random-flicker", 0x0D, false, false},
         {"music", 0x0E, false, false},
+        {"direct", 0xFF, true, false},
     };
     return effects;
 }
@@ -45,28 +46,82 @@ RgbColor scaleBrightness(RgbColor color, int brightnessPercent) {
     return {scale(color.r), scale(color.g), scale(color.b)};
 }
 
-std::vector<uint8_t> auraArgbPacket(int channelIndex, uint8_t mode, RgbColor color) {
-    return auraPacket({0xEC, 0x3B, (uint8_t)channelIndex, 0x00, mode,
-                       color.r, color.g, color.b});
+std::vector<uint8_t> auraModePacket(int effectChannel, uint8_t mode) {
+    return auraPacket({0xEC, 0x35, (uint8_t)effectChannel, 0x00, 0x00, mode});
 }
-std::vector<uint8_t> auraOnboardModePacket(uint8_t mode) {
-    return auraPacket({0xEC, 0x35, 0x04, 0x00, 0x00, mode});
-}
-std::vector<uint8_t> auraOnboardColorPacket(int ledCount, RgbColor color) {
+std::vector<uint8_t> auraEffectColorPacket(uint16_t mask, RgbColor color) {
     std::vector<uint8_t> packet(65, 0);
-    int leds = std::clamp(ledCount, 1, 16);
-    uint16_t mask = (uint16_t)((1u << leds) - 1u);
     packet[0] = 0xEC; packet[1] = 0x36;
     packet[2] = (uint8_t)(mask >> 8); packet[3] = (uint8_t)(mask & 0xFF);
     packet[4] = 0x00;
-    for (int i = 0; i < leds; ++i) {
-        packet[5 + i * 3] = color.r;
-        packet[6 + i * 3] = color.g;
-        packet[7 + i * 3] = color.b;
+    // Colour for mask bit N lives in slot N (byte 5 + N*3), so a
+    // header colour never lands in another header's slot.
+    for (int bit = 0; bit < 16; ++bit) {
+        if (!(mask & (1u << bit))) continue;
+        packet[5 + bit * 3] = color.r;
+        packet[6 + bit * 3] = color.g;
+        packet[7 + bit * 3] = color.b;
     }
     return packet;
 }
-std::vector<uint8_t> auraApplyPacket() { return auraPacket({0xEC, 0x3F, 0x55}); }
+std::vector<std::vector<uint8_t>> auraDirectPackets(int directChannel,
+                                                    int ledCount,
+                                                    RgbColor color) {
+    std::vector<std::vector<uint8_t>> packets;
+    if (directChannel < 0 || directChannel > 4 || ledCount < 1 || ledCount > 500)
+        return packets;
+    for (int offset = 0; offset < ledCount; offset += 20) {
+        int count = std::min(20, ledCount - offset);
+        bool last = offset + count >= ledCount;
+        std::vector<uint8_t> packet(65, 0);
+        packet[0] = 0xEC; packet[1] = 0x40;
+        // Apply bit is 0x10 (1<<4) on the final packet only. The
+        // start LED is the separate byte 3 below; there is no
+        // offset-high bit in byte 2.
+        packet[2] = (uint8_t)(directChannel | (last ? 0x10 : 0x00));
+        packet[3] = (uint8_t)(offset & 0xFF);
+        packet[4] = (uint8_t)count;
+        for (int i = 0; i < count; ++i) {
+            packet[5 + i * 3] = color.r;
+            packet[6 + i * 3] = color.g;
+            packet[7 + i * 3] = color.b;
+        }
+        packets.push_back(std::move(packet));
+    }
+    return packets;
+}
+std::vector<uint8_t> auraSavePacket() { return auraPacket({0xEC, 0x3F, 0x55}); }
+
+bool auraAr32Firmware(const std::string& firmware) {
+    return firmware.rfind("AULA3-AR32", 0) == 0;
+}
+
+static int argbIndex(const std::string& key) {
+    if (key.rfind("argb", 0) != 0) return -1;
+    std::string num = key.substr(4);
+    if (num.empty() ||
+        num.find_first_not_of("0123456789") != std::string::npos)
+        return -1;
+    int n = std::stoi(num);
+    return n >= 1 ? n : -1;
+}
+
+int auraEffectChannel(const AuraProbeResult& probe, const std::string& key) {
+    // Effect mode is per channel type: fixed/onboard lights = 0,
+    // addressable headers together = 1. A board with no fixed
+    // lights numbers its addressable type 0. The individual header
+    // is picked by the EC36 colour mask, not by this channel.
+    if (key == "onboard") return 0;
+    int i = argbIndex(key);
+    if (i < 1) return -1;
+    return (probe.mainboardLeds > 0 || probe.rgbHeaders > 0) ? 1 : 0;
+}
+
+int auraDirectChannel(const std::string& key) {
+    if (key == "onboard") return 4;
+    int i = argbIndex(key);
+    return i >= 1 ? i - 1 : -1;
+}
 
 bool parseAuraFirmware(const std::vector<uint8_t>& response, std::string& firmware) {
     if (response.size() < 18 || response[0] != 0xEC || response[1] != 0x02) return false;
@@ -79,13 +134,38 @@ bool parseAuraConfigTable(const std::vector<uint8_t>& response, AuraProbeResult&
     if (response.size() < 64 || response[0] != 0xEC || response[1] != 0x30) return false;
     std::vector<uint8_t> table(response.begin() + 4, response.begin() + 64);
     out.configTable = table;
+    // Table must carry the Aura magic, otherwise identity is unsure
+    // and no lighting command may follow from this probe.
+    if (table[0x00] != 0x1E || table[0x01] != 0x9F) return false;
     if (table[0x02] >= 1 && table[0x02] <= 4) {
         out.argbChannels = table[0x02];
         out.discovered = true;
     }
-    // table[0x1C] held mainboard LED count on the verified test board;
-    // na mile to 0 (detect nahi hua), andaza kabhi nahi.
-    if (table[0x1C] >= 1 && table[0x1C] <= 16) out.mainboardLeds = table[0x1C];
+    // Real B850 (19AF) table: byte 0x02 = ARGB header count, byte
+    // 0x03 = 12V RGB header count, byte 0x1B = board's own fixed
+    // lights (0 is a real answer on boards with none, not unknown).
+    // Per-header rows (6 bytes each) follow the first row, e.g.
+    // 78 3C 00 01 00 00: row byte 0 = ceiling/max LEDs for that
+    // header (0x78 = 120), row byte 1 = LED count currently
+    // configured on the controller (0x3C = 60). Byte 0 is NOT the
+    // configured count. Implausible values stay 0 (unknown); no
+    // count is guessed and no resize command is derived from this.
+    if (table[0x03] <= 4) out.rgbHeaders = table[0x03];
+    if (table[0x1B] <= 16) out.mainboardLeds = table[0x1B];
+    out.headerMaxLeds.clear();
+    out.headerConfiguredLeds.clear();
+    for (int i = 0; i < out.argbChannels; ++i) {
+        int row = 6 + i * 6;
+        int maxLeds = 0, configured = 0;
+        if (row + 1 < 60) {
+            if (table[row] >= 1) maxLeds = table[row];
+            if (table[row + 1] >= 1 &&
+                (maxLeds == 0 || table[row + 1] <= maxLeds))
+                configured = table[row + 1];
+        }
+        out.headerMaxLeds.push_back(maxLeds);
+        out.headerConfiguredLeds.push_back(configured);
+    }
     return out.discovered;
 }
 
@@ -117,15 +197,14 @@ static bool readMarker(IHidSession& session, uint8_t marker,
 bool AuraDriver::probeHardware(AuraProbeResult& out, std::string& error) {
     out = AuraProbeResult{};
     if (!transport_) { error = "no HID transport on this platform"; return false; }
-    const HidDeviceInfo* info = transport_->find(kVid, kPid, kUsagePage);
+    const HidDeviceInfo* info = transport_->findUsage(kVid, kPid, kUsagePage, kUsage);
     if (!info) { error = "AURA controller nahi mila"; return false; }
     HidDeviceInfo copy = *info;
     auto session = transport_->open(copy, error);
     if (!session) return false;
     out.present = true;
-    // Pehchan pakki hona lazmi hai: firmware aur config table dono ka
-    // jawab sahi marker ke saath aaye, warna ajeeb jawab/timeout par
-    // probe fail aur motherboard ko koi command nahi jayegi.
+    // Identity must be certain: firmware and config table both answer
+    // with the right markers, otherwise no lighting command is sent.
     if (!session->writeReport(auraPacket({0xEC, 0x82}), error)) return false;
     std::vector<uint8_t> response;
     if (!readMarker(*session, 0x02, response, error) ||
@@ -154,13 +233,9 @@ std::vector<AuraChannel> AuraDriver::channels() const {
         onboardStatus = "laga hua hai (" + std::to_string(probe_.mainboardLeds) + " LEDs)";
     else if (!probe_.present)
         onboardStatus = "pata nahi chal saka (controller nahi mila)";
-    // UI naam generic hai (Dawood ki hidayat): sirf "Motherboard".
     out.push_back({"onboard", "Motherboard", "Hardware test pending", onboardStatus});
-    // Headers utne hi jitne asal mein detect hue. Detect na hon to ek bhi
-    // header UI mein nahi aayega; fixed 3 kabhi nahi dikhenge.
     if (probe_.discovered) {
         for (int i = 1; i <= probe_.argbChannels; ++i) {
-            // Header occupancy cannot be detected electrically; say so.
             out.push_back({"argb" + std::to_string(i),
                            "ARGB Header " + std::to_string(i),
                            "Hardware test pending", "Connected fan or strip can't be detected"});
@@ -172,61 +247,88 @@ std::vector<AuraChannel> AuraDriver::channels() const {
 bool AuraDriver::writeSelected(const EffectSettings& settings, std::string& error) {
     const AuraEffect* effect = findAuraEffect(settings.effect);
     if (!effect) { error = "effect '" + settings.effect + "' AURA par verified nahi"; return false; }
-    // Koi channel select hi nahi to motherboard ko khaali command bhi
-    // nahi jayegi.
     if (selected_.empty()) {
         error = "koi channel select nahi hai; motherboard ko command nahi bheja gaya";
         return false;
     }
-    // Onboard rang ke liye LED ginati pakki maloom hona lazmi hai;
-    // andaza laga kar packet kabhi nahi jayega.
-    if (selected_.count("onboard") && effect->usesColor &&
-        probe_.mainboardLeds <= 0) {
-        error = "motherboard LED ginati detect nahi hui; command nahi bheja gaya";
+    if (selected_.count("onboard") && !probe_.discovered) {
+        error = "motherboard channel detect nahi hua; command nahi bheja gaya";
         return false;
     }
     for (const auto& key : selected_) {
-        if (key != "onboard" && key.rfind("argb", 0) != 0) {
+        if (key != "onboard" && argbIndex(key) < 1) {
             error = "channel pehchan pakki nahi ('" + key +
                     "'); motherboard ko command nahi bheja gaya";
             return false;
         }
-        if (key.rfind("argb", 0) == 0) {
-            std::string num = key.substr(4);
-            if (num.empty() ||
-                num.find_first_not_of("0123456789") != std::string::npos) {
-                error = "ARGB header pehchan pakki nahi ('" + key +
-                        "'); motherboard ko command nahi bheja gaya";
-                return false;
-            }
-        }
+    }
+    // Validate every selected zone against the probed topology before
+    // opening the device, so a bad selection sends nothing at all.
+    std::vector<std::string> ordered;
+    for (int i = 1; i <= probe_.argbChannels; ++i) {
+        std::string key = "argb" + std::to_string(i);
+        if (selected_.count(key)) ordered.push_back(key);
+    }
+    if (selected_.count("onboard")) ordered.push_back("onboard");
+    if (ordered.size() != selected_.size() || !probe_.discovered) {
+        error = "ARGB header detect nahi hua; command nahi bheja gaya";
+        return false;
     }
     if (!transport_) { error = "no HID transport on this platform"; return false; }
-    const HidDeviceInfo* info = transport_->find(kVid, kPid, kUsagePage);
+    const HidDeviceInfo* info = transport_->findUsage(kVid, kPid, kUsagePage, kUsage);
     if (!info) { error = "AURA controller nahi mila"; return false; }
     HidDeviceInfo copy = *info;
     auto session = transport_->open(copy, error);
     if (!session) return false;
     RgbColor color = scaleBrightness(settings.color, settings.brightness);
     // Only selected channels are written; unselected headers untouched.
-    for (const auto& key : selected_) {
-        if (key.rfind("argb", 0) == 0) {
-            int index = std::stoi(key.substr(4)) - 1;
-            if (!probe_.discovered || index < 0 || index >= probe_.argbChannels) {
-                error = "ARGB header detect nahi hua; command nahi bheja gaya";
-                return false;
-            }
-            if (!session->writeReport(auraArgbPacket(index, effect->mode, color), error))
-                return false;
-        }
+    // Firmware effects (static included): EC35 mode per channel type,
+    // plus EC36 colour for the selected mask bits ONLY when the mode
+    // supports colour. Colourless modes (rainbow/spectrum/...) get
+    // no EC36 at all. EC3F 0x55 is never sent here: it preserves
+    // state in board memory across power-off (flash wear), it is not
+    // an apply/commit step -- saveToBoard() is the explicit API for
+    // it. Brightness already scaled the colour above; speed has no
+    // verified byte and is not sent. Direct streaming is separate:
+    // EC35 0xFF, then EC40 per-LED frames at the user resize count.
+    bool direct = settings.effect == "direct";
+    std::set<int> effectChannels;
+    uint16_t headerMask = 0;
+    bool onboardSelected = false;
+    for (const auto& key : ordered) {
+        effectChannels.insert(auraEffectChannel(probe_, key));
+        if (key == "onboard") onboardSelected = true;
+        else headerMask |= (uint16_t)(1u << (argbIndex(key) - 1));
     }
-    if (selected_.count("onboard")) {
-        if (!session->writeReport(auraOnboardModePacket(effect->mode), error)) return false;
-        if (effect->usesColor &&
-            !session->writeReport(auraOnboardColorPacket(probe_.mainboardLeds, color), error))
+    if (direct) {
+        for (int ch : effectChannels)
+            if (!session->writeReport(auraModePacket(ch, 0xFF), error))
+                return false;
+        for (const auto& key : ordered) {
+            int leds = key == "onboard" ? std::max(1, probe_.mainboardLeds)
+                                        : headerLedCount(key);
+            for (const auto& packet :
+                 auraDirectPackets(auraDirectChannel(key), leds, color))
+                if (!session->writeReport(packet, error)) return false;
+        }
+        return true;
+    }
+    for (int ch : effectChannels)
+        if (!session->writeReport(auraModePacket(ch, effect->mode), error))
+            return false;
+    // EC36 only for colour-supporting modes; rainbow/spectrum and
+    // other colourless modes must not receive a colour packet.
+    if (!effect->usesColor) return true;
+    if (headerMask != 0 &&
+        !session->writeReport(auraEffectColorPacket(headerMask, color), error))
+        return false;
+    if (onboardSelected) {
+        int fixedLeds = probe_.mainboardLeds > 0 ? probe_.mainboardLeds : 1;
+        uint16_t mask = (uint16_t)((1u << fixedLeds) - 1u);
+        if (!session->writeReport(auraEffectColorPacket(mask, color), error))
             return false;
     }
-    return session->writeReport(auraApplyPacket(), error);
+    return true;
 }
 
 bool AuraDriver::apply(const DeviceRecord& device, const EffectSettings& settings,
@@ -240,9 +342,40 @@ bool AuraDriver::apply(const DeviceRecord& device, const EffectSettings& setting
     return writeSelected(checked, error);
 }
 
+bool AuraDriver::setHeaderLedCount(const std::string& key, int count) {
+    int i = argbIndex(key);
+    if (i < 1 || i > probe_.argbChannels) return false;
+    int ceiling = (i - 1 < (int)probe_.headerMaxLeds.size() &&
+                   probe_.headerMaxLeds[i - 1] > 0)
+                      ? probe_.headerMaxLeds[i - 1] : kArgbDirectLeds;
+    if (count < 1 || count > ceiling) return false;
+    if ((int)headerLedCounts_.size() < probe_.argbChannels)
+        headerLedCounts_.assign(probe_.argbChannels, 0);
+    headerLedCounts_[i - 1] = count;
+    return true;
+}
+
+int AuraDriver::headerLedCount(const std::string& key) const {
+    int i = argbIndex(key);
+    if (i < 1) return 0;
+    // User resize setting wins; before any resize, mirror the count
+    // configured on the controller, then the header ceiling.
+    if (i - 1 < (int)headerLedCounts_.size() && headerLedCounts_[i - 1] > 0)
+        return headerLedCounts_[i - 1];
+    if (i - 1 < (int)probe_.headerConfiguredLeds.size() &&
+        probe_.headerConfiguredLeds[i - 1] > 0)
+        return probe_.headerConfiguredLeds[i - 1];
+    if (i - 1 < (int)probe_.headerMaxLeds.size() &&
+        probe_.headerMaxLeds[i - 1] > 0)
+        return probe_.headerMaxLeds[i - 1];
+    return kArgbDirectLeds;
+}
+
 bool AuraDriver::restore(const DeviceRecord& device, std::string& error) {
     if (!probe(device, error)) return false;
-    // Back to Aura default rainbow on onboard + all ARGB headers.
+    // Back to Aura default rainbow on onboard + all ARGB headers:
+    // EC35 per channel type only -- rainbow is colourless, so no
+    // EC36, and restore never sends the EC3F board-memory save.
     auto saved = selected_;
     selected_.clear();
     selected_.insert("onboard");
@@ -254,6 +387,23 @@ bool AuraDriver::restore(const DeviceRecord& device, std::string& error) {
     bool ok = writeSelected(rainbow, error);
     selected_ = saved;
     return ok;
+}
+
+bool AuraDriver::saveToBoard(const DeviceRecord& device, std::string& error) {
+    if (!probe(device, error)) return false;
+    if (!probe_.discovered) {
+        error = "Motherboard controller was not identified; nothing was saved";
+        return false;
+    }
+    if (!transport_) { error = "no HID transport on this platform"; return false; }
+    const HidDeviceInfo* info = transport_->findUsage(kVid, kPid, kUsagePage, kUsage);
+    if (!info) { error = "AURA controller nahi mila"; return false; }
+    HidDeviceInfo copy = *info;
+    auto session = transport_->open(copy, error);
+    if (!session) return false;
+    // The one and only EC3F 0x55 sender: explicit save to board
+    // memory so the current state survives power-off.
+    return session->writeReport(auraSavePacket(), error);
 }
 
 } // namespace urgb

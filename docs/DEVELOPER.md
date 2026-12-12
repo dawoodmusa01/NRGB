@@ -64,7 +64,7 @@ cmake --build build --config Release
 
 Targets: `urgb_core` (library), `urgb_foundation` (console check that
 prints the honest state of the 4 database records), `nrgb_ui`
-(`NRGB.exe`, only when Qt6 is found), plus four test executables.
+(`NRGB.exe`, only when Qt6 is found), plus nine test executables.
 
 Deploy Qt DLLs next to the exe before packaging/portable use:
 
@@ -77,8 +77,7 @@ windeployqt --release build\deploy\NRGB.exe
 Status honesty: v0.9.0 is the first test build; hardware lighting
 control has not been verified on real hardware yet and sending
 colours to hardware is still disabled in that build (see
-`docs/RELEASE-NOTES-v0.9.0.md`). Core + tests build clean on Linux
-(g++ 13.3, C++20, `-Wall -Wextra`, no warnings). Still to verify on
+`docs/RELEASE-NOTES-v0.9.0.md`). Core + tests were independently rebuilt on Linux (GNU C++ 14.2, C++20, `-Wall -Wextra`) with no compiler warnings after the review fix. Still to verify on
 the Windows PC: MSVC compile of `hid_transport_win.cpp`, Qt UI
 build, visual match against Musa01's layout photo, AURA
 colour/effect + header-count hardware test, and a Defender scan of
@@ -93,7 +92,7 @@ ctest --test-dir build -C Release --output-on-failure
 (or run the test executables directly; stage 2/3 tests take
 `data/device-database.json` as an argument.)
 
-Recorded suite (2026-12-12, all passing, 166/166, ctest 4/4):
+Latest independent review (2026-12-12): ctest 9/9 passed with GNU C++ 14.2; see `NRGB-UI-REPORT.md` verification addendum for the exact review changes and limitations. Earlier stage-specific check counts below describe their original runs, not the aggregate current CTest count.
 
 - `urgb_tests` — Stage 1 foundation: 28/28 (JSON, profile
   save/load/backup/corruption recovery, ownership gate, driver

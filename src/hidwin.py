@@ -279,10 +279,12 @@ def enumerate_devices(vid=None, pid=None):
     return found
 
 
-def find(vid, pid, usage_page=None, min_out=0, min_feat=0):
+def find(vid, pid, usage_page=None, min_out=0, min_feat=0, usage=None):
     """First matching interface, or None."""
     for dev in enumerate_devices(vid, pid):
         if usage_page is not None and dev.usage_page != usage_page:
+            continue
+        if usage is not None and dev.usage != usage:
             continue
         if dev.out_len < min_out or dev.feat_len < min_feat:
             continue

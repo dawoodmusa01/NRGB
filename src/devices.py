@@ -41,6 +41,7 @@ EFFECTS = {
     "chase_rainbow":     {"mode": 0x0C, "label": "Chase Rainbow Pulse", "color": False, "tested": False},
     "random_flicker":    {"mode": 0x0D, "label": "Random Flicker",    "color": False, "tested": False},
     "music":             {"mode": 0x0E, "label": "Music",             "color": False, "tested": False},
+    "direct":            {"mode": 0xFF, "label": "Direct",            "color": True,  "tested": False},
 }
 
 
@@ -68,10 +69,14 @@ class Aura:
     FALLBACK_ARGB_CHANNELS = 3
 
     def __init__(self):
-        self.dev = hidwin.find(AURA_VID, AURA_PID, usage_page=0xFF72)
+        self.dev = hidwin.find(AURA_VID, AURA_PID, usage_page=0xFF72, usage=0x00A1)
         self.firmware = None
         self.argb_channels = self.FALLBACK_ARGB_CHANNELS
-        self.mainboard_leds = 3
+        self.mainboard_leds = 0
+        self.rgb_headers = 0
+        self.header_max_leds = []  # row byte 0: ceiling per header
+        self.header_configured_leds = []  # row byte 1: configured count
+        self.header_led_counts = {}  # resize values set by the user
         self.discovered = False  # probe se asal ginati mili ya nahi
         self.config_table = None  # raw config table, light ke baad jaanch ke liye
 
@@ -98,13 +103,35 @@ class Aura:
             if resp:
                 table = resp[4:64]
                 self.config_table = bytes(table)
+                # Identity must be certain before any lighting write.
+                if table[0x00] != 0x1E or table[0x01] != 0x9F:
+                    return False
                 if 1 <= table[0x02] <= 4:
                     self.argb_channels = table[0x02]
                     self.discovered = True
-                # table[0x1C] held mainboard LED count on the test board
-                # (TUF B850M-E, firmware AULA3-AR32-0309); fall back to 3.
-                if 1 <= table[0x1C] <= 16:
-                    self.mainboard_leds = table[0x1C]
+                # Byte 0x02 = ARGB headers, byte 0x03 = 12V RGB
+                # headers, byte 0x1B = board's own fixed lights (0 is
+                # real on boards with none). Per-header rows follow
+                # the first row, e.g. 78 3C 00 01 00 00 on the B850:
+                # row byte 0 = ceiling/max (0x78 = 120), row byte 1 =
+                # count currently configured on the controller
+                # (0x3C = 60). Byte 0 is NOT the configured count.
+                # Implausible values stay 0 (unknown), never guessed.
+                if table[0x03] <= 4:
+                    self.rgb_headers = table[0x03]
+                if table[0x1B] <= 16:
+                    self.mainboard_leds = table[0x1B]
+                self.header_max_leds = []
+                self.header_configured_leds = []
+                for i in range(self.argb_channels):
+                    row = 6 + i * 6
+                    max_leds = table[row] if table[row] >= 1 else 0
+                    configured = table[row + 1] if (
+                        table[row + 1] >= 1
+                        and (max_leds == 0 or table[row + 1] <= max_leds)
+                    ) else 0
+                    self.header_max_leds.append(max_leds)
+                    self.header_configured_leds.append(configured)
         return True
 
     def channels(self):
@@ -167,32 +194,121 @@ class Aura:
                 return resp
         return None
 
+    def _effect_channel(self, key):
+        # Effect mode is per channel type: fixed/onboard = 0,
+        # addressable headers together = 1 (0 only when the board
+        # has no fixed lights or RGB header). The individual header
+        # is chosen by the EC36 mask bit, not by this channel.
+        if key == "onboard":
+            return 0
+        return 1 if (self.mainboard_leds > 0 or self.rgb_headers > 0) else 0
+
+    def set_header_led_count(self, key, count):
+        # Resize is a user setting saved in the app. It changes
+        # direct/streaming frame length only; firmware-effect length
+        # comes from the controller config, and no verified packet
+        # exists to push a new count to the controller, so none is
+        # invented here.
+        i = int(key[4:]) if key.startswith("argb") and key[4:].isdigit() else 0
+        ceiling = (self.header_max_leds[i - 1]
+                   if 1 <= i <= len(self.header_max_leds)
+                   and self.header_max_leds[i - 1] > 0 else 120)
+        if not (1 <= i <= self.argb_channels and 1 <= count <= ceiling):
+            return False
+        self.header_led_counts[key] = count
+        return True
+
+    def header_led_count(self, key):
+        # User resize wins; before any resize, mirror the count
+        # configured on the controller, then the header ceiling.
+        if key in self.header_led_counts:
+            return self.header_led_counts[key]
+        i = int(key[4:]) if key.startswith("argb") and key[4:].isdigit() else 0
+        if 1 <= i <= len(self.header_configured_leds) \
+                and self.header_configured_leds[i - 1] > 0:
+            return self.header_configured_leds[i - 1]
+        if 1 <= i <= len(self.header_max_leds) \
+                and self.header_max_leds[i - 1] > 0:
+            return self.header_max_leds[i - 1]
+        return 120
+
+    @staticmethod
+    def _direct_channel(key):
+        return 4 if key == "onboard" else int(key[4:]) - 1
+
+    def _write_direct(self, key, rgb):
+        # EC40 frames of 20 LEDs. Byte 2 = direct channel | apply
+        # bit 0x10 (1<<4) on the last packet only; byte 3 = start
+        # LED, byte 4 = count in this packet. Direct mode itself is
+        # selected once per channel type by apply_channels before
+        # frames are streamed.
+        leds = max(1, self.mainboard_leds) if key == "onboard" \
+            else self.header_led_count(key)
+        channel = self._direct_channel(key)
+        for offset in range(0, leds, 20):
+            count = min(20, leds - offset)
+            last = offset + count >= leds
+            flags = channel | (0x10 if last else 0)
+            data = list(rgb) * count
+            self.dev.write(_pkt(0xEC, 0x40, flags, offset, count, *data))
+
     def apply_channels(self, selected, effect: str, rgb, brightness: int):
         """Sirf selected channels par effect lagao.
 
         selected: channel keys ka set/list, masalan {"onboard", "argb2"}.
-        Jo header select nahi, usay bilkul nahi chheda jata.
+        Jo header select nahi, usay bilkul nahi chheda jata. Static
+        rang firmware effect se jata hai; direct sirf per-LED
+        streaming ke liye hai aur wahi ruk jata hai jo bheja jaye.
         """
         if not self.present:
             raise OSError("AURA controller nahi mila")
+        if not self.discovered:
+            raise OSError("ARGB headers detect nahi hue; command nahi bheja gaya")
         spec = EFFECTS[effect]
         mode = spec["mode"]
-        r, g, b = scale(rgb, brightness)
-        selected = set(selected)
+        color = scale(rgb, brightness)
+        ordered = [f"argb{i}" for i in range(1, self.argb_channels + 1)
+                   if f"argb{i}" in selected]
+        if "onboard" in selected:
+            ordered.append("onboard")
+        if len(ordered) != len(set(selected)):
+            raise OSError("channel pehchan pakki nahi; command nahi bheja gaya")
         with self.dev:
-            for key in sorted(selected):
-                ch = self.channel_index(key)
-                if ch is not None and 0 <= ch < self.argb_channels:
-                    self.dev.write(_pkt(0xEC, 0x3B, ch, 0x00, mode, r, g, b))
-            if "onboard" in selected:
-                self.dev.write(_pkt(0xEC, 0x35, 0x04, 0x00, 0x00, mode))
-                if spec["color"]:
-                    mask = (1 << self.mainboard_leds) - 1
-                    colors = []
-                    for _ in range(self.mainboard_leds):
-                        colors += [r, g, b]
-                    self.dev.write(_pkt(0xEC, 0x36, mask >> 8, mask & 0xFF, 0x00, *colors))
-            self.dev.write(_pkt(0xEC, 0x3F, 0x55))
+            if effect == "direct":
+                for ch in sorted({self._effect_channel(k) for k in ordered}):
+                    self.dev.write(_pkt(0xEC, 0x35, ch, 0, 0, 0xFF))
+                for key in ordered:
+                    self._write_direct(key, color)
+                return
+            # Firmware effects, static included: EC35 mode per channel
+            # type, plus EC36 colour in each selected header's own
+            # mask slot ONLY when the mode supports colour.
+            # Colourless modes (rainbow/spectrum/...) get no EC36.
+            # EC3F 0x55 is never sent here: it preserves state in
+            # board memory across power-off (flash wear), it is not
+            # an apply/commit step -- save_to_board() is the explicit
+            # API for it. Brightness scaled the colour above; speed
+            # has no verified byte and is not sent blind.
+            for ch in sorted({self._effect_channel(k) for k in ordered}):
+                self.dev.write(_pkt(0xEC, 0x35, ch, 0, 0, mode))
+            if not spec["color"]:
+                return
+            header_mask = 0
+            for key in ordered:
+                if key != "onboard":
+                    header_mask |= 1 << (int(key[4:]) - 1)
+            if header_mask:
+                data = [0] * 60
+                for bit in range(16):
+                    if header_mask & (1 << bit):
+                        data[bit * 3:bit * 3 + 3] = color
+                self.dev.write(_pkt(0xEC, 0x36, header_mask >> 8,
+                                    header_mask & 0xFF, 0, *data))
+            if "onboard" in ordered:
+                fixed = max(1, self.mainboard_leds)
+                mask = (1 << fixed) - 1
+                self.dev.write(_pkt(0xEC, 0x36, mask >> 8, mask & 0xFF,
+                                    0, *(list(color) * fixed)))
 
     def apply(self, motherboard: bool, fans: bool, effect: str, rgb, brightness: int):
         """Purana tareeqa (compat): motherboard=onboard, fans=saare headers."""
@@ -204,8 +320,27 @@ class Aura:
         self.apply_channels(selected, effect, rgb, brightness)
 
     def restore_default(self):
-        """Back to Aura default rainbow on onboard + saare ARGB headers."""
+        """Back to Aura default rainbow on onboard + saare ARGB headers.
+
+        EC35 per channel type only: rainbow is colourless, so no
+        EC36, and restore never sends the EC3F board-memory save.
+        """
         self.apply(True, True, "rainbow", (0, 0, 0), 100)
+
+    def save_to_board(self):
+        """Explicit user action only: EC3F 0x55.
+
+        Preserves the current lighting state in board memory so it
+        survives power-off. Ordinary apply/restore never send this,
+        because writing board memory on every apply wears the flash.
+        """
+        if not self.present:
+            raise OSError("AURA controller was not found")
+        if not self.discovered:
+            raise OSError("Motherboard controller was not identified; "
+                          "nothing was saved")
+        with self.dev:
+            self.dev.write(_pkt(0xEC, 0x3F, 0x55))
 
 
 class GloriousMouse:

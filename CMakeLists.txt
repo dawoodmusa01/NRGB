@@ -54,6 +54,25 @@ add_test(NAME urgb_stage2_tests
 
 if(WIN32)
     target_link_libraries(urgb_core PUBLIC setupapi hid advapi32)
+
+    # Shipped Windows app: Win32 custom-drawn UI wired to urgb_core
+    # (no Qt needed). Output goes to a win32/ subfolder so it can
+    # never overwrite the Qt target's NRGB.exe in the build root.
+    add_executable(nrgb_win32 WIN32 cpp/app/win32_main.cpp cpp/app/nrgb.rc)
+    target_link_libraries(nrgb_win32 PRIVATE urgb_core shell32 gdi32 user32)
+    set_target_properties(nrgb_win32 PROPERTIES
+        OUTPUT_NAME "NRGB"
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/win32")
+    if(MSVC)
+        target_compile_options(nrgb_win32 PRIVATE /W4)
+    else()
+        target_compile_options(nrgb_win32 PRIVATE -Wall -Wextra)
+    endif()
+    if(MINGW)
+        # Static runtime: the shipped EXE needs no MinGW DLLs.
+        target_link_options(nrgb_win32 PRIVATE
+            -static -static-libgcc -static-libstdc++)
+    endif()
 endif()
 
 # Qt 6 Widgets UI: built only where Qt6 is available (Dawood's PC).

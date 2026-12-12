@@ -9,6 +9,20 @@ compatibility.
      the N/RGB UI (2026-12-12). -->
 
 ## [Unreleased]
+- Complete software build (2026-12-12): the shipped Win32 app is now
+  wired to the real driver core (it was a static screen before).
+  Dynamic header detection, per-header select/deselect, LED count
+  setting per header, settings persistence, tray, and honest status.
+- AURA protocol corrected clean-room from published protocol facts:
+  EC36 only for colour modes, EC3F 0x55 is explicit save-to-board
+  (never sent on ordinary apply), EC40 direct apply bit 0x10,
+  config table parse fixed (max 120 / configured 60 per header).
+- Device identification expanded clean-room: 494 identification
+  records and a 387-entry research catalog (133 manufacturers).
+  Identification is not support; only the verified ASUS AURA
+  0B05:19AF controller may receive commands. RAM stays out.
+- No PC testing was done for this build, by the owner's order.
+  Visual hardware confirmation remains pending with Musa01 present.
 - System tray: a colored state icon (green: running, orange: safe
   mode, red: stopped), a right-click menu (Open / Effects / Exit),
   and double-click to restore the window. Minimizing goes to the tray
@@ -138,3 +152,15 @@ compatibility.
   claims. No OpenRGB code is included (GPL-2.0; no copying or linking
   without a license decision).
 - Tests: 28/28 pass (g++ 13.3, C++20, no warnings).
+
+## 0.9.1 — 2026-12-12 (review fixes)
+- Fixed a device-isolation regression: motherboard write failures
+  classified as vendor/exclusive-access conflicts or ownership doubt
+  no longer trigger the global motherboard safety halt. The affected
+  device enters safe mode; unrelated devices remain available.
+- Added a regression test for motherboard exclusive-access conflict
+  isolation and continued GPU control.
+- Removed an unused dashboard-model parameter; build warning cleared.
+- Independent verification: GNU C++ 14.2, C++20, build successful,
+  ctest 9/9 passed. Qt6 UI and physical MSI hardware validation remain
+  outstanding; no hardware compatibility claim is made.

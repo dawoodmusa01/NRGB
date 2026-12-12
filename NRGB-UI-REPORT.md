@@ -101,3 +101,51 @@ and verify the real Check Again ownership check.
 Planned next: on Musa01's approval, Stage 4 (RGB Effects Engine) as
 specified, or the hardware test first once power is back — whichever
 Musa01 says.
+
+## Verification addendum — 2026-12-12 (uploaded ZIP review)
+
+The uploaded archive was rebuilt independently after review. Two issues
+were corrected:
+
+- Removed the unused `headersDetected` parameter from the dashboard
+  subtitle helper; the previous clean-build/no-warning statement was
+  not accurate for the uploaded snapshot.
+- Corrected a safety-policy bug: a write-time `Conflict` or
+  `OwnershipDoubt` on the motherboard was being passed to the global
+  motherboard halt path. These ownership failures are now device-scoped
+  and isolate only the affected device; unrelated devices remain
+  available. Other motherboard safety faults retain the global halt.
+- Added a regression test that simulates an exclusive-access conflict
+  on the motherboard, verifies that it enters device-only safe mode,
+  and verifies that the GPU remains controllable.
+
+Validation on this review environment: GNU C++ 14.2, C++20;
+`cmake --build build -j2` succeeded and `ctest --test-dir build
+--output-on-failure` passed 9/9 suites. The Qt6 UI target was skipped
+because Qt6 is not installed here. No real MSI/Mystic Light hardware
+was available. Runtime safe mode reacts to an actual backend
+exclusive-access/conflict/ownership error; proactive MSI process
+presence alone is deliberately not treated as proof of device
+ownership. Hardware verification remains outstanding.
+
+## UI/UX redesign addendum — 2026-12-12
+
+The Qt dashboard presentation has been refined while keeping the approved
+minimal Home / Settings / About navigation and the existing device-control
+logic:
+
+- Rebalanced dark navy surfaces, clearer text hierarchy, softer borders,
+  consistent rounded corners, and restrained violet accents.
+- Added a clear Control Center heading and short purpose line; the running
+  state is now a compact status pill rather than a loose text label.
+- Tightened sidebar navigation spacing and selected/hover states.
+- Standardized card padding and spacing, improved status/count typography,
+  and clarified that lighting changes apply only to selected devices.
+- Increased the default window size to 1280×800 with a 980×640 minimum to
+  reduce cramped controls on smaller desktop layouts.
+
+This is a source-level UI redesign. The Qt6 target was not compiled or
+rendered in this Linux environment because Qt6 Widgets is unavailable;
+therefore pixel-level visual QA, Windows DPI scaling, and live interaction
+testing remain pending on a Windows Qt6 build. The core C++ build and all
+9 existing test suites pass; these tests do not validate the Qt rendering.

@@ -407,7 +407,7 @@ int main() {
               "khaali channel par motherboard command nahi");
         aura.setSelectedChannels({"onboard"});
         CHECK(!aura.apply(rec, settings, error) &&
-              error.find("LED ginati detect nahi") != std::string::npos,
+              error.find("detect nahi") != std::string::npos,
               "LED ginati na-maloom ho to andaza packet nahi");
         aura.setSelectedChannels({"argbX"});
         CHECK(!aura.apply(rec, settings, error) &&

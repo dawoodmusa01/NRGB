@@ -8,10 +8,10 @@ W, H = 1280, 800
 OUT = os.path.expanduser("~/workspace/your_files/nrgb-layout")
 os.makedirs(OUT, exist_ok=True)
 
-BG=(7,10,28); SIDE=(9,12,34); CARD=(16,21,46); CARD2=(20,27,56); BORDER=(33,41,78)
-TEXT=(238,240,255); MUTED=(154,163,199); FAINT=(116,126,168)
-PURPLE=(109,74,255); PURPLE2=(139,92,255); LILAC=(177,140,255); CYAN=(34,195,238)
-GREEN=(46,230,107); AMBER=(255,184,77); RED=(255,107,107); TRACK=(42,49,87)
+BG=(9,13,27); SIDE=(12,18,34); CARD=(17,24,43); CARD2=(13,21,40); BORDER=(34,45,73)
+TEXT=(237,241,255); MUTED=(137,148,179); FAINT=(116,126,168)
+PURPLE=(129,120,237); PURPLE2=(139,92,255); LILAC=(177,140,255); CYAN=(34,195,238)
+GREEN=(112,227,165); AMBER=(255,184,77); RED=(255,107,107); TRACK=(41,53,80)
 FD="/usr/share/fonts/truetype/noto/"
 def font(size,bold=False,semi=False,med=False):
     n="NotoSans-Bold.ttf" if bold else "NotoSans-SemiBold.ttf" if semi else "NotoSans-Medium.ttf" if med else "NotoSans-Regular.ttf"
@@ -103,11 +103,7 @@ def sidebar(c,active):
     y=138
     for name,fn in [("Home",icon_home),("Settings",icon_gear),("About",icon_info)]:
         if name==active:
-            for i in range(40):
-                t=i/40; col=(int(109-45*t),int(74-30*t),int(255-87*t))
-                c.rect([8+i*5,y,13+i*5,y+52],fill=col)
-            c.rr([8,y,208,y+52],12,outline=PURPLE,width=int(1*S))
-            c.rect([8,y+10,13,y+42],fill=LILAC)
+            c.rr([12,y,204,y+52],12,fill=(32,35,69),outline=(52,54,109),width=int(1*S))
             fn(c,44,y+26,25,(255,255,255)); c.text((68,y+14),name,font(16.5,bold=True))
         else:
             fn(c,44,y+26,25,(201,205,234))
@@ -152,55 +148,62 @@ DEVICES=[
  ("Motherboard","Onboard RGB",icon_chip,"PARTIALLY SUPPORTED",AMBER,True,True,"Hardware test pending"),
  ("ARGB Header 1","ARGB",icon_header,"TEST PENDING",AMBER,True,True,"Connected fan or strip can't be detected"),
  ("ARGB Header 2","ARGB",icon_header,"TEST PENDING",AMBER,True,True,"Connected fan or strip can't be detected"),
+ ("ARGB Header 3","ARGB",icon_header,"TEST PENDING",AMBER,True,True,"Connected fan or strip can't be detected"),
  ("Keyboard","USB",icon_keyboard,"UNSUPPORTED",RED,False,False,"No commands are sent to this device"),
  ("Mouse","USB",icon_mouse,"DETECTED ONLY",AMBER,False,False,"Lighting test pending"),
 ]
 
 # 1 Home
-c=C(); sidebar(c,"Home"); window_chrome(c)
-card(c,[248,92,1248,196])
-c.ellipse([276,116,332,172],fill=(31,191,89)); icon_check(c,304,144,34,(255,255,255))
-c.text((352,116),"Ready — hardware test pending",font(21,bold=True))
-c.text((352,148),"Controller detected. Lighting is not verified yet.",font(14),fill=MUTED)
-c.line([(838,114),(838,174)],BORDER,1)
-c.text((862,112),"Selected devices",font(13.5),fill=MUTED)
-c.text((862,136),"3 / 5",font(28,bold=True))
-c.line([(1010,114),(1010,174)],BORDER,1)
-c.text((1034,112),"Profile",font(13.5),fill=MUTED)
-c.rr([1034,138,1224,180],10,fill=CARD2,outline=BORDER,width=int(1*S))
-c.text((1050,148),"Default",font(15,med=True)); icon_chev(c,1200,159)
-card(c,[248,216,796,756])
-c.text((276,236),"Devices",font(20,bold=True))
-c.text((664,242),"Select all",font(14),fill=MUTED)
-c.rr([736,238,760,262],6,fill=PURPLE); icon_check(c,748,250,18,(255,255,255),w=3)
-y=286
+c=C(); sidebar(c,"Home")
+c.text((248,16),"Control Center",font(24,bold=True))
+c.text((248,48),"Manage your connected lighting devices",font(13),fill=MUTED)
+c.rr([1116,18,1232,52],17,fill=(20,43,41),outline=(36,80,68),width=int(1*S))
+c.ellipse([1132,30,1142,40],fill=GREEN); c.text((1150,26),"Running",font(14,bold=True),fill=GREEN)
+card(c,[248,72,1248,176])
+c.rr([276,96,324,144],14,fill=(24,61,54)); icon_check(c,300,120,34,GREEN)
+c.text((348,96),"Ready — hardware test pending",font(21,bold=True))
+c.text((348,128),"Controller detected. Lighting is not verified yet.",font(14),fill=MUTED)
+c.line([(838,94),(838,154)],BORDER,1)
+c.text((862,92),"Selected devices",font(13.5),fill=MUTED)
+c.text((862,116),"4 / 6",font(28,bold=True))
+c.line([(1010,94),(1010,154)],BORDER,1)
+c.text((1034,92),"Profile",font(13.5),fill=MUTED)
+c.rr([1034,118,1224,160],10,fill=CARD2,outline=BORDER,width=int(1*S))
+c.text((1050,128),"Default",font(15,med=True)); icon_chev(c,1200,139)
+card(c,[248,196,796,776])
+c.text((276,216),"Devices",font(20,bold=True))
+c.text((664,222),"Select all",font(14),fill=MUTED)
+c.rr([736,218,760,242],6,fill=PURPLE); icon_check(c,748,230,18,(255,255,255),w=3)
+y=266
 for name,sub,fn,status,col,on,enabled,note in DEVICES:
-    c.rr([276,y,324,y+48],12,fill=(24,31,66))
+    c.rr([266,y-8,766,y+58],11,fill=CARD2,outline=BORDER,width=int(1*S))
+    c.rr([276,y,324,y+48],12,fill=CARD)
     fn(c,300,y+24,30,LILAC if enabled else FAINT)
-    c.text((340,y+1),name,font(16.5,semi=True))
-    c.text((340,y+26),sub,font(12.5),fill=MUTED)
-    badge(c,520,y+12,status,col); toggle(c,716,y+10,on,enabled)
-    c.text((340,y+52),note,font(12),fill=FAINT)
-    y+=82
-    if name!="Mouse": c.line([(276,y-8),(768,y-8)],(28,35,70),1)
-c.text((276,724),"Only detected devices are shown. Headers shown = headers detected.",font(12),fill=FAINT)
-card(c,[816,216,1248,756])
-c.text((844,236),"Lighting control",font(20,bold=True))
-c.rr([844,282,1220,334],12,fill=CARD2,outline=BORDER,width=int(1*S))
+    c.text((340,y+1),name,font(16.5,semi=True),fill=TEXT if enabled else MUTED)
+    c.ellipse([340,y+34,348,y+42],fill=col)
+    c.text((356,y+28),sub+" \u00b7 "+note,font(12),fill=MUTED)
+    toggle(c,706,y+10,on,enabled)
+    y+=80
+c.text((276,734),"Only detected devices are shown.",font(12),fill=FAINT)
+c.text((276,752),"Headers shown = headers detected.",font(12),fill=FAINT)
+card(c,[816,196,1248,776])
+c.text((844,216),"Lighting control",font(20,bold=True))
+c.text((844,246),"Changes apply only to selected devices",font(12.5),fill=MUTED)
+c.rr([844,272,1220,324],12,fill=CARD2,outline=BORDER,width=int(1*S))
 for a in range(0,360,4):
     r,g,b=colorsys.hsv_to_rgb(a/360,1,1)
-    x1=876+13*math.cos(math.radians(a)); y1=308+13*math.sin(math.radians(a))
+    x1=876+13*math.cos(math.radians(a)); y1=298+13*math.sin(math.radians(a))
     c.ellipse([x1-3.4,y1-3.4,x1+3.4,y1+3.4],fill=(int(r*255),int(g*255),int(b*255)))
-c.text((904,295),"Rainbow",font(16,med=True)); icon_chev(c,1194,308)
-rainbow_bar(c,844,372,376)
-c.text((844,440),"Brightness",font(15,med=True)); c.text((1220,440),"100%",font(15),anchor="ra")
-slider(c,844,474,376,1.0)
-c.text((844,522),"Speed",font(15,med=True)); c.text((1220,522),"50%",font(15),anchor="ra")
-slider(c,844,556,376,0.5)
-c.text((844,612),"Applies only to selected devices.",font(13.5),fill=MUTED)
-c.text((844,636),"\u201cRGB ON\u201d appears only after real",font(13.5),fill=MUTED)
-c.text((844,660),"hardware control is confirmed.",font(13.5),fill=MUTED)
-badge(c,844,700,"HARDWARE TEST PENDING",AMBER)
+c.text((904,285),"Rainbow",font(16,med=True)); icon_chev(c,1194,298)
+rainbow_bar(c,844,352,376)
+c.text((844,420),"Brightness",font(15,med=True)); c.text((1220,420),"100%",font(15),anchor="ra")
+slider(c,844,454,376,1.0)
+c.text((844,502),"Speed",font(15,med=True)); c.text((1220,502),"50%",font(15),anchor="ra")
+slider(c,844,536,376,0.5)
+c.text((844,592),"Applies only to selected devices.",font(13.5),fill=MUTED)
+c.text((844,616),"\u201cRGB ON\u201d appears only after real",font(13.5),fill=MUTED)
+c.text((844,640),"hardware control is confirmed.",font(13.5),fill=MUTED)
+c.ellipse([844,700,852,708],fill=AMBER); c.text((860,694),"Hardware test pending. No commands are sent yet.",font(12),fill=MUTED)
 c.save("01-home-dashboard.png")
 
 # 2 Effects

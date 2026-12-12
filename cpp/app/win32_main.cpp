@@ -1,99 +1,1994 @@
-// N/RGB — pehla Windows test EXE (Win32, Qt ke baghair).
-// Dawood ke layout ki bunyaad: sidebar, top status, Devices toggles,
-// Lighting Control. Sachhai: RGB ON sirf asal control par; is test
-// version mein hardware par rang bhejna band hai (test baaki), RAM /
-// Keyboard / Mouse apni asal halat par disabled hain.
+// N/RGB — Windows app (Win32 custom-drawn UI, no Qt needed).
+//
+// This is the shipped Windows EXE, wired to the real urgb_core:
+// - createPlatformHidTransport + AuraDriver::probeHardware (read-only
+//   firmware/config queries) at startup; ARGB header rows appear only
+//   for headers the controller actually reports. If the controller is
+//   not found or its reply cannot be verified, no header rows are
+//   shown and only an honest Motherboard row remains.
+// - Keyboard/Mouse rows appear only when the DetectionEngine finds
+//   them in the verified device database. RAM is never shown, never
+//   probed, never sent commands.
+// - Effect/colour/brightness/speed changes apply through
+//   SelectionManager -> DriverManager -> AuraDriver (the safety and
+//   ownership gate), only to the channels the user ticked. Deselecting
+//   a channel restores the default rainbow on that channel only.
+//   Any error stops control (motherboard safety), the status line
+//   explains it in English, and nothing retries on its own; only the
+//   user's explicit "Reset control" click re-enables control.
+// - Each ARGB header row has an LED-count stepper (1..120, default
+//   60), saved in nrgb-settings.json beside the EXE and used by the
+//   Direct effect's per-LED frames.
+// - Settings toggles (Start with Windows via the HKCU Run registry
+//   key, Start minimized, Minimize to tray, Background mode) are all
+//   default OFF, saved through AppSettingsManager to
+//   nrgb-settings.json, and only act when the user ticks them.
+// - Tray icon (N logo) with Open / Effects on-off / Exit, double-click
+//   opens. Minimize/close go to the tray only when ticked.
+// - Screen text is English only. Layout is the approved redesign:
+//   dark navy, sidebar Home/Settings/About, Control Center, cards,
+//   purple toggles; the 1280x820 design canvas scales with the window.
+//
+// Honest limits kept from the core: header occupancy (fan/strip
+// plugged in) cannot be detected electrically; firmware effects use
+// the controller's own speed (the protocol has no speed field), so
+// the speed slider only sets the update frame rate for Direct;
+// lighting effects are not visually verified yet.
 #define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
 #include <windows.h>
-#include <commctrl.h>
+#include <shellapi.h>
+
+#include "urgb/app_settings.hpp"
+#include "urgb/aura_driver.hpp"
+#include "urgb/detection.hpp"
+#include "urgb/device_database.hpp"
+#include "urgb/driver.hpp"
+#include "urgb/hid_transport.hpp"
+#include "urgb/json.hpp"
+#include "urgb/logger.hpp"
+#include "urgb/ownership.hpp"
+#include "urgb/selection.hpp"
+#include "urgb/tray.hpp"
+#include "urgb/ui_model.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <map>
+#include <memory>
+#include <set>
 #include <string>
+#include <utility>
+#include <vector>
 
-static HFONT g_font, g_fontBold, g_fontTitle;
-static HWND g_status;
+using namespace urgb;
+namespace fs = std::filesystem;
 
-static HWND label(HWND p, const char* t, int x, int y, int w, int h, HFONT f) {
-    HWND c = CreateWindowA("STATIC", t, WS_CHILD | WS_VISIBLE, x, y, w, h, p,
-                           nullptr, GetModuleHandleA(nullptr), nullptr);
-    SendMessageA(c, WM_SETFONT, (WPARAM)f, TRUE);
-    return c;
+namespace {
+
+// ---- palette (approved redesign) ----
+const COLORREF BG      = RGB(9, 13, 27);
+const COLORREF SIDEBAR = RGB(12, 18, 34);
+const COLORREF CARD    = RGB(17, 24, 43);
+const COLORREF CARD2   = RGB(13, 21, 40);
+const COLORREF BORDER  = RGB(34, 45, 73);
+const COLORREF TEXT    = RGB(237, 241, 255);
+const COLORREF MUTED   = RGB(137, 148, 179);
+const COLORREF PURPLE  = RGB(129, 120, 237);
+const COLORREF PURPLE2 = RGB(32, 35, 69);
+const COLORREF GREEN   = RGB(112, 227, 165);
+const COLORREF AMBER   = RGB(245, 176, 65);
+const COLORREF REDC    = RGB(248, 113, 113);
+const COLORREF GREY    = RGB(41, 53, 80);
+
+const int SW = 218;              // sidebar width
+const int DW = 1280, DH = 820;   // design canvas, scaled to window
+const UINT WM_TRAY = WM_APP + 1;
+const int TIMER_APPLY = 1;
+const int TIMER_STEPPER = 2;
+
+// ---- core wiring (same shape as the Qt app's App struct) ----
+struct Core {
+    Logger logger;
+    DeviceDatabase database;
+    std::shared_ptr<IHidTransport> transport = createPlatformHidTransport();
+    std::shared_ptr<AuraDriver> aura = std::make_shared<AuraDriver>(transport);
+    OwnershipManager ownership;
+    DriverManager drivers{ownership, logger};
+    SelectionManager selection{ownership, drivers, logger};
+};
+std::unique_ptr<Core> g_core;
+Core& core() { return *g_core; }
+
+// ---- app state ----
+HWND g_hwnd = nullptr;
+int g_page = 0;  // 0 Home, 1 Settings, 2 About
+std::string g_exePath;
+fs::path g_exeDir;
+std::unique_ptr<AppSettingsManager> g_settingsManager;
+AppSettings g_settings;                 // all four toggles default OFF
+bool g_settingsUsedDefaults = false;
+bool g_databaseFromFile = false;
+std::string g_moboId = "asus-aura-0b05-19af";
+AuraProbeResult g_probe;
+bool g_probeOk = false;                 // config table parsed: headers known
+bool g_controllerPresent = false;       // detection or probe saw it
+std::set<std::string> g_selectedChannels;   // "onboard", "argb1", ...
+std::set<std::string> g_appliedChannels;    // sent at least once since ticked
+bool g_controlActive = false;           // a real write succeeded
+bool g_effectsEnabled = true;           // tray Effects on/off
+std::string g_effect = "rainbow";
+double g_hue = 0.75;
+bool g_colorIsWhite = false;
+int g_brightness = 100;
+int g_speed = 50;
+std::map<std::string, int> g_ledCounts; // per header, default 60
+std::string g_status;
+std::string g_settingsStatus =
+    "Automatic detection is on. Only detected devices are shown. "
+    "Settings save to nrgb-settings.json beside the app.";
+int g_drag = 0;                         // 1 brightness, 2 speed, 3 colour
+bool g_applyDirty = false;
+bool g_applyTimerRunning = false;
+std::string g_lastAppliedSig;
+std::string g_stepperKey;
+int g_stepperDir = 0;
+NOTIFYICONDATAA g_tray{};
+bool g_trayAvailable = false;
+bool g_quitting = false;
+UINT g_taskbarCreatedMsg = 0;
+HANDLE g_singleInstanceMutex = nullptr;
+
+struct Row {
+    std::string key;        // device id or header key ("argb1")
+    std::string name;       // generic display name only
+    std::string subtitle;   // English, honest status
+    std::string category;   // motherboard / argb-header / keyboard / mouse
+    int icon = 0;           // 0 chip, 1 header, 2 keyboard, 3 mouse
+    bool toggleOn = false;
+    bool toggleEnabled = false;
+    COLORREF dot = AMBER;
+    bool isHeader = false;
+};
+std::vector<Row> g_rows;
+
+void rebuildRows();
+void invalidate() {
+    if (g_hwnd) InvalidateRect(g_hwnd, nullptr, FALSE);
 }
-static HWND check(HWND p, const char* t, int x, int y, int w, BOOL on, BOOL en, int id) {
-    HWND c = CreateWindowA("BUTTON", t, WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX,
-                           x, y, w, 26, p, (HMENU)(INT_PTR)id,
-                           GetModuleHandleA(nullptr), nullptr);
-    SendMessageA(c, WM_SETFONT, (WPARAM)g_font, TRUE);
-    SendMessageA(c, BM_SETCHECK, on ? BST_CHECKED : BST_UNCHECKED, 0);
-    EnableWindow(c, en);
-    return c;
+bool halted() { return g_core && core().selection.controlHalted(); }
+bool safeMode() {
+    return g_core && core().selection.safeMode(g_moboId) != nullptr;
+}
+bool controllerUsable() {
+    // Commands may only flow when the probe verified the controller
+    // AND detection agrees the motherboard device is present.
+    if (!g_probeOk || !g_core) return false;
+    return core().selection.view(g_moboId).present;
 }
 
-static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
-    switch (m) {
-    case WM_CREATE: {
-        g_font = CreateFontA(17, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET,
-                             0, 0, CLEARTYPE_QUALITY, 0, "Segoe UI");
-        g_fontBold = CreateFontA(18, 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET,
-                                 0, 0, CLEARTYPE_QUALITY, 0, "Segoe UI");
-        g_fontTitle = CreateFontA(28, 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET,
-                                  0, 0, CLEARTYPE_QUALITY, 0, "Segoe UI");
-        label(h, "N/RGB", 24, 18, 150, 36, g_fontTitle);
-        label(h, "Home", 24, 90, 120, 26, g_fontBold);
-        label(h, "Settings", 24, 126, 120, 26, g_font);
-        label(h, "About", 24, 162, 120, 26, g_font);
-        label(h, "All Systems OK   |   Selected Devices: 2 / 5   |   Profile: Default",
-              190, 24, 640, 28, g_fontBold);
-        label(h, "Devices", 190, 80, 200, 28, g_fontBold);
-        check(h, "Motherboard  (test baaki)", 190, 118, 300, TRUE, TRUE, 101);
-        check(h, "ARGB Header  (detect light ke baad)", 190, 152, 340, TRUE, TRUE, 102);
-        check(h, "RAM  (Dawood ke kehne par test)", 190, 186, 340, FALSE, FALSE, 103);
-        check(h, "Keyboard  (abhi support nahi)", 190, 220, 340, FALSE, FALSE, 104);
-        check(h, "Mouse  (test baaki)", 190, 254, 300, FALSE, FALSE, 105);
-        label(h, "Lighting Control", 560, 80, 240, 28, g_fontBold);
-        label(h, "Effect: Rainbow", 560, 118, 240, 26, g_font);
-        label(h, "Brightness: 100%", 560, 152, 240, 26, g_font);
-        label(h, "Speed: 50%", 560, 186, 240, 26, g_font);
-        HWND b = CreateWindowA("BUTTON", "Apply", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
-                               560, 228, 140, 36, h, (HMENU)201,
-                               GetModuleHandleA(nullptr), nullptr);
-        SendMessageA(b, WM_SETFONT, (WPARAM)g_fontBold, TRUE);
-        g_status = label(h, "Ye pehla test EXE hai. Hardware rang test PC par hoga.",
-                         190, 320, 640, 28, g_font);
-        label(h, "Copyright (C) 2026 Dawood Musa", 24, 356, 400, 24, g_fontBold);
-        label(h, "Licensed under GPL-3.0. Credit Dawood Musa; modified versions must "
-                 "stay open under GPL-3.0. See LICENSE file. No warranty.",
-              24, 382, 830, 24, g_font);
+std::string lowerOf(std::string s) {
+    std::transform(s.begin(), s.end(), s.begin(),
+                   [](unsigned char c) { return (char)std::tolower(c); });
+    return s;
+}
+bool contains(const std::string& hay, const char* needle) {
+    return hay.find(needle) != std::string::npos;
+}
+
+// Core error strings are partly Roman Urdu; the screen is English
+// only, so map the known failure shapes to an honest English reason.
+// Unknown plain-English errors pass through; anything else becomes a
+// clear generic sentence rather than untranslated text.
+std::string englishReason(const std::string& rawError) {
+    std::string e = lowerOf(rawError);
+    std::string msg;
+    if (contains(e, "nahi mila") || contains(e, "not found") ||
+        contains(e, "no hid transport"))
+        msg = "The motherboard RGB controller was not found.";
+    else if (contains(e, "pehchan") || contains(e, "identity"))
+        msg = "The controller identity could not be verified, so no "
+              "command was sent.";
+    else if (contains(e, "conflict") || contains(e, "ownership") ||
+             contains(e, "vendor") || contains(e, "exclusive"))
+        msg = "Another program may be controlling the lighting "
+              "(ownership conflict). N/RGB will not fight it for control.";
+    else if (contains(e, "timeout") || contains(e, "timed out") ||
+             contains(e, "jawab nahi"))
+        msg = "The controller did not reply in time.";
+    else if (contains(e, "ajeeb") || contains(e, "unexpected"))
+        msg = "The controller gave an unexpected reply, so its identity "
+              "is not certain.";
+    else if (contains(e, "verified nahi") || contains(e, "not verified") ||
+             contains(e, "catalogue"))
+        msg = "That effect is not verified for this controller, so "
+              "nothing was sent.";
+    else if (contains(e, "select nahi") || contains(e, "koi channel") ||
+             contains(e, "no channel"))
+        msg = "No lighting channel is selected, so nothing was sent.";
+    else if (contains(e, "detect nahi") || contains(e, "not detected") ||
+             contains(e, "laga hua nahi") || contains(e, "device laga"))
+        msg = "That device or header was not detected, so nothing was sent.";
+    else if (contains(e, "win32 error")) {
+        size_t pos = e.find("win32 error");
+        std::string code;
+        for (size_t i = pos + 11; i < e.size() && code.size() < 12; ++i)
+            if (std::isdigit((unsigned char)e[i])) code += e[i];
+            else if (!code.empty()) break;
+        msg = "Windows reported an error while talking to the controller" +
+              (code.empty() ? std::string(".") : " (error " + code + ").");
+    } else if (contains(e, "safe mode"))
+        msg = "This device is in safe mode and paused.";
+    else if (contains(e, "band hai") || contains(e, "halt") ||
+             contains(e, "stopped"))
+        msg = "Control has stopped for motherboard safety.";
+    else {
+        static const char* urduMarkers[] = {
+            " nahi", " hai", " karo", " gaya", " hua", " mein", " ke ",
+            " ka ", " ki ", " par ", " aur ", " bhi", "dobara", "koshish"};
+        bool urdu = false;
+        for (const char* m : urduMarkers)
+            if (contains(e, m)) { urdu = true; break; }
+        if (!urdu && !rawError.empty()) {
+            // Plain English from the core: show the first sentence part.
+            msg = rawError.substr(0, rawError.find('|'));
+            while (!msg.empty() && (msg.back() == ' ' || msg.back() == '\t'))
+                msg.pop_back();
+            if (!msg.empty() && msg.back() != '.') msg += '.';
+        } else {
+            msg = "The controller command failed.";
+        }
+    }
+    if (contains(e, "restoration: confirmed"))
+        msg += " RGB restoration: Confirmed.";
+    else if (contains(e, "restoration: unconfirmed"))
+        msg += " RGB restoration: Unconfirmed - the lighting was left "
+               "as it is, not reset.";
+    else if (contains(e, "restoration: unsupported"))
+        msg += " RGB restoration: Unsupported on this device.";
+    return msg;
+}
+
+RgbColor currentColor() {
+    if (g_colorIsWhite) return {255, 255, 255};
+    double h = g_hue - std::floor(g_hue);
+    double x = 1.0 - std::fabs(std::fmod(h * 6.0, 2.0) - 1.0);
+    double r = 0, g = 0, b = 0;
+    switch ((int)(h * 6.0) % 6) {
+        case 0: r = 1; g = x; break;
+        case 1: r = x; g = 1; break;
+        case 2: g = 1; b = x; break;
+        case 3: g = x; b = 1; break;
+        case 4: r = x; b = 1; break;
+        default: r = 1; b = x; break;
+    }
+    return {(uint8_t)std::lround(r * 255), (uint8_t)std::lround(g * 255),
+            (uint8_t)std::lround(b * 255)};
+}
+
+EffectSettings currentSettings() {
+    EffectSettings s;
+    s.effect = g_effect;
+    s.color = currentColor();
+    s.brightness = g_brightness;
+    s.speed = g_speed;
+    s.direction = "forward";
+    return s;
+}
+
+std::string effectLabel(const std::string& name) {
+    if (name == "off") return "Off";
+    if (name == "direct") return "Direct";
+    std::string out;
+    bool cap = true;
+    for (char c : name) {
+        if (c == '-') { out += ' '; cap = true; }
+        else {
+            out += cap ? (char)std::toupper((unsigned char)c) : c;
+            cap = false;
+        }
+    }
+    return out;
+}
+
+// Display order for the effect menu. Every entry must exist in the
+// driver's auraEffects() table; anything the driver does not
+// implement is never shown (no fake effects).
+const std::vector<std::string>& effectOrder() {
+    static const std::vector<std::string> order = {
+        "rainbow", "static", "breathing", "spectrum-cycle", "wave",
+        "chase", "chase-fade", "spectrum-chase", "spectrum-chase-fade",
+        "chase-rainbow", "flashing", "random-flicker", "music",
+        "spectrum-breathing", "direct", "off"};
+    return order;
+}
+int directFps() { return 1 + g_speed * 59 / 100; }  // speed 0..100 -> 1..60
+
+int ledCountFor(const std::string& key) {
+    auto it = g_ledCounts.find(key);
+    int v = it == g_ledCounts.end() ? 60 : it->second;
+    return std::clamp(v, 1, 120);
+}
+
+// ---- settings file (AppSettingsManager + LED counts in same file) ----
+// AppSettings has no LED-count fields and the core is not ours to
+// change, so the counts live as one extra key in nrgb-settings.json,
+// merged back in after every manager save (the manager rewrites the
+// whole file from its struct and would otherwise drop the key).
+bool mergeLedCountsIntoSettingsFile(std::string& error) {
+    fs::path file = g_settingsManager->file();
+    std::string text;
+    Json json;
+    std::string parseError;
+    if (!readFile(file, text) || !Json::parse(text, json, parseError) ||
+        !json.isObject()) {
+        error = "settings file could not be read back";
+        return false;
+    }
+    Json::Object root = json.asObject();
+    Json::Object counts;
+    for (const auto& [key, value] : g_ledCounts)
+        counts[key] = Json(std::clamp(value, 1, 120));
+    root["headerLedCounts"] = Json(counts);
+    return atomicWriteFile(file, Json(root).dump(2), error);
+}
+
+bool saveSettings(std::string& englishError) {
+    std::string error;
+    normalizeAppSettings(g_settings);
+    if (!g_settingsManager->save(g_settings, error) ||
+        !mergeLedCountsIntoSettingsFile(error)) {
+        englishError =
+            "Settings could not be saved to nrgb-settings.json beside "
+            "the app. Check that the folder is writable.";
+        return false;
+    }
+    return true;
+}
+
+void loadSettingsAndLedCounts() {
+    g_settingsManager = std::make_unique<AppSettingsManager>(
+        g_exeDir / "nrgb-settings.json");
+    std::string error;
+    bool recovered = false;
+    g_settingsManager->load(g_settings, error, recovered,
+                            g_settingsUsedDefaults);
+    normalizeAppSettings(g_settings);
+    // LED counts from the same file; default 60, clamped 1..120.
+    std::string text;
+    Json json;
+    std::string parseError;
+    if (readFile(g_settingsManager->file(), text) &&
+        Json::parse(text, json, parseError) && json.isObject()) {
+        if (const Json* counts = json.find("headerLedCounts");
+            counts && counts->isObject()) {
+            for (const auto& [key, value] : counts->asObject())
+                g_ledCounts[key] =
+                    std::clamp((int)value.asNumber(60), 1, 120);
+        }
+    }
+}
+
+// Built-in copies of the verified records, used only when
+// device-database.json is not beside the EXE (the shipped portable
+// EXE must still work on its own). Values match data/device-database
+// .json; RAM is deliberately absent so it can never be probed/shown.
+DeviceRecord embeddedMotherboard() {
+    DeviceRecord d;
+    d.id = "asus-aura-0b05-19af";
+    d.manufacturer = "ASUS";
+    d.model = "TUF GAMING B850M-E WIFI AURA LED Controller";
+    d.category = "motherboard";
+    d.connection = "usb-hid";
+    d.vid = AuraDriver::kVid;
+    d.pid = AuraDriver::kPid;
+    for (const auto& e : auraEffects()) d.effects.push_back(e.name);
+    d.zoneCount = 4;
+    d.brightnessSupport = true;
+    d.speedSupport = true;
+    d.saveRestoreSupport = true;
+    d.driverVersion = "stage2-1";
+    d.status = CompatibilityStatus::PartiallySupported;
+    return d;
+}
+DeviceRecord embeddedMouse() {
+    DeviceRecord d;
+    d.id = "glorious-model-o-258a-0036";
+    d.manufacturer = "Glorious";
+    d.model = "Model O (wired)";
+    d.category = "mouse";
+    d.connection = "usb-hid";
+    d.vid = 0x258A;
+    d.pid = 0x0036;
+    d.driverVersion = "stage2-1 (read-only)";
+    d.status = CompatibilityStatus::DetectedOnly;
+    return d;
+}
+DeviceRecord embeddedKeyboard() {
+    DeviceRecord d;
+    d.id = "bloody-ms68-1956-ba11";
+    d.manufacturer = "Bloody";
+    d.model = "MS68";
+    d.category = "keyboard";
+    d.connection = "usb-hid";
+    d.vid = 0x1956;
+    d.pid = 0xBA11;
+    d.driverVersion = "none (unsupported)";
+    d.status = CompatibilityStatus::Unsupported;
+    return d;
+}
+
+void loadDatabase() {
+    std::vector<fs::path> candidates = {
+        g_exeDir / "data" / "device-database.json",
+        g_exeDir / "device-database.json",
+        g_exeDir / ".." / "data" / "device-database.json",
+        fs::path("data") / "device-database.json",
+        fs::path("..") / "data" / "device-database.json",
+        fs::path("device-database.json"),
+    };
+    std::string error;
+    for (const auto& path : candidates) {
+        if (core().database.load(path, error)) {
+            g_databaseFromFile = true;
+            break;
+        }
+    }
+    // Guarantee the verified records exist even if the file is missing
+    // or incomplete, so detection stays honest either way.
+    auto hasCategory = [](const char* category) {
+        for (const auto& d : core().database.devices())
+            if (d.category == category) return true;
+        return false;
+    };
+    if (!hasCategory("motherboard")) core().database.add(embeddedMotherboard());
+    if (!hasCategory("mouse")) core().database.add(embeddedMouse());
+    if (!hasCategory("keyboard")) core().database.add(embeddedKeyboard());
+    for (const auto& d : core().database.devices())
+        if (d.category == "motherboard") { g_moboId = d.id; break; }
+    // The database effect list omits "direct", but AuraDriver does
+    // implement it (mode 0xFF + EC40 frames, packet-tested). Through
+    // the safety gate an unlisted effect is refused AND trips the
+    // motherboard halt, so listing Direct in the UI without this
+    // would be a trap. Add exactly the driver-implemented names that
+    // are missing, nothing invented.
+    for (const auto& d : core().database.devices()) {
+        if (d.category != "motherboard") continue;
+        std::vector<std::string> missing;
+        for (const auto& e : auraEffects())
+            if (std::find(d.effects.begin(), d.effects.end(), e.name) ==
+                d.effects.end())
+                missing.push_back(e.name);
+        if (!missing.empty()) {
+            DeviceRecord amended = d;
+            for (const auto& name : missing) amended.effects.push_back(name);
+            // SelectionManager keys devices by id, so the amended copy
+            // (added last) is the record detection/selection will use.
+            core().database.add(amended);
+        }
+        break;
+    }
+}
+
+void initCore() {
+    g_core = std::make_unique<Core>();
+    core().drivers.addDriver(core().aura);
+    loadDatabase();
+    DetectionEngine detection(core().database, core().transport);
+    core().selection.refresh(detection.scan());
+    // Read-only probe: firmware + config table queries only. This is
+    // what decides how many ARGB header rows exist.
+    std::string error;
+    bool ok = core().aura->probeHardware(g_probe, error);
+    g_probeOk = ok && g_probe.discovered;
+    if (g_probeOk) {
+        core().selection.refresh(detection.scan());
+        for (int i = 1; i <= g_probe.argbChannels; ++i) {
+            std::string key = "argb" + std::to_string(i);
+            int count = ledCountFor(key);
+            g_ledCounts[key] = count;
+            core().aura->setHeaderLedCount(key, count);
+        }
+    }
+    g_controllerPresent =
+        g_probe.present || core().selection.view(g_moboId).present;
+    // Nothing is pre-ticked: the user chooses what gets commands.
+    core().aura->setSelectedChannels({});
+    if (!g_controllerPresent) {
+        g_status =
+            "Motherboard RGB controller not detected. ARGB headers are "
+            "hidden and no commands will be sent.";
+    } else if (!g_probeOk) {
+        g_status =
+            "The controller was found, but its reply could not be "
+            "verified. ARGB headers are hidden and no commands will "
+            "be sent.";
+    } else {
+        g_status = "Controller detected with " +
+                   std::to_string(g_probe.argbChannels) +
+                   (g_probe.argbChannels == 1 ? " ARGB header. "
+                                               : " ARGB headers. ") +
+                   "Tick a device, then choose an effect.";
+    }
+    rebuildRows();
+}
+
+// ---- device rows: only what detection/probe actually found ----
+void rebuildRows() {
+    g_rows.clear();
+    if (!g_core) return;
+    NrgbDashboard dash = buildNrgbDashboard(
+        core().selection, core().aura->channels(), g_probeOk,
+        g_selectedChannels, "Default", currentSettings());
+    bool moboShown = false;
+    for (const auto& r : dash.devices) {
+        Row row;
+        row.key = r.key;
+        row.name = r.displayName;
+        row.category = r.category;
+        if (r.category == "motherboard") {
+            moboShown = true;
+            row.icon = 0;
+            row.toggleOn = g_selectedChannels.count("onboard") != 0;
+            row.toggleEnabled = controllerUsable() &&
+                                g_probe.mainboardLeds > 0 && !halted() &&
+                                !safeMode();
+            if (halted() || safeMode()) {
+                row.subtitle = "Onboard RGB - Control stopped for safety";
+                row.dot = REDC;
+            } else if (!g_probeOk) {
+                row.subtitle =
+                    "Onboard RGB - Controller reply could not be verified";
+                row.dot = AMBER;
+            } else if (g_probe.mainboardLeds <= 0) {
+                row.subtitle = "Onboard RGB - No onboard lights detected";
+                row.dot = GREY;
+            } else if (g_controlActive && row.toggleOn) {
+                row.subtitle = "Onboard RGB - RGB ON";
+                row.dot = GREEN;
+            } else {
+                row.subtitle = "Onboard RGB - Controller detected";
+                row.dot = AMBER;
+            }
+        } else if (r.category == "argb-header") {
+            row.icon = 1;
+            row.isHeader = true;
+            row.toggleOn = g_selectedChannels.count(r.key) != 0;
+            row.toggleEnabled =
+                controllerUsable() && !halted() && !safeMode();
+            if (halted() || safeMode()) {
+                row.subtitle = "ARGB - Control stopped for safety";
+                row.dot = REDC;
+            } else if (g_controlActive && row.toggleOn) {
+                row.subtitle = "ARGB - RGB ON";
+                row.dot = GREEN;
+            } else {
+                // Occupancy cannot be detected electrically; the
+                // footer spells this out, the row stays short enough
+                // to never run under the LED stepper.
+                row.subtitle = "ARGB - occupancy unknown";
+                row.dot = AMBER;
+            }
+        } else if (r.category == "keyboard") {
+            row.icon = 2;
+            row.toggleOn = false;
+            row.toggleEnabled = false;
+            row.subtitle = "USB - Unsupported, no commands are sent";
+            row.dot = REDC;
+        } else if (r.category == "mouse") {
+            row.icon = 3;
+            row.toggleOn = false;
+            row.toggleEnabled = false;
+            row.subtitle = "USB - Detected only, lighting test pending";
+            row.dot = AMBER;
+        } else {
+            continue;  // RAM and anything unknown never reach the screen
+        }
+        g_rows.push_back(std::move(row));
+    }
+    if (!moboShown) {
+        // Controller not found: no header rows at all, just one honest
+        // Motherboard row (plus Keyboard/Mouse above if detected).
+        Row row;
+        row.key = g_moboId;
+        row.name = "Motherboard";
+        row.category = "motherboard";
+        row.icon = 0;
+        row.toggleOn = false;
+        row.toggleEnabled = false;
+        row.subtitle = g_controllerPresent
+                           ? "Onboard RGB - Controller reply could not be verified"
+                           : "Onboard RGB - Controller not detected";
+        row.dot = g_controllerPresent ? AMBER : GREY;
+        g_rows.insert(g_rows.begin(), std::move(row));
+    }
+}
+
+// ---- drawing helpers ----
+HFONT makeFont(int px, int weight) {
+    return CreateFontA(-px, 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET,
+                       0, 0, CLEARTYPE_QUALITY, 0, "Segoe UI");
+}
+void fillRectC(HDC dc, RECT r, COLORREF c) {
+    HBRUSH b = CreateSolidBrush(c);
+    FillRect(dc, &r, b);
+    DeleteObject(b);
+}
+void rrect(HDC dc, int x, int y, int w, int h, int rad, COLORREF fillC,
+           COLORREF lineC) {
+    HBRUSH b = CreateSolidBrush(fillC);
+    HPEN p = CreatePen(PS_SOLID, 1, lineC);
+    HGDIOBJ ob = SelectObject(dc, b), op = SelectObject(dc, p);
+    RoundRect(dc, x, y, x + w, y + h, rad * 2, rad * 2);
+    SelectObject(dc, ob);
+    SelectObject(dc, op);
+    DeleteObject(b);
+    DeleteObject(p);
+}
+void drawTextLine(HDC dc, const std::string& s, int x, int y, int px,
+                  int weight, COLORREF c) {
+    HFONT f = makeFont(px, weight);
+    HGDIOBJ of = SelectObject(dc, f);
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, c);
+    TextOutA(dc, x, y, s.c_str(), (int)s.size());
+    SelectObject(dc, of);
+    DeleteObject(f);
+}
+int textWidth(HDC dc, const std::string& s, int px, int weight) {
+    HFONT f = makeFont(px, weight);
+    HGDIOBJ of = SelectObject(dc, f);
+    SIZE sz{};
+    GetTextExtentPoint32A(dc, s.c_str(), (int)s.size(), &sz);
+    SelectObject(dc, of);
+    DeleteObject(f);
+    return sz.cx;
+}
+// Wrapped or ellipsised text inside a rect; keeps long English status
+// lines from ever overlapping neighbouring controls.
+void drawTextRect(HDC dc, const std::string& s, RECT r, int px, int weight,
+                  COLORREF c, bool wrap) {
+    HFONT f = makeFont(px, weight);
+    HGDIOBJ of = SelectObject(dc, f);
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, c);
+    UINT flags = DT_LEFT | DT_TOP | DT_NOPREFIX |
+                 (wrap ? DT_WORDBREAK
+                       : (DT_SINGLELINE | DT_END_ELLIPSIS));
+    DrawTextA(dc, s.c_str(), (int)s.size(), &r, flags);
+    SelectObject(dc, of);
+    DeleteObject(f);
+}
+void line(HDC dc, int x1, int y1, int x2, int y2, COLORREF c, int w) {
+    HPEN p = CreatePen(PS_SOLID, w, c);
+    HGDIOBJ op = SelectObject(dc, p);
+    MoveToEx(dc, x1, y1, nullptr);
+    LineTo(dc, x2, y2);
+    SelectObject(dc, op);
+    DeleteObject(p);
+}
+void poly(HDC dc, POINT* pts, int n, COLORREF fillC, COLORREF lineC, int w) {
+    HBRUSH b = CreateSolidBrush(fillC);
+    HPEN p = CreatePen(PS_SOLID, w, lineC);
+    HGDIOBJ ob = SelectObject(dc, b), op = SelectObject(dc, p);
+    Polygon(dc, pts, n);
+    SelectObject(dc, ob);
+    SelectObject(dc, op);
+    DeleteObject(b);
+    DeleteObject(p);
+}
+void ellipse(HDC dc, int x, int y, int w, int h, COLORREF fillC,
+             COLORREF lineC, int lw) {
+    HBRUSH b = CreateSolidBrush(fillC);
+    HPEN p = CreatePen(PS_SOLID, lw, lineC);
+    HGDIOBJ ob = SelectObject(dc, b), op = SelectObject(dc, p);
+    Ellipse(dc, x, y, x + w, y + h);
+    SelectObject(dc, ob);
+    SelectObject(dc, op);
+    DeleteObject(b);
+    DeleteObject(p);
+}
+
+// ---- icons (drawn, one consistent style) ----
+void iconLogo(HDC dc, int x, int y, int s) {
+    POINT outer[3] = {{x + s / 2, y}, {x + s, y + s}, {x, y + s}};
+    poly(dc, outer, 3, PURPLE, PURPLE, 2);
+    POINT inner[3] = {{x + s / 2, y + s * 2 / 5}, {x + s * 3 / 4, y + s - 4},
+                      {x + s / 4, y + s - 4}};
+    poly(dc, inner, 3, SIDEBAR, SIDEBAR, 1);
+    line(dc, x + s / 2, y, x + s, y + s, RGB(56, 189, 248), 3);
+}
+void iconHome(HDC dc, int cx, int cy, COLORREF c) {
+    POINT roof[3] = {{cx - 11, cy - 1}, {cx, cy - 12}, {cx + 11, cy - 1}};
+    poly(dc, roof, 3, c, c, 2);
+    fillRectC(dc, {cx - 8, cy - 1, cx + 8, cy + 11}, c);
+    fillRectC(dc, {cx - 3, cy + 3, cx + 3, cy + 11}, SIDEBAR);
+}
+void iconGear(HDC dc, int cx, int cy, COLORREF c) {
+    for (int i = 0; i < 8; i++) {
+        double a = i * 3.14159265 / 4;
+        int x1 = cx + (int)(8 * cos(a)), y1 = cy + (int)(8 * sin(a));
+        int x2 = cx + (int)(12 * cos(a)), y2 = cy + (int)(12 * sin(a));
+        line(dc, x1, y1, x2, y2, c, 4);
+    }
+    ellipse(dc, cx - 8, cy - 8, 16, 16, c, c, 1);
+    ellipse(dc, cx - 3, cy - 3, 7, 7, SIDEBAR, SIDEBAR, 1);
+}
+void iconInfo(HDC dc, int cx, int cy, COLORREF c) {
+    ellipse(dc, cx - 10, cy - 10, 20, 20, SIDEBAR, c, 2);
+    ellipse(dc, cx - 1, cy - 6, 3, 3, c, c, 1);
+    fillRectC(dc, {cx - 1, cy - 1, cx + 2, cy + 6}, c);
+}
+void iconDev(HDC dc, int kind, int cx, int cy) {
+    COLORREF c = RGB(167, 139, 250);
+    if (kind == 0) {  // chip
+        rrect(dc, cx - 10, cy - 10, 20, 20, 3, CARD2, c);
+        rrect(dc, cx - 4, cy - 4, 8, 8, 2, CARD2, c);
+        for (int i = -1; i <= 1; i++) {
+            line(dc, cx + i * 7, cy - 15, cx + i * 7, cy - 10, c, 2);
+            line(dc, cx + i * 7, cy + 10, cx + i * 7, cy + 15, c, 2);
+            line(dc, cx - 15, cy + i * 7, cx - 10, cy + i * 7, c, 2);
+            line(dc, cx + 10, cy + i * 7, cx + 15, cy + i * 7, c, 2);
+        }
+    } else if (kind == 1) {  // ARGB connector, 3 pins
+        rrect(dc, cx - 13, cy + 2, 26, 9, 3, CARD2, c);
+        for (int i = -1; i <= 1; i++) {
+            fillRectC(dc, {cx + i * 8 - 2, cy - 12, cx + i * 8 + 2, cy + 2}, c);
+            ellipse(dc, cx + i * 8 - 2, cy + 4, 5, 5, CARD2, c, 1);
+        }
+    } else if (kind == 2) {  // keyboard
+        rrect(dc, cx - 15, cy - 9, 30, 18, 3, CARD2, c);
+        for (int r = 0; r < 2; r++)
+            for (int i = 0; i < 5; i++)
+                fillRectC(dc, {cx - 12 + i * 5, cy - 6 + r * 6,
+                               cx - 9 + i * 5, cy - 3 + r * 6}, c);
+        fillRectC(dc, {cx - 8, cy + 5, cx + 8, cy + 8}, c);
+    } else {  // mouse
+        rrect(dc, cx - 8, cy - 14, 16, 28, 8, CARD2, c);
+        line(dc, cx, cy - 14, cx, cy - 3, c, 2);
+        fillRectC(dc, {cx - 1, cy - 10, cx + 2, cy - 5}, c);
+    }
+}
+void toggleSwitch(HDC dc, int x, int y, bool on, bool enabled) {
+    COLORREF track = !enabled ? GREY : (on ? PURPLE : GREY);
+    rrect(dc, x, y, 52, 28, 14, track, track);
+    int kx = on ? x + 27 : x + 3;
+    ellipse(dc, kx, y + 3, 22, 22, enabled ? TEXT : MUTED,
+            enabled ? TEXT : MUTED, 1);
+}
+void rainbowBar(HDC dc, int x, int y, int w, int h) {
+    static const COLORREF stops[] = {RGB(255, 0, 0), RGB(255, 165, 0),
+        RGB(255, 235, 0), RGB(0, 220, 80), RGB(0, 190, 255),
+        RGB(90, 80, 255), RGB(255, 0, 200), RGB(255, 0, 60)};
+    for (int i = 0; i < w; i++) {
+        double t = (double)i / w * 7;
+        int k = (int)t;
+        double f = t - k;
+        if (k > 6) { k = 6; f = 1; }
+        COLORREF a = stops[k], b = stops[k + 1];
+        COLORREF c = RGB(
+            (int)(GetRValue(a) + (GetRValue(b) - GetRValue(a)) * f),
+            (int)(GetGValue(a) + (GetGValue(b) - GetGValue(a)) * f),
+            (int)(GetBValue(a) + (GetBValue(b) - GetBValue(a)) * f));
+        fillRectC(dc, {x + i, y, x + i + 1, y + h}, c);
+    }
+    if (!g_colorIsWhite) {
+        RgbColor col = currentColor();
+        int px = x + (int)(g_hue * w);
+        px = std::clamp(px, x + 13, x + w - 13);
+        ellipse(dc, px - 13, y + h / 2 - 13, 26, 26,
+                RGB(col.r, col.g, col.b), TEXT, 3);
+    }
+}
+void slider(HDC dc, int x, int y, int w, int pct) {
+    rrect(dc, x, y, w, 8, 4, GREY, GREY);
+    int fw = w * pct / 100;
+    if (fw > 8) rrect(dc, x, y, fw, 8, 4, PURPLE, PURPLE);
+    ellipse(dc, x + fw - 11, y - 7, 22, 22, RGB(243, 242, 255), PURPLE, 2);
+}
+
+// ---- layout geometry (shared by paint and hit-testing) ----
+int rowPitch() {
+    int n = std::max(1, (int)g_rows.size());
+    return std::min(80, 466 / n);
+}
+RECT rowRect(int i) {
+    int pitch = rowPitch();
+    int y = 248 + i * pitch;
+    return {266, y, 766, y + pitch - 12};
+}
+RECT rowToggleRect(int i) {
+    RECT r = rowRect(i);
+    int cy = (r.top + r.bottom) / 2;
+    return {706, cy - 14, 758, cy + 14};
+}
+RECT stepperMinusRect(int i) {
+    RECT r = rowRect(i);
+    int cy = (r.top + r.bottom) / 2;
+    return {596, cy - 14, 622, cy + 14};
+}
+RECT stepperPlusRect(int i) {
+    RECT r = rowRect(i);
+    int cy = (r.top + r.bottom) / 2;
+    return {660, cy - 14, 686, cy + 14};
+}
+RECT selectAllRect() { return {630, 190, 758, 230}; }
+RECT effectRect() { return {834, 250, 1220, 306}; }
+RECT colourBarRect() { return {834, 330, 1166, 360}; }
+RECT whiteSwatchRect() { return {1178, 330, 1210, 360}; }
+RECT sliderHitRect(int which) {
+    return which == 1 ? RECT{834, 406, 1220, 438}
+                      : RECT{834, 486, 1220, 518};
+}
+RECT settingsToggleRect(int i) {
+    return {1150, 230 + i * 96, 1202, 258 + i * 96};
+}
+RECT resetButtonRect() { return {834, 724, 1014, 760}; }
+bool resetVisible() { return halted() || safeMode(); }
+RECT aboutLinkRect() { return {300, 484, 540, 510}; }
+bool inRect(POINT p, RECT r) {
+    return p.x >= r.left && p.x < r.right && p.y >= r.top && p.y < r.bottom;
+}
+RECT expandRect(RECT r, int by) {
+    return {r.left - by, r.top - by, r.right + by, r.bottom + by};
+}
+
+std::string statusTitle() {
+    if (halted()) return "Control stopped";
+    if (safeMode()) return "Safe mode";
+    if (!g_controllerPresent) return "Controller not detected";
+    if (!g_probeOk) return "Controller not verified";
+    if (g_controlActive) return "RGB control active";
+    if (!g_effectsEnabled) return "Effects paused";
+    return "Controller detected";
+}
+std::string statusSub() {
+    if (halted())
+        return "Motherboard protection stopped all control. "
+               "Reset manually to continue.";
+    if (safeMode())
+        return "This device is paused. Check the issue, then reset manually.";
+    if (!g_controllerPresent)
+        return "No motherboard RGB controller was found. "
+               "No commands will be sent.";
+    if (!g_probeOk)
+        return "The controller reply could not be verified. "
+               "No commands will be sent.";
+    if (g_controlActive)
+        return "Effect sent to the selected channels. "
+               "Check the lights to confirm.";
+    if (!g_effectsEnabled)
+        return "Turn Effects back on in the tray menu to send changes.";
+    if (g_selectedChannels.empty())
+        return "Select a device, then choose an effect. "
+               "Lighting is not verified yet.";
+    return "Changes apply only to the selected channels.";
+}
+std::string runningWord() {
+    if (halted() || safeMode()) return "Stopped";
+    if (!g_effectsEnabled) return "Paused";
+    return "Running";
+}
+COLORREF runningColor() {
+    if (halted() || safeMode()) return REDC;
+    if (!g_effectsEnabled) return AMBER;
+    return GREEN;
+}
+
+void paintHome(HDC dc) {
+    drawTextLine(dc, "Control Center", 246, 16, 24, FW_BOLD, TEXT);
+    drawTextLine(dc, "Manage your connected lighting devices", 246, 44, 13,
+                 FW_NORMAL, MUTED);
+    rrect(dc, 1136, 18, 116, 34, 17, RGB(20, 43, 41), RGB(36, 80, 68));
+    ellipse(dc, 1152, 30, 10, 10, runningColor(), runningColor(), 1);
+    drawTextLine(dc, runningWord(), 1170, 26, 14, FW_BOLD, runningColor());
+
+    // status card
+    rrect(dc, 246, 64, 1006, 96, 16, CARD, BORDER);
+    bool bad = halted() || safeMode();
+    bool warn = !g_controllerPresent || !g_probeOk || !g_effectsEnabled;
+    COLORREF iconBg = bad ? RGB(61, 24, 24) : warn ? RGB(61, 48, 20)
+                                                   : RGB(24, 61, 54);
+    COLORREF iconFg = bad ? REDC : warn ? AMBER : GREEN;
+    rrect(dc, 276, 88, 48, 48, 14, iconBg, iconBg);
+    if (bad || warn) {
+        drawTextLine(dc, "!", 295, 94, 30, FW_BOLD, iconFg);
+    } else {
+        line(dc, 289, 112, 298, 121, GREEN, 5);
+        line(dc, 298, 121, 315, 100, GREEN, 5);
+    }
+    drawTextRect(dc, statusTitle(), {348, 86, 840, 114}, 22, FW_BOLD, TEXT,
+                 false);
+    drawTextRect(dc, statusSub(), {348, 118, 840, 142}, 14, FW_NORMAL,
+                 MUTED, false);
+    line(dc, 852, 84, 852, 140, BORDER, 1);
+    int sel = 0;
+    for (const auto& r : g_rows)
+        if (r.toggleOn) sel++;
+    drawTextLine(dc, "Selected devices", 876, 84, 14, FW_NORMAL, MUTED);
+    drawTextLine(dc, std::to_string(sel) + " / " +
+                         std::to_string(g_rows.size()),
+                 876, 106, 28, FW_BOLD, TEXT);
+    line(dc, 1010, 84, 1010, 140, BORDER, 1);
+    drawTextLine(dc, "Profile", 1034, 84, 14, FW_NORMAL, MUTED);
+    rrect(dc, 1034, 106, 190, 40, 10, CARD2, BORDER);
+    drawTextLine(dc, "Default", 1050, 116, 16, FW_NORMAL, TEXT);
+
+    // devices card: dynamic rows, only detected devices
+    rrect(dc, 246, 176, 540, 612, 16, CARD, BORDER);
+    drawTextLine(dc, "Devices", 274, 196, 21, FW_BOLD, TEXT);
+    int selectable = 0, selectedSelectable = 0;
+    for (const auto& r : g_rows) {
+        if (r.toggleEnabled) {
+            selectable++;
+            if (r.toggleOn) selectedSelectable++;
+        }
+    }
+    bool allOn = selectable > 0 && selectedSelectable == selectable;
+    bool someOn = selectedSelectable > 0 && !allOn;
+    drawTextLine(dc, "Select all", 636, 200, 14, FW_NORMAL,
+                 selectable ? MUTED : GREY);
+    rrect(dc, 712, 196, 26, 26, 7,
+          (allOn || someOn) ? PURPLE : CARD2,
+          (allOn || someOn) ? PURPLE : BORDER);
+    if (allOn) {
+        line(dc, 718, 209, 724, 215, TEXT, 3);
+        line(dc, 724, 215, 733, 202, TEXT, 3);
+    } else if (someOn) {
+        line(dc, 718, 209, 732, 209, TEXT, 3);
+    }
+    line(dc, 274, 236, 758, 236, BORDER, 1);
+    for (int i = 0; i < (int)g_rows.size(); i++) {
+        const Row& row = g_rows[i];
+        RECT rr = rowRect(i);
+        int cy = (rr.top + rr.bottom) / 2;
+        rrect(dc, rr.left, rr.top, rr.right - rr.left, rr.bottom - rr.top,
+              11, CARD2, BORDER);
+        rrect(dc, 274, cy - 24, 48, 48, 12, CARD, CARD);
+        iconDev(dc, row.icon, 298, cy);
+        drawTextLine(dc, row.name, 338, cy - 20, 18, FW_BOLD,
+                     row.toggleEnabled || row.toggleOn ? TEXT : MUTED);
+        ellipse(dc, 338, cy + 9, 8, 8, row.dot, row.dot, 1);
+        int subRight = row.isHeader ? 545 : 695;
+        drawTextRect(dc, row.subtitle, {354, cy + 3, subRight, cy + 23}, 13,
+                     FW_NORMAL, MUTED, false);
+        if (row.isHeader) {
+            // LED-count stepper: 1..120, saved, used by Direct frames.
+            drawTextLine(dc, "LEDs", 552, cy - 8, 12, FW_NORMAL, MUTED);
+            RECT minus = stepperMinusRect(i);
+            RECT plus = stepperPlusRect(i);
+            COLORREF btnLine = row.toggleEnabled ? BORDER : GREY;
+            COLORREF btnText = row.toggleEnabled ? TEXT : MUTED;
+            rrect(dc, minus.left, minus.top, 26, 28, 7, CARD, btnLine);
+            rrect(dc, plus.left, plus.top, 26, 28, 7, CARD, btnLine);
+            drawTextLine(dc, "-", minus.left + 9, minus.top + 3, 16,
+                         FW_BOLD, btnText);
+            drawTextLine(dc, "+", plus.left + 7, plus.top + 3, 16, FW_BOLD,
+                         btnText);
+            std::string value = std::to_string(ledCountFor(row.key));
+            int vw = textWidth(dc, value, 14, FW_BOLD);
+            drawTextLine(dc, value, 641 - vw / 2, cy - 9, 14, FW_BOLD,
+                         row.toggleEnabled ? TEXT : MUTED);
+        }
+        RECT tr = rowToggleRect(i);
+        toggleSwitch(dc, tr.left, tr.top, row.toggleOn, row.toggleEnabled);
+    }
+    line(dc, 274, 722, 758, 722, BORDER, 1);
+    drawTextRect(dc, "Only detected devices are shown.",
+                 {274, 736, 758, 754}, 13, FW_NORMAL, MUTED, false);
+    std::string footer2 =
+        g_probeOk
+            ? "Headers detected: " +
+                  std::to_string(g_probe.argbChannels) +
+                  ". Fan/strip occupancy can't be detected."
+            : "ARGB headers could not be detected, so none are shown.";
+    drawTextRect(dc, footer2, {274, 756, 758, 774}, 13, FW_NORMAL, MUTED,
+                 false);
+
+    // lighting card
+    rrect(dc, 802, 176, 450, 612, 16, CARD, BORDER);
+    drawTextLine(dc, "Lighting control", 834, 196, 21, FW_BOLD, TEXT);
+    drawTextLine(dc, "Changes apply only to selected devices", 834, 224, 13,
+                 FW_NORMAL, MUTED);
+    rrect(dc, 834, 250, 386, 56, 12, CARD2, BORDER);
+    for (int a = 0; a < 360; a += 6) {
+        double r = a * 3.14159265 / 180;
+        int px = 866 + (int)(12 * cos(r)), py = 278 + (int)(12 * sin(r));
+        COLORREF c = RGB((int)(127 + 127 * cos(r)),
+                         (int)(127 + 127 * cos(r - 2.09)),
+                         (int)(127 + 127 * cos(r + 2.09)));
+        ellipse(dc, px - 4, py - 4, 8, 8, c, c, 1);
+    }
+    ellipse(dc, 860, 272, 12, 12, CARD2, CARD2, 1);
+    drawTextRect(dc, effectLabel(g_effect), {896, 266, 1170, 292}, 18,
+                 FW_NORMAL, TEXT, false);
+    drawTextLine(dc, "v", 1188, 268, 14, FW_BOLD, MUTED);
+    RECT bar = colourBarRect();
+    rainbowBar(dc, bar.left, bar.top, bar.right - bar.left, 30);
+    RECT sw = whiteSwatchRect();
+    ellipse(dc, sw.left, sw.top, 32, 30, RGB(245, 246, 255),
+            g_colorIsWhite ? PURPLE : BORDER, g_colorIsWhite ? 3 : 1);
+    drawTextLine(dc, "Brightness", 834, 386, 16, FW_NORMAL, TEXT);
+    std::string bval = std::to_string(g_brightness) + "%";
+    drawTextLine(dc, bval, 1220 - textWidth(dc, bval, 15, FW_NORMAL), 386,
+                 15, FW_NORMAL, MUTED);
+    slider(dc, 834, 418, 386, g_brightness);
+    bool direct = g_effect == "direct";
+    drawTextLine(dc, direct ? "Frame rate" : "Speed", 834, 466, 16,
+                 FW_NORMAL, TEXT);
+    std::string sval = direct ? std::to_string(directFps()) + " fps"
+                              : std::to_string(g_speed) + "%";
+    drawTextLine(dc, sval, 1220 - textWidth(dc, sval, 15, FW_NORMAL), 466,
+                 15, FW_NORMAL, MUTED);
+    slider(dc, 834, 498, 386, g_speed);
+    line(dc, 834, 556, 1220, 556, BORDER, 1);
+    const AuraEffect* eff = findAuraEffect(g_effect);
+    std::string note;
+    if (direct)
+        note = "Direct sends one per-LED frame using each header's LED "
+               "count. Speed sets the update frame rate while you drag.";
+    else if (eff && eff->usesColor)
+        note = "Colour and brightness are sent to the controller. "
+               "Speed is set by the controller for firmware effects.";
+    else
+        note = "This effect uses the controller's own colours. "
+               "Speed is set by the controller for firmware effects.";
+    drawTextRect(dc, note, {834, 568, 1220, 622}, 13, FW_NORMAL, MUTED,
+                 true);
+    ellipse(dc, 834, 634, 8, 8, bad ? REDC : warn ? AMBER : GREEN,
+            bad ? REDC : warn ? AMBER : GREEN, 1);
+    int statusBottom = resetVisible() ? 716 : 776;
+    drawTextRect(dc, g_status, {850, 628, 1220, statusBottom}, 13,
+                 FW_NORMAL, MUTED, true);
+    if (resetVisible()) {
+        RECT rb = resetButtonRect();
+        rrect(dc, rb.left, rb.top, rb.right - rb.left, rb.bottom - rb.top,
+              10, PURPLE2, PURPLE);
+        drawTextLine(dc, "Reset control", rb.left + 18, rb.top + 8, 15,
+                     FW_BOLD, TEXT);
+    }
+}
+
+void paintSettings(HDC dc) {
+    drawTextLine(dc, "Settings", 246, 96, 30, FW_BOLD, TEXT);
+    drawTextLine(dc,
+                 "Everything is optional - nothing turns on by itself "
+                 "after install.",
+                 246, 136, 16, FW_NORMAL, MUTED);
+    rrect(dc, 246, 180, 1006, 420, 16, CARD, BORDER);
+    static const char* rows[4] = {"Start with Windows", "Start minimized",
+                                  "Minimize to tray", "Background mode"};
+    static const char* subs[4] = {
+        "Open N/RGB automatically when Windows starts",
+        "Open minimized instead of showing the window "
+        "(in the tray if Minimize to tray is also on)",
+        "Minimizing hides N/RGB in the system tray",
+        "Closing the window keeps N/RGB running in the tray "
+        "(needs Minimize to tray)"};
+    bool values[4] = {g_settings.startWithWindows, g_settings.startMinimized,
+                      g_settings.minimizeToTray, g_settings.backgroundMode};
+    for (int i = 0; i < 4; i++) {
+        int y = 226 + i * 96;
+        if (i) line(dc, 278, y - 24, 1220, y - 24, BORDER, 1);
+        drawTextLine(dc, rows[i], 278, y, 20, FW_BOLD, TEXT);
+        drawTextRect(dc, subs[i], {278, y + 30, 1130, y + 52}, 15,
+                     FW_NORMAL, MUTED, false);
+        RECT tr = settingsToggleRect(i);
+        toggleSwitch(dc, tr.left, tr.top, values[i], true);
+    }
+    drawTextRect(dc, g_settingsStatus, {246, 620, 1252, 664}, 15, FW_NORMAL,
+                 MUTED, true);
+    std::string ledNote =
+        g_probeOk
+            ? "ARGB header LED counts are set on the Home page, on each "
+              "header row (1 to 120, default 60)."
+            : "ARGB headers could not be detected, so there are no LED "
+              "counts to set.";
+    drawTextRect(dc, ledNote, {246, 676, 1252, 700}, 15, FW_NORMAL, MUTED,
+                 false);
+}
+
+void paintAbout(HDC dc) {
+    rrect(dc, 246, 64, 1006, 724, 16, CARD, BORDER);
+    iconLogo(dc, 300, 140, 64);
+    drawTextLine(dc, "N/RGB", 384, 146, 40, FW_BOLD, TEXT);
+    drawTextLine(dc, "Universal RGB Ecosystem Controller", 386, 196, 18,
+                 FW_NORMAL, MUTED);
+    drawTextLine(dc, "Version 0.9.0", 300, 262, 17, FW_NORMAL, MUTED);
+    drawTextLine(dc, "Owner: Dawood Musa", 300, 306, 20, FW_BOLD, TEXT);
+    drawTextLine(dc, "Copyright (C) 2026 Dawood Musa", 300, 342, 17,
+                 FW_NORMAL, TEXT);
+    drawTextLine(dc,
+                 "Licensed under the GNU General Public License v3.0 "
+                 "(GPL-3.0).",
+                 300, 382, 16, FW_NORMAL, MUTED);
+    drawTextLine(dc,
+                 "Credit to Dawood Musa is required. Modified versions "
+                 "must stay",
+                 300, 410, 16, FW_NORMAL, MUTED);
+    drawTextLine(dc, "open under GPL-3.0. See the LICENSE file. No warranty.",
+                 300, 438, 16, FW_NORMAL, MUTED);
+    const char* link = "github.com/dawoodmusa01/NRGB";
+    drawTextLine(dc, link, 300, 486, 16, FW_NORMAL, PURPLE);
+    int linkW = textWidth(dc, link, 16, FW_NORMAL);
+    line(dc, 300, 508, 300 + linkW, 508, PURPLE, 1);
+    drawTextLine(dc,
+                 "Fully offline. No account, no telemetry, no advertisements.",
+                 300, 534, 16, FW_NORMAL, MUTED);
+    drawTextLine(dc,
+                 "Motherboard safety comes first. Lighting effects are "
+                 "not visually verified yet.",
+                 300, 562, 16, FW_NORMAL, AMBER);
+}
+
+void paint(HDC dc) {
+    rebuildRows();
+    fillRectC(dc, {0, 0, DW, DH}, BG);
+    fillRectC(dc, {0, 0, SW, DH}, SIDEBAR);
+    line(dc, SW, 0, SW, DH, BORDER, 1);
+    iconLogo(dc, 28, 34, 44);
+    drawTextLine(dc, "N/", 86, 40, 30, FW_BOLD, TEXT);
+    drawTextLine(dc, "RGB", 86 + textWidth(dc, "N/", 30, FW_BOLD), 40, 30,
+                 FW_BOLD, PURPLE);
+    static const char* nav[3] = {"Home", "Settings", "About"};
+    for (int i = 0; i < 3; i++) {
+        int y = 128 + i * 68;
+        if (g_page == i)
+            rrect(dc, 12, y, SW - 24, 54, 12, PURPLE2, RGB(52, 54, 109));
+        COLORREF c = g_page == i ? TEXT : MUTED;
+        if (i == 0) iconHome(dc, 46, y + 27, c);
+        else if (i == 1) iconGear(dc, 46, y + 27, c);
+        else iconInfo(dc, 46, y + 27, c);
+        drawTextLine(dc, nav[i], 74, y + 16, 18,
+                     g_page == i ? FW_BOLD : FW_NORMAL, c);
+    }
+    line(dc, 28, DH - 118, SW - 28, DH - 118, BORDER, 1);
+    ellipse(dc, 28, DH - 96, 10, 10, runningColor(), runningColor(), 1);
+    drawTextLine(dc, runningWord(), 46, DH - 100, 15, FW_NORMAL, MUTED);
+    drawTextLine(dc, "Offline - No account", 28, DH - 72, 13, FW_NORMAL,
+                 MUTED);
+    drawTextLine(dc, "Version 0.9.0", 28, DH - 48, 13, FW_NORMAL, MUTED);
+    if (g_page == 0) paintHome(dc);
+    else if (g_page == 1) paintSettings(dc);
+    else paintAbout(dc);
+}
+
+// ---- applying lighting through the safety gate ----
+void updateTrayTooltip();
+std::string applySignature() {
+    RgbColor c = currentColor();
+    std::string sig = g_effect + "|" + std::to_string(c.r) + "," +
+                      std::to_string(c.g) + "," + std::to_string(c.b) +
+                      "|" + std::to_string(g_brightness) + "|" +
+                      std::to_string(g_speed) + "|";
+    for (const auto& key : g_selectedChannels) sig += key + ";";
+    return sig;
+}
+void cancelPendingApply() {
+    g_applyDirty = false;
+    if (g_hwnd && g_applyTimerRunning) KillTimer(g_hwnd, TIMER_APPLY);
+    g_applyTimerRunning = false;
+}
+// After a failed write the core has already stopped control (safe
+// mode / motherboard halt). Mirror that honestly: ticks off, no
+// automatic retry, English reason in the status line.
+void noteApplyFailure(const std::string& error) {
+    g_controlActive = false;
+    g_lastAppliedSig.clear();
+    g_status = englishReason(error);
+    if (halted() || safeMode()) {
+        g_selectedChannels.clear();
+        g_appliedChannels.clear();
+        g_status +=
+            " All control has stopped and nothing will be sent again "
+            "until you press Reset control.";
+    }
+    updateTrayTooltip();
+    rebuildRows();
+    invalidate();
+}
+
+bool applyCurrent() {
+    cancelPendingApply();
+    if (!g_effectsEnabled) {
+        g_status =
+            "Effects are paused, so nothing was sent. Turn Effects "
+            "back on in the tray menu to apply changes.";
+        rebuildRows();
+        invalidate();
+        return false;
+    }
+    if (g_selectedChannels.empty()) {
+        g_status = "Tick a device first - changes apply only to "
+                   "selected channels.";
+        rebuildRows();
+        invalidate();
+        return false;
+    }
+    if (halted() || safeMode()) {
+        g_status =
+            "Control has stopped for motherboard safety. Nothing will "
+            "be sent until you press Reset control.";
+        rebuildRows();
+        invalidate();
+        return false;
+    }
+    if (!controllerUsable()) {
+        g_status = g_controllerPresent
+                       ? "The controller reply could not be verified, so "
+                         "no command was sent."
+                       : "The motherboard RGB controller was not found, "
+                         "so no command was sent.";
+        rebuildRows();
+        invalidate();
+        return false;
+    }
+    std::string sig = applySignature();
+    if (sig == g_lastAppliedSig && g_controlActive) return true;
+    if (!core().selection.isActive(g_moboId)) {
+        std::string reason;
+        if (!core().selection.select(g_moboId, reason)) {
+            g_status = englishReason(reason) + " Nothing was sent.";
+            rebuildRows();
+            invalidate();
+            return false;
+        }
+    }
+    for (const auto& key : g_selectedChannels)
+        if (key != "onboard")
+            core().aura->setHeaderLedCount(key, ledCountFor(key));
+    core().aura->setSelectedChannels(g_selectedChannels);
+    std::string error;
+    if (!core().selection.applyEffect(g_moboId, currentSettings(), error)) {
+        noteApplyFailure(error);
+        return false;
+    }
+    for (const auto& key : g_selectedChannels) g_appliedChannels.insert(key);
+    g_controlActive = true;
+    g_lastAppliedSig = sig;
+    int n = (int)g_selectedChannels.size();
+    if (g_effect == "off")
+        g_status = "Lights turned off on " + std::to_string(n) +
+                   (n == 1 ? " selected channel." : " selected channels.");
+    else if (g_effect == "direct")
+        g_status =
+            "Direct frame sent to " + std::to_string(n) +
+            (n == 1 ? " selected channel" : " selected channels") +
+            " using each header's LED count.";
+    else
+        g_status = "Applied " + effectLabel(g_effect) + " to " +
+                   std::to_string(n) +
+                   (n == 1 ? " selected channel." : " selected channels.");
+    updateTrayTooltip();
+    rebuildRows();
+    invalidate();
+    return true;
+}
+
+// Throttled apply while dragging sliders/colour, so a drag does not
+// flood the controller with writes. Direct mode's frame rate is the
+// cap; firmware effects use a fixed gentle interval.
+void scheduleApply() {
+    g_applyDirty = true;
+    if (!g_hwnd || g_applyTimerRunning) return;
+    int interval = g_effect == "direct"
+                       ? std::clamp(1000 / std::max(1, directFps()), 16, 1000)
+                       : 160;
+    SetTimer(g_hwnd, TIMER_APPLY, (UINT)interval, nullptr);
+    g_applyTimerRunning = true;
+}
+
+// Restore the default rainbow on exactly the given channels (never
+// AuraDriver::restore, which would touch every header). Firmware
+// note: all ARGB headers share one controller effect mode, so when
+// other headers stay selected the caller re-applies their effect
+// afterwards and says so in the status line.
+bool restoreChannels(const std::set<std::string>& channels,
+                     const std::string& label) {
+    if (channels.empty()) return true;
+    core().aura->setSelectedChannels(channels);
+    EffectSettings rainbow;
+    rainbow.effect = "rainbow";
+    rainbow.color = {255, 255, 255};
+    rainbow.brightness = 100;
+    rainbow.speed = 50;
+    std::string error;
+    if (!core().selection.applyEffect(g_moboId, rainbow, error)) {
+        noteApplyFailure(error);
+        return false;
+    }
+    for (const auto& key : channels) g_appliedChannels.erase(key);
+    g_lastAppliedSig.clear();
+    g_status = label + " - default rainbow restored there.";
+    rebuildRows();
+    invalidate();
+    return true;
+}
+
+void toggleChannel(const Row& row) {
+    if (!row.toggleEnabled) return;
+    std::string key = row.category == "motherboard" ? "onboard" : row.key;
+    if (!g_selectedChannels.count(key)) {
+        g_selectedChannels.insert(key);
+        if (!g_effectsEnabled) {
+            g_status = row.name +
+                       " selected. Effects are paused, so nothing was "
+                       "sent yet.";
+            rebuildRows();
+            invalidate();
+        } else {
+            applyCurrent();
+        }
+        return;
+    }
+    g_selectedChannels.erase(key);
+    bool wasApplied = g_appliedChannels.count(key) != 0;
+    bool canRestore = wasApplied && core().selection.isActive(g_moboId) &&
+                      controllerUsable() && !halted() && !safeMode();
+    if (!canRestore) {
+        g_status = row.name +
+                   " deselected. Nothing had been sent to it, so no "
+                   "restore was needed.";
+        if (g_selectedChannels.empty()) g_controlActive = false;
+        rebuildRows();
+        invalidate();
+        return;
+    }
+    if (!restoreChannels({key}, row.name + " deselected")) return;
+    if (g_selectedChannels.empty()) {
+        g_controlActive = false;
+        rebuildRows();
+        invalidate();
+        return;
+    }
+    if (g_effectsEnabled) {
+        std::string restored = g_status;
+        if (applyCurrent()) {
+            g_status = restored + " " + g_status;
+            bool headerShared = row.isHeader;
+            if (headerShared) {
+                for (const auto& k : g_selectedChannels)
+                    if (k != "onboard") {
+                        g_status +=
+                            " Headers share one controller effect mode, "
+                            "so your selected headers were re-applied.";
+                        break;
+                    }
+            }
+            rebuildRows();
+            invalidate();
+        }
+    } else {
+        g_status +=
+            " Effects are paused, so the remaining channels were not "
+            "re-applied.";
+        rebuildRows();
+        invalidate();
+    }
+}
+
+void toggleSelectAll() {
+    rebuildRows();
+    std::set<std::string> selectable;
+    for (const auto& r : g_rows)
+        if (r.toggleEnabled)
+            selectable.insert(r.category == "motherboard" ? "onboard"
+                                                          : r.key);
+    if (selectable.empty()) {
+        g_status = g_controllerPresent
+                       ? "Nothing can be selected: the controller reply "
+                         "could not be verified."
+                       : "Nothing can be selected: the controller was "
+                         "not detected.";
+        invalidate();
+        return;
+    }
+    bool allOn = true;
+    for (const auto& key : selectable)
+        if (!g_selectedChannels.count(key)) allOn = false;
+    if (allOn) {
+        std::set<std::string> prev = g_selectedChannels;
+        std::set<std::string> appliedPrev;
+        for (const auto& key : prev)
+            if (g_appliedChannels.count(key)) appliedPrev.insert(key);
+        g_selectedChannels.clear();
+        if (!appliedPrev.empty() && core().selection.isActive(g_moboId) &&
+            controllerUsable() && !halted() && !safeMode()) {
+            if (restoreChannels(appliedPrev, "All devices deselected")) {
+                g_controlActive = false;
+                rebuildRows();
+                invalidate();
+            }
+        } else {
+            g_status =
+                "All devices deselected. Nothing had been sent, so no "
+                "restore was needed.";
+            g_controlActive = false;
+            rebuildRows();
+            invalidate();
+        }
+        return;
+    }
+    g_selectedChannels = selectable;
+    if (!g_effectsEnabled) {
+        g_status =
+            "All supported devices selected. Effects are paused, so "
+            "nothing was sent yet.";
+        rebuildRows();
+        invalidate();
+    } else {
+        applyCurrent();
+    }
+}
+
+void resetControl() {
+    // The click itself is the user's explicit reset. Ownership is not
+    // claimed verified-free; the core refuses if a vendor conflict is
+    // on record, and the status line says so honestly.
+    if (core().selection.resetSafety(g_moboId, true,
+                                     OwnershipEvidence::UnknownOwnership)) {
+        g_selectedChannels.clear();
+        g_appliedChannels.clear();
+        g_controlActive = false;
+        g_lastAppliedSig.clear();
+        g_status =
+            "Control reset. Nothing is selected - tick a device to "
+            "start again.";
+    } else {
+        g_status =
+            "Control could not be reset yet. Check that no other RGB "
+            "program is using the controller, then try again.";
+    }
+    updateTrayTooltip();
+    rebuildRows();
+    invalidate();
+}
+
+void changeLedCount(const std::string& key, const std::string& name,
+                    int delta) {
+    int next = std::clamp(ledCountFor(key) + delta, 1, 120);
+    if (next == ledCountFor(key)) return;
+    g_ledCounts[key] = next;
+    core().aura->setHeaderLedCount(key, next);
+    std::string error;
+    bool saved = saveSettings(error);
+    g_status = name + " LED count set to " + std::to_string(next) +
+               (saved ? " and saved." : ". " + error);
+    if (saved && g_effect != "direct")
+        g_status += " It applies to the Direct effect.";
+    rebuildRows();
+    invalidate();
+    if (g_effect == "direct" && g_selectedChannels.count(key) &&
+        g_effectsEnabled)
+        scheduleApply();
+}
+
+// ---- settings toggles ----
+void toggleSetting(int index) {
+    bool* fields[4] = {&g_settings.startWithWindows,
+                       &g_settings.startMinimized,
+                       &g_settings.minimizeToTray,
+                       &g_settings.backgroundMode};
+    static const char* labels[4] = {"Start with Windows", "Start minimized",
+                                    "Minimize to tray", "Background mode"};
+    bool before[4] = {g_settings.startWithWindows, g_settings.startMinimized,
+                      g_settings.minimizeToTray, g_settings.backgroundMode};
+    *fields[index] = !*fields[index];
+    bool turnedOn = *fields[index];
+    normalizeAppSettings(g_settings);
+    // Background mode needs Minimize to tray; the core turns it back
+    // off rather than forcing the tray on. Say so plainly.
+    if (index == 3 && turnedOn && !g_settings.backgroundMode) {
+        g_settingsStatus =
+            "Background mode needs Minimize to tray, so it stayed off. "
+            "Turn on Minimize to tray first.";
+        invalidate();
+        return;
+    }
+    std::string error;
+    if (!saveSettings(error)) {
+        g_settings.startWithWindows = before[0];
+        g_settings.startMinimized = before[1];
+        g_settings.minimizeToTray = before[2];
+        g_settings.backgroundMode = before[3];
+        g_settingsStatus = error;
+        invalidate();
+        return;
+    }
+    // Registry only ever changes on the user's own tick (or when the
+    // minimized flag inside the registered command changes).
+    bool registryRelevant =
+        index == 0 || (index == 1 && g_settings.startWithWindows);
+    if (registryRelevant) {
+        std::string regError;
+        if (!applyStartWithWindowsPlan(
+                planStartWithWindows(g_settings, g_exePath), regError)) {
+            g_settings.startWithWindows = before[0];
+            std::string ignored;
+            saveSettings(ignored);
+            g_settingsStatus =
+                "Start with Windows could not be changed in the Windows "
+                "registry, so the setting was put back.";
+            invalidate();
+            return;
+        }
+    }
+    g_settingsStatus = std::string(labels[index]) +
+                       (*fields[index] ? " turned on." : " turned off.") +
+                       " Saved to nrgb-settings.json.";
+    if (index == 2 && !g_settings.minimizeToTray && before[3])
+        g_settingsStatus +=
+            " Background mode was turned off too, because it needs "
+            "Minimize to tray.";
+    invalidate();
+}
+
+// ---- tray ----
+void updateTrayTooltip() {
+    if (!g_trayAvailable) return;
+    const char* tip = halted() || safeMode()
+                          ? "N/RGB - Control stopped"
+                          : g_effectsEnabled ? "N/RGB - Running"
+                                             : "N/RGB - Effects paused";
+    lstrcpynA(g_tray.szTip, tip, sizeof(g_tray.szTip));
+    Shell_NotifyIconA(NIM_MODIFY, &g_tray);
+}
+bool trayAdd(HWND h) {
+    g_tray.cbSize = sizeof(g_tray);
+    g_tray.hWnd = h;
+    g_tray.uID = 1;
+    g_tray.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
+    g_tray.uCallbackMessage = WM_TRAY;
+    HICON icon = LoadIconA(GetModuleHandleA(nullptr),
+                           MAKEINTRESOURCEA(101));
+    g_tray.hIcon = icon ? icon : LoadIconA(nullptr, IDI_APPLICATION);
+    lstrcpynA(g_tray.szTip, "N/RGB - Running", sizeof(g_tray.szTip));
+    g_trayAvailable = Shell_NotifyIconA(NIM_ADD, &g_tray) != FALSE;
+    updateTrayTooltip();
+    return g_trayAvailable;
+}
+void trayRemove() {
+    if (g_trayAvailable) Shell_NotifyIconA(NIM_DELETE, &g_tray);
+    g_trayAvailable = false;
+}
+void showMainWindow(HWND h) {
+    ShowWindow(h, SW_SHOW);
+    if (IsIconic(h)) ShowWindow(h, SW_RESTORE);
+    SetForegroundWindow(h);
+    invalidate();
+}
+void trayMenu(HWND h) {
+    POINT pt;
+    GetCursorPos(&pt);
+    HMENU menu = CreatePopupMenu();
+    AppendMenuA(menu, MF_STRING, 301, "Open N/RGB");
+    AppendMenuA(menu, MF_STRING | (g_effectsEnabled ? MF_CHECKED : 0), 303,
+                "Effects");
+    AppendMenuA(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuA(menu, MF_STRING, 302, "Exit");
+    SetForegroundWindow(h);
+    UINT cmd = TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_RETURNCMD, pt.x,
+                              pt.y, 0, h, nullptr);
+    PostMessageA(h, WM_NULL, 0, 0);
+    DestroyMenu(menu);
+    if (cmd == 301) {
+        showMainWindow(h);
+    } else if (cmd == 303) {
+        g_effectsEnabled = !g_effectsEnabled;
+        updateTrayTooltip();
+        if (g_effectsEnabled) {
+            if (!g_selectedChannels.empty()) {
+                applyCurrent();
+            } else {
+                g_status =
+                    "Effects turned on. Tick a device to apply lighting.";
+                rebuildRows();
+                invalidate();
+            }
+        } else {
+            cancelPendingApply();
+            g_status =
+                "Effects paused. The lights stay as they are and "
+                "changes will not be sent until Effects is back on.";
+            rebuildRows();
+            invalidate();
+        }
+    } else if (cmd == 302) {
+        g_quitting = true;
+        DestroyWindow(h);
+    }
+}
+
+void effectMenu(HWND h) {
+    RECT client;
+    GetClientRect(h, &client);
+    POINT pt{client.right ? effectRect().left * client.right / DW : 0,
+             client.bottom ? effectRect().bottom * client.bottom / DH : 0};
+    ClientToScreen(h, &pt);
+    HMENU menu = CreatePopupMenu();
+    std::vector<std::string> shown;
+    for (const auto& name : effectOrder()) {
+        if (!findAuraEffect(name)) continue;  // driver truth only
+        if (name == "direct")
+            AppendMenuA(menu, MF_SEPARATOR, 0, nullptr);
+        UINT flags = MF_STRING | (name == g_effect ? MF_CHECKED : 0);
+        std::string label = effectLabel(name);
+        if (name == "direct") label += " - per-LED frame";
+        if (name == "off") label += " - lights off";
+        AppendMenuA(menu, flags, 1000 + (UINT)shown.size(), label.c_str());
+        shown.push_back(name);
+    }
+    SetForegroundWindow(h);
+    UINT cmd = TrackPopupMenu(menu, TPM_LEFTALIGN | TPM_RETURNCMD, pt.x,
+                              pt.y, 0, h, nullptr);
+    PostMessageA(h, WM_NULL, 0, 0);
+    DestroyMenu(menu);
+    if (cmd >= 1000 && cmd - 1000 < shown.size()) {
+        std::string picked = shown[cmd - 1000];
+        if (picked != g_effect) {
+            g_effect = picked;
+            if (!g_selectedChannels.empty() && g_effectsEnabled)
+                applyCurrent();
+            else {
+                g_status = "Effect: " + effectLabel(g_effect) +
+                           (g_selectedChannels.empty()
+                                ? ". Tick a device to apply it."
+                                : ". Effects are paused, so nothing was sent.");
+                rebuildRows();
+                invalidate();
+            }
+        }
+    }
+}
+
+// ---- window procedure ----
+POINT designPoint(HWND h, LPARAM l) {
+    RECT rc;
+    GetClientRect(h, &rc);
+    int x = (short)LOWORD(l), y = (short)HIWORD(l);
+    return {rc.right ? x * DW / rc.right : x,
+            rc.bottom ? y * DH / rc.bottom : y};
+}
+bool isClickable(POINT p) {
+    for (int i = 0; i < 3; i++)
+        if (inRect(p, {12, 128 + i * 68, SW - 12, 182 + i * 68}))
+            return true;
+    if (g_page == 0) {
+        if (inRect(p, selectAllRect()) || inRect(p, effectRect()) ||
+            inRect(p, colourBarRect()) || inRect(p, whiteSwatchRect()) ||
+            inRect(p, sliderHitRect(1)) || inRect(p, sliderHitRect(2)))
+            return true;
+        if (resetVisible() && inRect(p, resetButtonRect())) return true;
+        for (int i = 0; i < (int)g_rows.size(); i++) {
+            if (g_rows[i].toggleEnabled &&
+                inRect(p, expandRect(rowToggleRect(i), 8)))
+                return true;
+            if (g_rows[i].isHeader && g_rows[i].toggleEnabled &&
+                (inRect(p, stepperMinusRect(i)) ||
+                 inRect(p, stepperPlusRect(i))))
+                return true;
+        }
+    } else if (g_page == 1) {
+        for (int i = 0; i < 4; i++)
+            if (inRect(p, expandRect(settingsToggleRect(i), 8))) return true;
+    } else if (inRect(p, aboutLinkRect())) {
+        return true;
+    }
+    return false;
+}
+void setSliderFromPoint(int which, POINT p) {
+    int pct = std::clamp((int)(p.x - 834) * 100 / 386, 0, 100);
+    if (which == 1) g_brightness = pct;
+    else g_speed = pct;
+    invalidate();
+    if (!g_selectedChannels.empty() && g_effectsEnabled) scheduleApply();
+}
+void setColourFromPoint(POINT p) {
+    RECT bar = colourBarRect();
+    g_hue = std::clamp((double)(p.x - bar.left) /
+                           std::max(1, (int)(bar.right - bar.left)),
+                       0.0, 1.0);
+    g_colorIsWhite = false;
+    invalidate();
+    if (!g_selectedChannels.empty() && g_effectsEnabled) scheduleApply();
+}
+
+LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (g_taskbarCreatedMsg && m == g_taskbarCreatedMsg) {
+        trayAdd(h);  // Explorer restarted; put the icon back
         return 0;
     }
-    case WM_COMMAND:
-        if (LOWORD(w) == 201)
-            SetWindowTextA(g_status,
-                "Test baaki hai: asal rang PC par confirm karke on hoga.");
+    switch (m) {
+    case WM_PAINT: {
+        PAINTSTRUCT ps;
+        HDC dc = BeginPaint(h, &ps);
+        RECT rc;
+        GetClientRect(h, &rc);
+        if (rc.right > 0 && rc.bottom > 0) {
+            HDC mem = CreateCompatibleDC(dc);
+            HBITMAP bmp = CreateCompatibleBitmap(dc, rc.right, rc.bottom);
+            HGDIOBJ ob = SelectObject(mem, bmp);
+            SetMapMode(mem, MM_ANISOTROPIC);
+            SetWindowExtEx(mem, DW, DH, nullptr);
+            SetViewportExtEx(mem, rc.right, rc.bottom, nullptr);
+            paint(mem);
+            BitBlt(dc, 0, 0, rc.right, rc.bottom, mem, 0, 0, SRCCOPY);
+            SelectObject(mem, ob);
+            DeleteObject(bmp);
+            DeleteDC(mem);
+        }
+        EndPaint(h, &ps);
+        return 0;
+    }
+    case WM_ERASEBKGND:
+        return 1;
+    case WM_SIZE:
+        invalidate();
+        return 0;
+    case WM_GETMINMAXINFO: {
+        auto* mm = (MINMAXINFO*)l;
+        mm->ptMinTrackSize = {1024, 660};
+        return 0;
+    }
+    case WM_SETCURSOR:
+        if (LOWORD(l) == HTCLIENT) {
+            POINT pt;
+            GetCursorPos(&pt);
+            ScreenToClient(h, &pt);
+            RECT rc;
+            GetClientRect(h, &rc);
+            POINT p{rc.right ? pt.x * DW / rc.right : pt.x,
+                    rc.bottom ? pt.y * DH / rc.bottom : pt.y};
+            SetCursor(LoadCursorA(nullptr,
+                                  isClickable(p) ? IDC_HAND : IDC_ARROW));
+            return TRUE;
+        }
+        return DefWindowProcA(h, m, w, l);
+    case WM_LBUTTONDOWN: {
+        POINT p = designPoint(h, l);
+        rebuildRows();
+        for (int i = 0; i < 3; i++)
+            if (inRect(p, {12, 128 + i * 68, SW - 12, 182 + i * 68})) {
+                g_page = i;
+                invalidate();
+                return 0;
+            }
+        if (g_page == 0) {
+            if (resetVisible() && inRect(p, resetButtonRect())) {
+                resetControl();
+                return 0;
+            }
+            if (inRect(p, selectAllRect())) {
+                toggleSelectAll();
+                return 0;
+            }
+            for (int i = 0; i < (int)g_rows.size(); i++) {
+                const Row row = g_rows[i];
+                if (row.isHeader && row.toggleEnabled) {
+                    if (inRect(p, stepperMinusRect(i)) ||
+                        inRect(p, stepperPlusRect(i))) {
+                        g_stepperKey = row.key;
+                        g_stepperDir =
+                            inRect(p, stepperMinusRect(i)) ? -1 : 1;
+                        changeLedCount(row.key, row.name, g_stepperDir);
+                        SetCapture(h);
+                        SetTimer(h, TIMER_STEPPER, 400, nullptr);
+                        return 0;
+                    }
+                }
+                if (row.toggleEnabled &&
+                    inRect(p, expandRect(rowToggleRect(i), 8))) {
+                    toggleChannel(row);
+                    return 0;
+                }
+            }
+            if (inRect(p, effectRect())) {
+                effectMenu(h);
+                return 0;
+            }
+            if (inRect(p, whiteSwatchRect())) {
+                g_colorIsWhite = true;
+                invalidate();
+                if (!g_selectedChannels.empty() && g_effectsEnabled)
+                    applyCurrent();
+                else
+                    g_status =
+                        "Colour: white." +
+                        std::string(g_selectedChannels.empty()
+                                        ? " Tick a device to apply it."
+                                        : " Effects are paused, so nothing "
+                                          "was sent.");
+                invalidate();
+                return 0;
+            }
+            if (inRect(p, colourBarRect())) {
+                g_drag = 3;
+                SetCapture(h);
+                setColourFromPoint(p);
+                return 0;
+            }
+            for (int s = 1; s <= 2; s++)
+                if (inRect(p, sliderHitRect(s))) {
+                    g_drag = s;
+                    SetCapture(h);
+                    setSliderFromPoint(s, p);
+                    return 0;
+                }
+        } else if (g_page == 1) {
+            for (int i = 0; i < 4; i++)
+                if (inRect(p, expandRect(settingsToggleRect(i), 8))) {
+                    toggleSetting(i);
+                    return 0;
+                }
+        } else if (inRect(p, aboutLinkRect())) {
+            ShellExecuteA(h, "open", "https://github.com/dawoodmusa01/NRGB",
+                          nullptr, nullptr, SW_SHOWNORMAL);
+            return 0;
+        }
+        return 0;
+    }
+    case WM_MOUSEMOVE:
+        if (g_drag == 1 || g_drag == 2) {
+            setSliderFromPoint(g_drag, designPoint(h, l));
+        } else if (g_drag == 3) {
+            setColourFromPoint(designPoint(h, l));
+        }
+        return 0;
+    case WM_LBUTTONUP:
+        if (g_stepperDir != 0) {
+            g_stepperDir = 0;
+            g_stepperKey.clear();
+            KillTimer(h, TIMER_STEPPER);
+            ReleaseCapture();
+        }
+        if (g_drag) {
+            g_drag = 0;
+            ReleaseCapture();
+            if (g_applyDirty) {
+                cancelPendingApply();
+                applyCurrent();
+            }
+        }
+        return 0;
+    case WM_TIMER:
+        if (w == TIMER_APPLY) {
+            KillTimer(h, TIMER_APPLY);
+            g_applyTimerRunning = false;
+            if (g_applyDirty) {
+                g_applyDirty = false;
+                applyCurrent();
+            }
+        } else if (w == TIMER_STEPPER && g_stepperDir != 0) {
+            for (const auto& row : g_rows)
+                if (row.key == g_stepperKey) {
+                    changeLedCount(row.key, row.name, g_stepperDir);
+                    break;
+                }
+            SetTimer(h, TIMER_STEPPER, 70, nullptr);  // hold to repeat
+        }
+        return 0;
+    case WM_TRAY:
+        if (l == WM_LBUTTONDBLCLK) {
+            showMainWindow(h);
+        } else if (l == WM_RBUTTONUP || l == WM_CONTEXTMENU) {
+            trayMenu(h);
+        }
+        return 0;
+    case WM_SYSCOMMAND:
+        if ((w & 0xFFF0) == SC_MINIMIZE &&
+            onMinimize(g_settings, g_trayAvailable) ==
+                TrayWindowAction::HideToTray) {
+            ShowWindow(h, SW_HIDE);
+            return 0;
+        }
+        return DefWindowProcA(h, m, w, l);
+    case WM_CLOSE:
+        if (!g_quitting &&
+            onClose(g_settings, g_trayAvailable) ==
+                TrayWindowAction::HideToTray) {
+            ShowWindow(h, SW_HIDE);
+            return 0;
+        }
+        DestroyWindow(h);
         return 0;
     case WM_DESTROY:
+        KillTimer(h, TIMER_APPLY);
+        KillTimer(h, TIMER_STEPPER);
+        trayRemove();
         PostQuitMessage(0);
         return 0;
     }
     return DefWindowProcA(h, m, w, l);
 }
 
-int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int show) {
-    INITCOMMONCONTROLSEX icc{sizeof(icc), ICC_STANDARD_CLASSES};
-    InitCommonControlsEx(&icc);
+}  // namespace
+
+int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmdLine, int show) {
+    SetProcessDPIAware();
+    // One instance only: two copies writing to the same controller
+    // would fight each other. A second launch just opens the first.
+    g_singleInstanceMutex =
+        CreateMutexA(nullptr, FALSE, "Local\\NRGBSingleInstance");
+    if (g_singleInstanceMutex &&
+        GetLastError() == ERROR_ALREADY_EXISTS) {
+        if (HWND existing = FindWindowA("NRGBWindow", nullptr)) {
+            ShowWindow(existing, SW_SHOW);
+            if (IsIconic(existing)) ShowWindow(existing, SW_RESTORE);
+            SetForegroundWindow(existing);
+        }
+        return 0;
+    }
+    bool minimizedFlag =
+        cmdLine && std::strstr(cmdLine, "--minimized") != nullptr;
+    std::vector<char> pathBuf(32768, 0);
+    DWORD pathLen = GetModuleFileNameA(nullptr, pathBuf.data(),
+                                       (DWORD)pathBuf.size());
+    g_exePath.assign(pathBuf.data(), pathLen);
+    g_exeDir = fs::path(g_exePath).parent_path();
+    if (g_exeDir.empty()) g_exeDir = fs::current_path();
+
+    loadSettingsAndLedCounts();
+    initCore();
+    // Registry is only re-applied when the user has saved a choice
+    // before. On first run (defaults) an installer's Start-with-
+    // Windows tick is left exactly as it is, and nothing is added.
+    if (!g_settingsUsedDefaults) {
+        std::string error;
+        if (!applyStartWithWindowsPlan(
+                planStartWithWindows(g_settings, g_exePath), error)) {
+            g_settingsStatus =
+                "Start with Windows could not be applied in the Windows "
+                "registry. Open Settings and tick it again to retry.";
+        }
+    }
+
+    g_taskbarCreatedMsg = RegisterWindowMessageA("TaskbarCreated");
     WNDCLASSA wc{};
     wc.lpfnWndProc = WndProc;
     wc.hInstance = hi;
     wc.lpszClassName = "NRGBWindow";
-    wc.hbrBackground = CreateSolidBrush(RGB(7, 11, 30));
+    wc.hbrBackground = CreateSolidBrush(BG);
     wc.hCursor = LoadCursorA(nullptr, IDC_ARROW);
+    HICON icon = LoadIconA(hi, MAKEINTRESOURCEA(101));
+    wc.hIcon = icon ? icon : LoadIconA(nullptr, IDI_APPLICATION);
     RegisterClassA(&wc);
+    RECT want = {0, 0, DW, DH};
+    AdjustWindowRect(&want, WS_OVERLAPPEDWINDOW, FALSE);
+    int winW = want.right - want.left;
+    int winH = want.bottom - want.top;
+    RECT work{};
+    if (SystemParametersInfoA(SPI_GETWORKAREA, 0, &work, 0)) {
+        winW = std::min(winW, (int)(work.right - work.left));
+        winH = std::min(winH, (int)(work.bottom - work.top));
+    }
     HWND h = CreateWindowA("NRGBWindow", "N/RGB", WS_OVERLAPPEDWINDOW,
-                           CW_USEDEFAULT, CW_USEDEFAULT, 900, 470,
-                           nullptr, nullptr, hi, nullptr);
-    ShowWindow(h, show);
+                           CW_USEDEFAULT, CW_USEDEFAULT, winW, winH, nullptr,
+                           nullptr, hi, nullptr);
+    if (!h) return 1;
+    g_hwnd = h;
+    trayAdd(h);
+    switch (onStartup(g_settings, minimizedFlag, g_trayAvailable)) {
+        case TrayWindowAction::HideToTray:
+            ShowWindow(h, SW_HIDE);
+            break;
+        case TrayWindowAction::MinimizeNormal:
+            ShowWindow(h, SW_SHOWMINIMIZED);
+            break;
+        default:
+            ShowWindow(h, show == SW_HIDE ? SW_SHOWNORMAL : show);
+            break;
+    }
+    UpdateWindow(h);
     MSG msg;
     while (GetMessageA(&msg, nullptr, 0, 0)) {
         TranslateMessage(&msg);
         DispatchMessageA(&msg);
     }
-    return 0;
+    core().drivers.shutdown();
+    if (g_singleInstanceMutex) CloseHandle(g_singleInstanceMutex);
+    return (int)msg.wParam;
 }

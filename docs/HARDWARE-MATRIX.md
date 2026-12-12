@@ -2,20 +2,46 @@
 
 Last updated: 2026-12-12 · Version 0.9.0 · Owner: Musa01
 
+Copyright © 2026 Dawood Musa. All rights reserved.
+
 Rule: no device is claimed as supported until its real hardware
-communication and functionality have been verified. This matrix
-contains only **4 verified records** (the devices in Musa01's actual
-PC, `data/device-database.json`). All other manufacturers are
-`UNKNOWN HARDWARE` in the research catalog
-(`data/research-catalog.json`) — a brand name is not model support.
+communication and functionality have been verified on real hardware.
+This matrix is in three tiers, and the tiers must never be blurred:
+
+1. **Verified records (4)** — the devices in Musa01's actual PC,
+   `data/device-database.json` `"devices"`. The only
+   PARTIALLY/FULLY SUPPORTED claim in the whole project is the ASUS
+   AURA `0B05:19AF` controller; the loader enforces this by
+   downgrading any other supported claim to DETECTED ONLY.
+2. **Identification records (494)** — public VID/PID identification
+   in `data/device-database.json` `"identificationRecords"`: 426
+   exact-model records, 52 vendor-family records (maker certain,
+   model not claimed) and 16 RAM family records. Every one is
+   `DETECTED ONLY` (484) or `UNSUPPORTED` (10). Identification is
+   **not** support: no command is ever sent to these devices, and a
+   record is surfaced by detection only when that hardware is
+   actually present. RAM records are never surfaced and never
+   probed; there is no SMBus code.
+3. **Research catalog (387 entries, 133 manufacturers)** —
+   `data/research-catalog.json`, all `UNKNOWN HARDWARE`. Research
+   scope only; never receives a command, never shown as supported.
+
+Clean-room note (2026-12-12): the scale of tier 2/3 follows the
+approach of large RGB projects (detector identification by VID/PID,
+then controller, then zones/modes), studied from public
+documentation and public supported-device listings, including
+OpenRGB's public device-identification data. Only identification
+facts were taken (manufacturer, model name, public USB VID/PID).
+No code, protocol bytes, packet layouts or text were copied from
+any other project; the schema, wording, driver architecture and
+all code here are this project's own. That another project supports
+a device does **not** make it supported here — every protocol here
+stays unverified until proven on real hardware with Musa01 present.
 
 As of 2026-12-12, the visual test of changing colours on real
 hardware has **not** been done yet, and sending colours to hardware
-is still disabled in the v0.9.0 test build. What has been verified
-is stated plainly below; so is what remains.
-
-Only detected devices are shown in the UI. RAM is out of scope and
-is not shown at all.
+is still disabled in the v0.9.0 test build. Only detected devices
+are shown in the UI. RAM is out of scope and is not shown at all.
 
 ## Verified records (4)
 
@@ -26,42 +52,90 @@ is not shown at all.
 | Bloody MS68 — keyboard | USB HID `1956:BA11` | UNSUPPORTED | Presence is detected; no command is ever sent (refusal verified by unit test). | Protocol is not documented. The KeyDominator capture plan is in `docs/keyboard-ms68-capture-plan.md`; capture with Musa01 present, half a day or more, outcome not guaranteed. It stays unsupported until then. | 2026-12-12 |
 | G.Skill Trident Z5 Neo RGB DDR5 2x16GB 6000MHz (`F5-6000J3636F16G`) — RAM | SMBus (no VID/PID) | DETECTED ONLY | Only the record exists, with Musa01's restriction noted. RAM is out of scope and not shown in the UI. The detection engine never probes SMBus records (unit test). Select is disabled in code; it does not open via profile or Select All. | Everything remains — and stays that way until Musa01 himself says otherwise: no RAM test, no SMBus write, no PawnIO, no admin service. | 2026-12-12 |
 
-## Research catalog — UNKNOWN HARDWARE (19)
+## Identification records by driver family (494)
 
-These entries are for research only. Hardware communication has
-not been verified for any of these models, they never receive a
-command, and they are not shown as supported in the UI. An entry
-becomes a database record only after per-model research and a real
-hardware test.
+Each family has a skeleton driver (`cpp/src/peripheral_drivers.cpp`):
+`probe()` confirms exact identification only, `apply()`/`restore()`
+return a clear "protocol not verified" error and never open a
+transport (unit-tested with a counting mock transport). Capability
+flags (`protocolVerified`, `zonesKnown`, `modesKnown`,
+`directModeKnown`) are `false` for every family. A detector
+registry returns candidate families for a VID/PID; if more than one
+family claims an ID, no family is claimed. The verified `19AF`
+controller is never claimed by any skeleton — it belongs to the
+real AuraDriver. Skeleton drivers are registered in code
+(`makeSkeletonDrivers()`) but are not wired into the UI; they exist
+so a family can be verified and enabled one at a time later.
 
-| Manufacturer / ecosystem | Categories (research scope) | Status | Date |
-|---|---|---|---|
-| MSI Mystic Light | motherboard, gpu, ram, fan | UNKNOWN HARDWARE | 2026-12-12 |
-| Gigabyte RGB Fusion | motherboard, gpu, ram | UNKNOWN HARDWARE | 2026-12-12 |
-| ASRock Polychrome | motherboard, ram | UNKNOWN HARDWARE | 2026-12-12 |
-| ASUS Aura Sync (other models) | motherboard, gpu, ram, peripheral | UNKNOWN HARDWARE | 2026-12-12 |
-| Corsair iCUE | ram, fan, aio, keyboard, mouse, headset | UNKNOWN HARDWARE | 2026-12-12 |
-| Logitech G HUB / Lightsync | keyboard, mouse, headset, speaker | UNKNOWN HARDWARE | 2026-12-12 |
-| Razer Synapse / Chroma | keyboard, mouse, mousepad, headset, controller | UNKNOWN HARDWARE | 2026-12-12 |
-| SteelSeries GG / PrismSync | keyboard, mouse, headset | UNKNOWN HARDWARE | 2026-12-12 |
-| HyperX NGENUITY | keyboard, mouse, headset, ram | UNKNOWN HARDWARE | 2026-12-12 |
-| Cooler Master MasterPlus+ | keyboard, mouse, fan, aio, controller | UNKNOWN HARDWARE | 2026-12-12 |
-| NZXT CAM | fan, aio, controller, case | UNKNOWN HARDWARE | 2026-12-12 |
-| Lian Li L-Connect | fan, aio, case, controller | UNKNOWN HARDWARE | 2026-12-12 |
-| Thermaltake TT RGB PLUS | fan, aio, ram, controller | UNKNOWN HARDWARE | 2026-12-12 |
-| DeepCool RGB software / motherboard sync | fan, aio, case, controller | UNKNOWN HARDWARE | 2026-12-12 |
-| Kingston FURY CTRL | ram | UNKNOWN HARDWARE | 2026-12-12 |
-| TeamGroup T-Force RGB | ram | UNKNOWN HARDWARE | 2026-12-12 |
-| ADATA XPG RGB | ram, peripheral | UNKNOWN HARDWARE | 2026-12-12 |
-| Sapphire TriXX / Nitro+ RGB | gpu | UNKNOWN HARDWARE | 2026-12-12 |
-| PowerColor DevilZone RGB | gpu | UNKNOWN HARDWARE | 2026-12-12 |
+| Driver family | Records | Status |
+|---|---:|---|
+| corsair-icue | 66 | DETECTED ONLY |
+| msi-mystic-light | 48 | DETECTED ONLY |
+| steelseries-gg | 46 | DETECTED ONLY |
+| keychron-qmk | 44 | DETECTED ONLY |
+| logitech-g | 44 | DETECTED ONLY |
+| asus-rog-peripherals | 30 | DETECTED ONLY |
+| hyperx-ngenuity | 30 | DETECTED ONLY |
+| razer-chroma | 26 | DETECTED ONLY |
+| ram-smbus-out-of-scope | 16 | DETECTED ONLY (never shown, never probed) |
+| nzxt-cam | 13 | DETECTED ONLY |
+| drgb-airgoo | 10 | DETECTED ONLY |
+| alienware-dell | 8 | DETECTED ONLY |
+| bloody-a4tech | 8 | DETECTED ONLY |
+| lian-li-lconnect | 8 | DETECTED ONLY |
+| lenovo-laptop | 8 | DETECTED ONLY |
+| areson-oem | 7 | DETECTED ONLY |
+| asus-aura-usb | 7 | DETECTED ONLY (19AF excluded, verified separately) |
+| obinslab-anne | 7 | DETECTED ONLY |
+| gigabyte-rgb-fusion | 6 | DETECTED ONLY |
+| sony-controller | 6 | UNSUPPORTED (lightbar scope) |
+| aoc-agon | 5 | DETECTED ONLY |
+| elgato-streamdeck | 5 | UNSUPPORTED (key displays, not lighting) |
+| cougar | 4 | DETECTED ONLY |
+| instant-mouse-oem | 4 | DETECTED ONLY |
+| jginyue | 4 | DETECTED ONLY |
+| asrock-polychrome | 3 | DETECTED ONLY |
+| clevo-ionico | 3 | DETECTED ONLY |
+| glorious-core | 3 | DETECTED ONLY (verified Model O separate) |
+| hyte-nexus | 3 | DETECTED ONLY |
+| mnt-reform | 3 | DETECTED ONLY |
+| sinowealth-oem | 3 | DETECTED ONLY |
+| arctic-rgb | 2 | DETECTED ONLY |
+| cooler-master-masterplus | 2 | DETECTED ONLY |
+| creative-soundblaster | 2 | DETECTED ONLY |
+| cryorig | 2 | DETECTED ONLY |
+| intel-arc | 2 | DETECTED ONLY |
+| lego-dimensions | 2 | UNSUPPORTED |
+| lg-monitor | 2 | DETECTED ONLY |
+| holtek-oem | 1 | DETECTED ONLY (vendor family only) |
+| thermaltake-tt-rgb | 1 | DETECTED ONLY (vendor family only) |
 
-Note: the HyperX Cloud Core Wireless headset is audio only in this
+Notes: the HyperX Cloud Core Wireless headset is audio only in this
 project — there is no RGB claim for it. The MSI safe-mode logic is
-verified by mock unit tests (67/67 blueprint tests), but it has not
-been tested on real MSI hardware — Musa01's PC has no MSI board;
-the motherboard is ASUS. A mock test is not evidence of hardware
-compatibility.
+verified by mock unit tests, but it has not been tested on real MSI
+hardware — Musa01's PC has no MSI board; the motherboard is ASUS.
+A mock test is not evidence of hardware compatibility. MSI Center
+coexistence is a strict requirement: this app must never terminate,
+disable or uninstall MSI Center.
+
+## Research catalog — UNKNOWN HARDWARE (387 entries, 133 manufacturers)
+
+Entries cover, among others: ASUS, MSI, Gigabyte, ASRock, EVGA,
+Razer, Corsair, Logitech, SteelSeries, HyperX, Glorious,
+Bloody/A4Tech, Cooler Master, NZXT, Lian Li, Thermaltake, DeepCool,
+ID-Cooling, Arctic, Noctua, be quiet!, Phanteks, Fractal Design,
+Hyte, Redragon, Aula, Fantech, Kreo, Zebronics, Ant Esports,
+Cosmic Byte, Gamdias, XPG/ADATA, G.Skill, Kingston, Crucial,
+TeamGroup, Patriot, PNY, Colorful, Galax, Zotac, Palit, Sapphire,
+PowerColor, XFX, Inno3D, Gainward, Manli, Maxsun, Biostar, ECS,
+Supermicro, AOC, Alienware/Dell, Lenovo, HP Omen, Acer/Predator,
+LG, ViewSonic, QMK/VIA/Vial, ENE, Zalman, Nollie, Philips Hue,
+Nanoleaf, LIFX, TP-Link Kasa, E1.31/sACN and DMX. Each entry names
+manufacturer, ecosystem, categories, connection, status and a
+research note. Noctua, Supermicro and Intel are listed explicitly
+as no-RGB where applicable, for completeness. An entry becomes a
+database record only after per-model research; it becomes supported
+only after a real hardware test.
 
 ## Hardware test checklist
 
@@ -75,7 +149,10 @@ compatibility.
    real USB.
 5. Mouse write test with Musa01 present (with EEPROM caution).
 6. Defender scan of the installer.
-7. RAM: only if Musa01 himself asks. Keyboard: per the capture
+7. Any skeleton family: protocol verification on that real hardware
+   only, one family at a time, with Musa01 present; capability
+   flags flip only on evidence.
+8. RAM: only if Musa01 himself asks. Keyboard: per the capture
    plan.
-8. Record every result in this matrix with its date — a status
+9. Record every result in this matrix with its date — a status
    changes only when a test actually passes.

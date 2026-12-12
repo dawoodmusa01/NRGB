@@ -94,16 +94,21 @@ brightness/speed limits, LED count, payload, and voltage (5V ARGB vs.
 12V analog) are validated; if identification is not certain, the
 command is refused and the hardware is not touched. On any error,
 timeout, unexpected response, conflict, or doubt about ownership,
-control **stops**: queued writes are cancelled, ownership is
-released, the device enters SAFE MODE with its controls disabled, and
-the issue is shown clearly and written to the log. For the
-motherboard controller (onboard RGB and ARGB headers), a single error
-stops control of the whole app with **no automatic retry**; control
-is restored only by an explicit user reset once ownership is
-confirmed free, and the device remains deselected until the user
-selects it again. Unknown devices never receive unverified commands,
-and no compatibility is claimed for hardware that has not been
-verified.
+queued writes for the affected device are cancelled, ownership is
+released where safe, and the issue is logged. An external RGB-vendor
+conflict (including a verified MSI Mystic Light conflict) or unknown
+ownership puts **only the affected device** into SAFE MODE; independent
+devices continue working. N/RGB never closes, disables, or uninstalls
+MSI Center or any other vendor software.
+
+A separate, stricter rule applies to a **motherboard-controller hardware
+transport/protocol safety fault**: because onboard RGB and ARGB headers
+share one controller, that class of fault halts all motherboard-controller
+writes with no automatic retry. This is not triggered merely because
+MSI Center is running or because another independent peripheral has a
+conflict. Recovery requires explicit user confirmation after ownership
+is verified. Unknown devices never receive unverified commands, and no
+compatibility is claimed for hardware that has not been verified.
 
 ## Tray and startup
 

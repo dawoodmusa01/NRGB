@@ -6,14 +6,24 @@
 
 namespace urgb {
 
-// Device Detection Engine (Stage 2): enumerate HID interfaces, match
-// against the verified database by VID/PID, and report honest presence.
-// Anything enumerated but not in the database becomes UNKNOWN HARDWARE
-// and can never receive commands. RAM is never probed here: Dawood's
-// order is no RAM test, no SMBus access, until he says so.
+// Device Detection Engine: enumerate HID interfaces, match against the
+// database tiers by VID/PID, and report honest presence.
+//
+// - Tier 1 (verified records): presence marked on the record itself.
+// - Tier 2 exact model: present hardware is named (DETECTED ONLY or
+//   UNSUPPORTED) -- pehchan hai, command kabhi nahi.
+// - Tier 2 vendor-family only: present hardware stays UNKNOWN HARDWARE,
+//   sirf maker ka naam saath likha jata hai; model ka andaza nahi.
+// - Kuch bhi match na ho: UNKNOWN HARDWARE, command kabhi nahi.
+// - RAM/SMBus records kabhi probe nahi hote (Dawood ka order: no RAM
+//   test, no SMBus access) aur identification RAM records screen par
+//   aate hi nahi.
 struct DetectionResult {
-    std::vector<DeviceRecord> devices;  // database records + unknown finds
+    std::vector<DeviceRecord> devices;  // verified records + present finds
     bool transportAvailable = false;
+    int exactIdentified = 0;   // tier 2 exact model finds (present)
+    int vendorFamilyOnly = 0;  // sirf maker pakka (present, UNKNOWN)
+    int unknown = 0;           // bilkul anjaan (present, UNKNOWN)
 };
 
 class DetectionEngine {

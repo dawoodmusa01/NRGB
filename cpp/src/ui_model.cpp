@@ -72,7 +72,7 @@ UiModel buildUiModel(const SelectionManager& selection,
 }
 
 namespace {
-std::string subtitleFor(const DeviceSelectionView& v, bool headersDetected) {
+std::string subtitleFor(const DeviceSelectionView& v) {
     if (v.category == "motherboard") return "Onboard RGB";
     if (v.category == "keyboard" || v.category == "mouse" ||
         v.category == "mousepad" || v.category == "headset" ||
@@ -111,7 +111,7 @@ NrgbDashboard buildNrgbDashboard(const SelectionManager& selection,
         NrgbDeviceRow row;
         row.key = v.deviceId;
         row.displayName = genericDisplayName(v.category);
-        row.subtitle = subtitleFor(v, headersDetected);
+        row.subtitle = subtitleFor(v);
         row.category = v.category;
         row.state = v.state;
         // Keyboard unsupported ho to saaf UNSUPPORTED, mouse ka write

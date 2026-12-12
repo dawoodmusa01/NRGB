@@ -190,10 +190,18 @@ bool DriverManager::apply(const DeviceRecord& device, const EffectSettings& sett
         }
         error = attemptError.empty() ? "driver ne command refuse kar diya"
                                      : attemptError;
+        // A vendor/exclusive-access ownership conflict is device-scoped.
+        // Even on a motherboard, it must not trigger the global motherboard
+        // safety halt: the affected device is isolated by SelectionManager,
+        // while unrelated devices remain usable. Other motherboard faults
+        // retain the stricter global halt policy.
+        const bool haltWholeController =
+            kind != IssueKind::Conflict && kind != IssueKind::OwnershipDoubt;
         reportIssue(device, kind,
                     "command fail: " + error +
                         " — is device ko commands band, ownership release, "
-                        "SAFE MODE; dobara koshish nahi hogi");
+                        "SAFE MODE; dobara koshish nahi hogi",
+                    haltWholeController);
         return false;
     }
 }

@@ -48,31 +48,47 @@ using namespace urgb;
 namespace {
 
 const char* kStyle = R"(
-QMainWindow, QWidget#root { background: #070b1e; }
-QLabel { color: #eef0ff; font-family: "Segoe UI"; }
-QLabel#muted { color: #9aa3c7; }
-QLabel#title { font-size: 22px; font-weight: 700; }
-QLabel#cardTitle { font-size: 19px; font-weight: 700; }
-QLabel#big { font-size: 26px; font-weight: 700; }
-QLabel#rgbOn { color: #2ee66b; font-weight: 700; }
-QLabel#rgbOff { color: #9aa3c7; }
-QFrame#card { background: #10162e; border: 1px solid #1d2547; border-radius: 14px; }
-QPushButton#nav { background: transparent; border: none; color: #c9cdea;
-                   text-align: left; padding: 12px 16px; font-size: 15px; }
-QPushButton#nav:checked { background: qlineargradient(x1:0,y1:0,x2:1,y2:0,
-                   stop:0 #6d4aff, stop:1 #3b2a8f); color: white; font-weight: 700; }
-QComboBox { background: #141b38; color: #eef0ff; border: 1px solid #232c55;
-            border-radius: 10px; padding: 10px; font-size: 15px; }
-QSlider::groove:horizontal { height: 8px; border-radius: 4px; background: #232c55; }
-QSlider::sub-page:horizontal { height: 8px; border-radius: 4px;
-            background: qlineargradient(x1:0,y1:0,x2:1,y2:0,
-                        stop:0 #b18cff, stop:1 #6d4aff); }
-QSlider::handle:horizontal { width: 20px; height: 20px; margin: -6px 0;
-            border-radius: 10px; background: #d9c8ff; }
-QCheckBox { color: #c9cdea; }
-QCheckBox::indicator { width: 20px; height: 20px; border-radius: 5px;
-            border: 1px solid #3a4480; background: #141b38; }
-QCheckBox::indicator:checked { background: #6d4aff; border-color: #6d4aff; }
+* { font-family: "Segoe UI"; }
+QMainWindow, QWidget#root { background: #090d1b; }
+QWidget { color: #edf1ff; }
+QLabel { color: #edf1ff; background: transparent; }
+QLabel#muted { color: #8994b3; font-size: 12px; }
+QLabel#title { font-size: 23px; font-weight: 750; letter-spacing: 0.4px; }
+QLabel#cardTitle { font-size: 17px; font-weight: 700; color: #f5f6ff; }
+QLabel#big { font-size: 25px; font-weight: 750; color: #ffffff; }
+QLabel#rgbOn { color: #61e6a1; font-size: 11px; font-weight: 700; }
+QLabel#rgbOff { color: #a0abc6; font-size: 11px; }
+QFrame#card { background: #11182b; border: 1px solid #222d49; border-radius: 16px; }
+QPushButton#nav { background: transparent; border: 1px solid transparent;
+    border-radius: 10px; color: #9ba7c5; text-align: left;
+    padding: 13px 15px; font-size: 14px; font-weight: 600; }
+QPushButton#nav:hover { background: #151f36; color: #f5f6ff; }
+QPushButton#nav:checked { background: #202345; border: 1px solid #34366d;
+    color: #ffffff; font-weight: 700; }
+QComboBox { background: #0d1426; color: #f1f3ff; border: 1px solid #2a3654;
+    border-radius: 9px; padding: 9px 12px; min-height: 20px; font-size: 13px; }
+QComboBox:hover { border-color: #7770e8; }
+QComboBox::drop-down { border: 0; width: 24px; }
+QComboBox QAbstractItemView { background: #111a2e; color: #edf1ff;
+    selection-background-color: #38376e; border: 1px solid #303b5a; }
+QSlider::groove:horizontal { height: 6px; border-radius: 3px; background: #293550; }
+QSlider::sub-page:horizontal { height: 6px; border-radius: 3px;
+    background: #8178ed; }
+QSlider::handle:horizontal { width: 17px; height: 17px; margin: -6px 0;
+    border-radius: 8px; background: #f3f2ff; border: 2px solid #8b83f2; }
+QCheckBox { color: #b6c0d9; spacing: 8px; font-size: 12px; }
+QCheckBox::indicator { width: 17px; height: 17px; border-radius: 5px;
+    border: 1px solid #435171; background: #0d1426; }
+QCheckBox::indicator:checked { background: #8178ed; border-color: #8178ed; }
+QPushButton { background: #222b45; color: #f2f4ff; border: 1px solid #354361;
+    border-radius: 8px; padding: 8px 12px; font-weight: 600; }
+QPushButton:hover { background: #2d3858; border-color: #7770e8; }
+QPushButton:pressed { background: #191f35; }
+QPushButton:disabled { color: #64708c; background: #151d30; border-color: #27324a; }
+QFrame#sidebar { background: #0c1222; border-right: 1px solid #1d2941; }
+QFrame#deviceRow { background: #0d1528; border: 1px solid #1e2a43; border-radius: 11px; }
+QLabel#sectionEyebrow { color: #8e98b7; font-size: 10px; font-weight: 700; }
+QToolTip { background: #18233b; color: #f4f5ff; border: 1px solid #3a4667; padding: 6px; }
 )";
 
 class ToggleSwitch : public QCheckBox {
@@ -343,7 +359,8 @@ int main(int argc, char** argv) {
     MainWindow window;
     window.settings = appSettings;
     window.setWindowTitle("N/RGB");
-    window.resize(1180, 720);
+    window.resize(1280, 800);
+    window.setMinimumSize(980, 640);
 
     auto* root = new QWidget;
     root->setObjectName("root");
@@ -352,7 +369,8 @@ int main(int argc, char** argv) {
     rootLayout->setSpacing(0);
 
     auto* sidebar = new QWidget;
-    sidebar->setFixedWidth(210);
+    sidebar->setObjectName("sidebar");
+    sidebar->setFixedWidth(204);
     auto* sideLayout = new QVBoxLayout(sidebar);
     auto* logoRow = new QHBoxLayout;
     auto* logo = new QLabel;
@@ -383,16 +401,31 @@ int main(int argc, char** argv) {
         sideLayout->addWidget(btn);
     }
     sideLayout->addStretch();
+    auto* sideStatus = new QLabel(
+        "<font color=\"#70e3a5\">●</font> Running<br>"
+        "<font color=\"#8994b3\">Offline · No account<br>Version 0.9.0</font>");
+    sideStatus->setContentsMargins(16, 12, 16, 16);
+    sideLayout->addWidget(sideStatus);
     rootLayout->addWidget(sidebar);
 
     auto* home = new QWidget;
     auto* homeLayout = new QVBoxLayout(home);
-    homeLayout->setContentsMargins(18, 14, 18, 18);
+    homeLayout->setContentsMargins(26, 22, 26, 24);
+    homeLayout->setSpacing(18);
     auto* runningRow = new QHBoxLayout;
+    auto* pageHeading = new QVBoxLayout;
+    auto* pageTitle = new QLabel("Control Center");
+    pageTitle->setStyleSheet("font-size:24px;font-weight:750;color:#f4f5ff;");
+    auto* pageSubtitle = new QLabel("Manage your connected lighting devices");
+    pageSubtitle->setObjectName("muted");
+    pageHeading->addWidget(pageTitle);
+    pageHeading->addWidget(pageSubtitle);
+    runningRow->addLayout(pageHeading);
     runningRow->addStretch();
-    auto* running = new QLabel("● Running");
-    running->setStyleSheet("color: #2ee66b;");
-    runningRow->addWidget(running);
+    auto* running = new QLabel("  ●  Running  ");
+    running->setStyleSheet("color:#70e3a5;background:#142b29;border:1px solid #245044;"
+                           "border-radius:10px;padding:7px 10px;font-size:12px;font-weight:700;");
+    runningRow->addWidget(running, 0, Qt::AlignTop);
     homeLayout->addLayout(runningRow);
 
     auto dash = buildNrgbDashboard(core.selection, core.aura->channels(),
@@ -403,11 +436,13 @@ int main(int argc, char** argv) {
     auto* topCard = new QFrame;
     topCard->setObjectName("card");
     auto* topLayout = new QHBoxLayout(topCard);
+    topLayout->setContentsMargins(20, 17, 20, 17);
+    topLayout->setSpacing(16);
     auto* tick = new QLabel("✓");
     tick->setFixedSize(52, 52);
     tick->setAlignment(Qt::AlignCenter);
-    tick->setStyleSheet("background:#1fbf59;color:white;font-size:28px;"
-                        "font-weight:700;border-radius:26px;");
+    tick->setFixedSize(44, 44);
+    tick->setStyleSheet("background:#183d36;color:#72e3a6;font-size:23px;font-weight:700;border-radius:14px;");
     topLayout->addWidget(tick);
     auto* statusCol = new QVBoxLayout;
     auto* statusTitle = new QLabel(QString::fromStdString(dash.systemStatus));
@@ -427,7 +462,7 @@ int main(int argc, char** argv) {
     selCol->addWidget(selLabel);
     selCol->addWidget(selCount);
     topLayout->addLayout(selCol);
-    topLayout->addSpacing(40);
+    topLayout->addSpacing(22);
     auto* profCol = new QVBoxLayout;
     auto* profLabel = new QLabel("Profile");
     profLabel->setObjectName("muted");
@@ -439,9 +474,12 @@ int main(int argc, char** argv) {
     homeLayout->addWidget(topCard);
 
     auto* midRow = new QHBoxLayout;
+    midRow->setSpacing(16);
     auto* devicesCard = new QFrame;
     devicesCard->setObjectName("card");
     auto* devicesLayout = new QVBoxLayout(devicesCard);
+    devicesLayout->setContentsMargins(20, 18, 20, 18);
+    devicesLayout->setSpacing(12);
     auto* devicesHead = new QHBoxLayout;
     auto* devicesTitle = new QLabel("Devices");
     devicesTitle->setObjectName("cardTitle");
@@ -452,16 +490,22 @@ int main(int argc, char** argv) {
     devicesLayout->addLayout(devicesHead);
     auto* rowsHost = new QWidget;
     auto* rowsLayout = new QVBoxLayout(rowsHost);
-    rowsLayout->setContentsMargins(0, 0, 0, 0);
+    rowsLayout->setContentsMargins(0, 4, 0, 4);
+    rowsLayout->setSpacing(13);
     devicesLayout->addWidget(rowsHost);
     devicesLayout->addStretch();
 
     auto* lightCard = new QFrame;
     lightCard->setObjectName("card");
     auto* lightLayout = new QVBoxLayout(lightCard);
+    lightLayout->setContentsMargins(22, 20, 22, 20);
+    lightLayout->setSpacing(11);
     auto* lightTitle = new QLabel("Lighting control");
     lightTitle->setObjectName("cardTitle");
     lightLayout->addWidget(lightTitle);
+    auto* lightHint = new QLabel("Changes apply only to selected devices");
+    lightHint->setObjectName("muted");
+    lightLayout->addWidget(lightHint);
     auto* effectBox = new QComboBox;
     for (const auto& e : dash.effects) {
         QString label = QString::fromStdString(e);
@@ -469,7 +513,7 @@ int main(int argc, char** argv) {
         effectBox->addItem(label, QString::fromStdString(e));
     }
     lightLayout->addWidget(effectBox);
-    lightLayout->addSpacing(14);
+    lightLayout->addSpacing(10);
     auto* rainbow = new RainbowBar;
     lightLayout->addWidget(rainbow);
     lightLayout->addSpacing(18);
@@ -493,14 +537,15 @@ int main(int argc, char** argv) {
     QSlider* speed = sliderRow("Speed", dash.speed, speedValue);
     lightLayout->addStretch();
 
-    midRow->addWidget(devicesCard, 1);
-    midRow->addWidget(lightCard, 1);
+    midRow->addWidget(devicesCard, 6);
+    midRow->addWidget(lightCard, 5);
     homeLayout->addLayout(midRow, 1);
     pages->addWidget(home);
 
     auto* settingsPage = new QWidget;
     auto* settingsLayout = new QVBoxLayout(settingsPage);
-    settingsLayout->setContentsMargins(24, 18, 24, 18);
+    settingsLayout->setContentsMargins(30, 26, 30, 26);
+    settingsLayout->setSpacing(14);
     auto* settingsTitle = new QLabel("Settings");
     settingsTitle->setObjectName("cardTitle");
     settingsLayout->addWidget(settingsTitle);
@@ -522,7 +567,7 @@ int main(int argc, char** argv) {
         toggle->setChecked(value);
         row->addWidget(toggle);
         settingsLayout->addLayout(row);
-        settingsLayout->addSpacing(8);
+        settingsLayout->addSpacing(12);
         settingToggles.push_back({toggle, field});
         return toggle;
     };
@@ -605,11 +650,17 @@ int main(int argc, char** argv) {
             line->addWidget(icon);
             auto* textCol = new QVBoxLayout;
             textCol->addWidget(new QLabel(QString::fromStdString(row.displayName)));
-            auto* sub = new QLabel(QString::fromStdString(
-                row.safeMode ? row.safeModeTitle
-                             : row.subtitle +
-                                   (row.note.empty() ? "" : " · " + row.note)));
+            std::string statusLine = row.safeMode
+                ? row.safeModeTitle
+                : row.subtitle + (row.note.empty() ? "" : " · " + row.note);
+            if (row.rgbOn) statusLine += " · RGB ON";
+            else if (row.statusText == "UNSUPPORTED")
+                statusLine += " · Unsupported";
+            else if (row.statusText == "DETECTED ONLY")
+                statusLine += " · Detected only";
+            auto* sub = new QLabel(QString::fromStdString(statusLine));
             sub->setObjectName("muted");
+            sub->setWordWrap(true);
             textCol->addWidget(sub);
             if (row.safeMode) {
                 auto* detail = new QLabel(QString::fromStdString(
@@ -663,17 +714,13 @@ int main(int argc, char** argv) {
                                  }
                                  applyToSelected();
                              });
-            line->addWidget(toggle);
-            auto* rgb = new QLabel(row.rgbOn ? QStringLiteral("RGB ON")
-                                             : QString::fromStdString(row.statusText));
-            rgb->setObjectName(row.rgbOn ? "rgbOn" : "rgbOff");
-            rgb->setFixedWidth(150);
-            line->addWidget(rgb);
+            line->addWidget(toggle, 0, Qt::AlignVCenter);
             rowsLayout->addLayout(line);
         }
         if (!d.headersStateText.empty()) {
             auto* note = new QLabel(QString::fromStdString(d.headersStateText));
             note->setObjectName("muted");
+            note->setWordWrap(true);
             rowsLayout->addWidget(note);
         }
     };

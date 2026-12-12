@@ -20,13 +20,20 @@ struct MockDriver : IDriver {
     int applyCount = 0;
     int restoreCount = 0;
     bool restoreOk = true;
+    std::string failDevice;
+    std::string failMessage = "exclusive access conflict";
     std::string name() const override { return "mock"; }
     bool probe(const DeviceRecord& d, std::string&) override {
         return d.status == CompatibilityStatus::PartiallySupported ||
                d.status == CompatibilityStatus::FullySupported;
     }
-    bool apply(const DeviceRecord&, const EffectSettings&, std::string&) override {
-        ++applyCount; return true;
+    bool apply(const DeviceRecord& device, const EffectSettings&, std::string& error) override {
+        ++applyCount;
+        if (!failDevice.empty() && device.id == failDevice) {
+            error = failMessage;
+            return false;
+        }
+        return true;
     }
     bool restore(const DeviceRecord&, std::string& error) override {
         ++restoreCount;
@@ -388,6 +395,24 @@ int main() {
                   dash2.devices[0].displayName == "Mouse" &&
                   dash2.totalCount == 1 && dash2.selectedCount == 0,
               "only detected mouse shown, no motherboard or header rows");
+    }
+
+    // A write-time exclusive-access conflict on the motherboard must be
+    // isolated to that device; it must not trigger the global motherboard
+    // safety halt or stop an unrelated GPU.
+    {
+        Rig rig;
+        rig.mock->failDevice = mobo;
+        CHECK(rig.selection.select(mobo, reason) &&
+                  rig.selection.select(gpu, reason),
+              "select motherboard and GPU before runtime conflict");
+        CHECK(!rig.selection.applyEffect(mobo, settings, error) &&
+                  rig.selection.safeMode(mobo) != nullptr &&
+                  !rig.selection.isActive(mobo) &&
+                  !rig.selection.controlHalted(),
+              "motherboard exclusive-access conflict enters device-only safe mode");
+        CHECK(rig.selection.applyEffect(gpu, settings, error),
+              "GPU remains controllable after motherboard ownership conflict");
     }
 
     std::printf(failures ? "FAILURES: %d\n" : "ALL PASS\n", failures);
