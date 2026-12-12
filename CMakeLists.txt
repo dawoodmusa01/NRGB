@@ -110,3 +110,7 @@ add_test(NAME nrgb_tray_tests COMMAND nrgb_tray_tests)
 add_executable(nrgb_hardening_tests cpp/tests/test_hardening.cpp)
 target_link_libraries(nrgb_hardening_tests PRIVATE urgb_core)
 add_test(NAME nrgb_hardening_tests COMMAND nrgb_hardening_tests)
+
+add_executable(nrgb_simulation_tests cpp/tests/test_simulation.cpp)
+target_link_libraries(nrgb_simulation_tests PRIVATE urgb_core)
+add_test(NAME nrgb_simulation_tests COMMAND nrgb_simulation_tests)

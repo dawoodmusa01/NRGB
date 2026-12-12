@@ -209,13 +209,17 @@ int animationFrameIntervalMs(int fpsCap) {
 
 ResourcePolicy resourcePolicy(const AppSettings& settings, bool windowVisible,
                               bool animationActive) {
-    AppSettings s = settings;
-    normalizeAppSettings(s);
+    // Policy ko sirf clamped polling/FPS aur flags chahiye; poori
+    // settings copy + normalize (string allocations samet) har query
+    // par fazool hai. Nateeja normalize walay raastay se bilkul wahi:
+    // normalize ke baaki fields (log level, profile, background mode)
+    // policy mein istemal hi nahi hote.
     ResourcePolicy policy;
-    policy.eventDriven = s.eventDriven;
-    policy.pollingEnabled = s.automaticDetection;
-    int interval = s.pollingIntervalMs;
-    if (s.eventDriven)
+    policy.eventDriven = settings.eventDriven;
+    policy.pollingEnabled = settings.automaticDetection;
+    int interval = std::clamp(settings.pollingIntervalMs,
+                              kMinPollingIntervalMs, kMaxPollingIntervalMs);
+    if (settings.eventDriven)
         interval = std::max(interval, kBackgroundPollingIntervalMs);
     // backgroundMode sirf pasand hai (close par tray); asal halka-pan
     // window ke chhupe honay se aata hai, khuli window par animation chalti hai.
@@ -223,8 +227,10 @@ ResourcePolicy resourcePolicy(const AppSettings& settings, bool windowVisible,
         interval = std::max(interval, kBackgroundPollingIntervalMs);
     policy.pollingIntervalMs = interval;
     if (windowVisible && animationActive) {
-        policy.animationFpsCap = s.animationFpsCap;
-        policy.animationFrameIntervalMs = animationFrameIntervalMs(s.animationFpsCap);
+        policy.animationFpsCap = std::clamp(settings.animationFpsCap,
+                                            kMinAnimationFps, kMaxAnimationFps);
+        policy.animationFrameIntervalMs =
+            animationFrameIntervalMs(policy.animationFpsCap);
     } else {
         policy.animationFpsCap = 0;
         policy.animationFrameIntervalMs = 0;

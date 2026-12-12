@@ -739,11 +739,12 @@ void chevron(HDC dc, int cx, int cy, COLORREF c, bool up) {
 
 // ---- icons (drawn, one consistent style) ----
 void iconLogo(HDC dc, int x, int y, int s) {
-    // N logo: triangle outline, cyan at the base blending to violet
-    // at the top, drawn as short segments so the colour flows.
-    int lw = std::max(3, s / 8);
-    POINT top{x + s / 2, y + lw / 2};
+    // N logo: two uprights and a diagonal, cyan blending to violet,
+    // drawn as short segments so the colour flows.
+    int lw = std::max(3, s / 7);
+    POINT tl{x + lw / 2, y + lw / 2};
     POINT bl{x + lw / 2, y + s - lw / 2};
+    POINT tr{x + s - lw / 2, y + lw / 2};
     POINT br{x + s - lw / 2, y + s - lw / 2};
     const COLORREF cyan = RGB(56, 189, 248);
     const COLORREF violet = RGB(139, 92, 255);
@@ -755,12 +756,12 @@ void iconLogo(HDC dc, int x, int y, int s) {
             return POINT{(int)std::lround(a.x + (b.x - a.x) * t),
                          (int)std::lround(a.y + (b.y - a.y) * t)};
         };
-        POINT l0 = lerp(bl, top, t0), l1 = lerp(bl, top, t1);
-        POINT r0 = lerp(br, top, t0), r1 = lerp(br, top, t1);
+        POINT l0 = lerp(bl, tl, t0), l1 = lerp(bl, tl, t1);
+        POINT r0 = lerp(br, tr, t0), r1 = lerp(br, tr, t1);
         line(dc, l0.x, l0.y, l1.x, l1.y, c, lw);
         line(dc, r0.x, r0.y, r1.x, r1.y, c, lw);
-        POINT b0 = lerp(bl, br, t0), b1 = lerp(bl, br, t1);
-        line(dc, b0.x, b0.y, b1.x, b1.y, blend(cyan, violet, t0 * 0.55), lw);
+        POINT d0 = lerp(tl, br, t0), d1 = lerp(tl, br, t1);
+        line(dc, d0.x, d0.y, d1.x, d1.y, c, lw);
     }
 }
 void iconHome(HDC dc, int cx, int cy, COLORREF c) {
@@ -1329,7 +1330,11 @@ void paintAbout(HDC dc) {
 }
 
 void paint(HDC dc) {
-    rebuildRows();
+    // Rows are NOT rebuilt here: every state change that affects them
+    // (selection, control active, halt/safe mode) already calls
+    // rebuildRows() before invalidating, and probe results never
+    // change after startup. Rebuilding the dashboard on every hover
+    // repaint was pure allocation churn.
     // Gentle vertical gradient instead of flat black-navy.
     for (int i = 0; i < 48; i++) {
         int y0 = DH * i / 48, y1 = DH * (i + 1) / 48;
@@ -1882,20 +1887,120 @@ bool isClickable(POINT p) {
     }
     return false;
 }
+// Invalidate only a design-space rectangle (converted to client
+// pixels) instead of the whole window. WM_PAINT clips its
+// supersampled repaint to the update region, so a small rect means
+// a small repaint. The 1px pad covers scale rounding at the edges.
+void invalidateDesignRect(RECT r) {
+    if (!g_hwnd) return;
+    RECT rc;
+    GetClientRect(g_hwnd, &rc);
+    View v = viewFor(rc);
+    RECT c{(LONG)std::floor(v.ox + r.left * v.scale) - 1,
+           (LONG)std::floor(v.oy + r.top * v.scale) - 1,
+           (LONG)std::ceil(v.ox + r.right * v.scale) + 1,
+           (LONG)std::ceil(v.oy + r.bottom * v.scale) + 1};
+    InvalidateRect(g_hwnd, &c, FALSE);
+}
+
+// Every design rect whose painted look depends on the hover point.
+// If the set of hovered rects does not change, the picture cannot
+// change either, so mouse movement inside one element (or over dead
+// space) needs no repaint at all. Keep this list in step with the
+// hoverIn() calls in the paint functions.
+struct HoverHit {
+    int id;
+    RECT r;
+};
+std::vector<HoverHit> hoverHits(POINT p) {
+    std::vector<HoverHit> hits;
+    auto add = [&](int id, RECT r) {
+        if (inRect(p, r)) hits.push_back({id, r});
+    };
+    for (int i = 0; i < 3; i++)
+        add(100 + i, {12, 128 + i * 68, SW - 12, 182 + i * 68});
+    if (g_page == 0) {
+        add(200, selectAllRect());
+        for (int i = 0; i < (int)g_rows.size(); i++)
+            add(300 + i, rowRect(i));  // covers stepper + toggle hover
+        add(400, effectRect());
+        if (g_effectOpen) {
+            int shown = 0;
+            for (const auto& name : effectOrder()) {
+                if (!findAuraEffect(name)) continue;
+                add(500 + shown, effectItemRect(shown));
+                shown++;
+            }
+        }
+        if (resetVisible()) add(600, resetButtonRect());
+        add(700, sliderHitRect(1));
+        add(701, sliderHitRect(2));
+    } else if (g_page == 1) {
+        for (int i = 0; i < 4; i++) {
+            int y = 226 + i * 96;
+            add(800 + i, {262, y - 14, 1236, y + 62});  // covers toggle
+        }
+    }
+    return hits;
+}
+// Repaint only the union of hover rects that gained/lost the pointer;
+// nothing at all when the hovered set is unchanged.
+void invalidateHoverChange(POINT oldP, POINT newP) {
+    std::vector<HoverHit> before = hoverHits(oldP);
+    std::vector<HoverHit> after = hoverHits(newP);
+    auto sameIds = [](const std::vector<HoverHit>& a,
+                      const std::vector<HoverHit>& b) {
+        if (a.size() != b.size()) return false;
+        for (size_t i = 0; i < a.size(); i++)
+            if (a[i].id != b[i].id) return false;
+        return true;
+    };
+    if (sameIds(before, after)) return;
+    bool have = false;
+    RECT dirty{};
+    for (const auto& list : {before, after})
+        for (const auto& hit : list) {
+            RECT r = expandRect(hit.r, 3);
+            if (!have) {
+                dirty = r;
+                have = true;
+            } else {
+                UnionRect(&dirty, &dirty, &r);
+            }
+        }
+    if (have) invalidateDesignRect(dirty);
+}
+
 void setSliderFromPoint(int which, POINT p) {
     int pct = std::clamp((int)(p.x - 834) * 100 / 386, 0, 100);
-    if (which == 1) g_brightness = pct;
-    else g_speed = pct;
-    invalidate();
+    int& value = which == 1 ? g_brightness : g_speed;
+    if (pct == value) return;  // drag within same percent: no change
+    value = pct;
+    // Slider + its value label; brightness also shows in the preview.
+    invalidateDesignRect(which == 1 ? RECT{826, 380, 1228, 446}
+                                    : RECT{826, 460, 1228, 526});
+    if (which == 1) invalidateDesignRect({826, 526, 1228, 602});
     if (!g_selectedChannels.empty() && g_effectsEnabled) scheduleApply();
 }
 void setColourFromPoint(POINT p) {
     RECT bar = colourBarRect();
-    g_hue = std::clamp((double)(p.x - bar.left) /
-                           std::max(1, (int)(bar.right - bar.left)),
-                       0.0, 1.0);
+    double hue = std::clamp((double)(p.x - bar.left) /
+                                std::max(1, (int)(bar.right - bar.left)),
+                            0.0, 1.0);
+    double oldHue = g_hue;
+    bool wasWhite = g_colorIsWhite;
+    RgbColor before = currentColor();
+    g_hue = hue;
     g_colorIsWhite = false;
-    invalidate();
+    RgbColor after = currentColor();
+    if (!wasWhite && before.r == after.r && before.g == after.g &&
+        before.b == after.b) {
+        g_hue = oldHue;  // same sent colour: nothing visibly changed
+        return;
+    }
+    // Colour bar + white swatch, and the selected-colour preview.
+    invalidateDesignRect({826, 324, 1228, 366});
+    invalidateDesignRect({826, 526, 1228, 602});
     if (!g_selectedChannels.empty() && g_effectsEnabled) scheduleApply();
 }
 
@@ -1931,12 +2036,41 @@ LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             SetMapMode(mem, MM_ANISOTROPIC);
             SetWindowExtEx(mem, DW, DH, nullptr);
             SetViewportExtEx(mem, needW, needH, nullptr);
-            paint(mem);
-            fillRectC(dc, rc, BG);
-            SetStretchBltMode(dc, HALFTONE);
-            SetBrushOrgEx(dc, 0, 0, nullptr);
-            StretchBlt(dc, v.ox, v.oy, v.w, v.h, mem, 0, 0, needW, needH,
-                       SRCCOPY);
+            // Repaint only the update region: clip the supersampled
+            // canvas to the design rect it covers (padded for scale
+            // rounding) and blit just that part. The 2:1 source/
+            // destination ratio is exact, so pixels match a full
+            // repaint. Hover/drag/animation invalidations are small
+            // rects, so most repaints now rasterise a fraction of
+            // the window instead of all of it.
+            RECT viewRc{v.ox, v.oy, v.ox + v.w, v.oy + v.h};
+            RECT dest{};
+            bool inView = IntersectRect(&dest, &ps.rcPaint, &viewRc) != FALSE;
+            if (inView) {
+                int dl = std::max(
+                    0, (int)std::floor((dest.left - v.ox) / v.scale) - 2);
+                int dt = std::max(
+                    0, (int)std::floor((dest.top - v.oy) / v.scale) - 2);
+                int dr = std::min(
+                    DW, (int)std::ceil((dest.right - v.ox) / v.scale) + 2);
+                int db = std::min(
+                    DH, (int)std::ceil((dest.bottom - v.oy) / v.scale) + 2);
+                IntersectClipRect(mem, dl, dt, dr, db);
+                paint(mem);
+                SelectClipRgn(mem, nullptr);
+            }
+            // Update region only in the letterbox margin: background
+            // fill below is the whole job, no canvas repaint needed.
+            fillRectC(dc, ps.rcPaint, BG);
+            if (inView) {
+                SetStretchBltMode(dc, HALFTONE);
+                SetBrushOrgEx(dc, 0, 0, nullptr);
+                StretchBlt(dc, dest.left, dest.top, dest.right - dest.left,
+                           dest.bottom - dest.top, mem,
+                           (dest.left - v.ox) * SS, (dest.top - v.oy) * SS,
+                           (dest.right - dest.left) * SS,
+                           (dest.bottom - dest.top) * SS, SRCCOPY);
+            }
             SelectObject(mem, ob);
         }
         EndPaint(h, &ps);
@@ -2074,25 +2208,26 @@ LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             TrackMouseEvent(&tme);
             g_trackingMouse = true;
         }
-        // Repaint for hover only when the pointer crosses into a
-        // different 4px cell, so moving the mouse stays cheap.
-        bool moved = std::abs(p.x - g_hover.x) > 3 ||
-                     std::abs(p.y - g_hover.y) > 3;
+        POINT oldHover = g_hover;
         g_hover = p;
         if (g_drag == 1 || g_drag == 2) {
             setSliderFromPoint(g_drag, p);
         } else if (g_drag == 3) {
             setColourFromPoint(p);
-        } else if (moved) {
-            invalidate();
+        } else {
+            // Repaint only when the hovered element set changes, and
+            // only those elements' rects (see invalidateHoverChange).
+            invalidateHoverChange(oldHover, p);
         }
         return 0;
     }
-    case WM_MOUSELEAVE:
+    case WM_MOUSELEAVE: {
         g_trackingMouse = false;
+        POINT oldHover = g_hover;
         g_hover = {-1000, -1000};
-        invalidate();
+        invalidateHoverChange(oldHover, g_hover);
         return 0;
+    }
     case WM_KEYDOWN:
         if (w == VK_ESCAPE && g_effectOpen) {
             g_effectOpen = false;
@@ -2133,17 +2268,25 @@ LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             SetTimer(h, TIMER_STEPPER, 70, nullptr);  // hold to repeat
         } else if (w == TIMER_ANIM) {
             // Ease every toggle knob toward its target; stop when all
-            // have arrived so the app idles at zero CPU again.
-            rebuildRows();
+            // have arrived so the app idles at zero CPU again. Rows
+            // are already current (mutators rebuild them), and only
+            // the toggles that actually moved this tick repaint.
             std::map<std::string, bool> targets;
-            for (const auto& row : g_rows)
-                targets["row:" + row.key] = row.toggleOn;
+            std::map<std::string, RECT> toggleRects;
+            for (int i = 0; i < (int)g_rows.size(); i++) {
+                targets["row:" + g_rows[i].key] = g_rows[i].toggleOn;
+                toggleRects["row:" + g_rows[i].key] =
+                    expandRect(rowToggleRect(i), 6);
+            }
             bool settingValues[4] = {g_settings.startWithWindows,
                                      g_settings.startMinimized,
                                      g_settings.minimizeToTray,
                                      g_settings.backgroundMode};
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < 4; i++) {
                 targets["setting:" + std::to_string(i)] = settingValues[i];
+                toggleRects["setting:" + std::to_string(i)] =
+                    expandRect(settingsToggleRect(i), 6);
+            }
             bool busy = false;
             for (auto& [key, pos] : g_toggleAnim) {
                 auto it = targets.find(key);
@@ -2153,9 +2296,9 @@ LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     pos += (target - pos) * 0.38;
                     if (std::fabs(pos - target) < 0.02) pos = target;
                     else busy = true;
+                    invalidateDesignRect(toggleRects[key]);
                 }
             }
-            invalidate();
             if (!busy) {
                 KillTimer(h, TIMER_ANIM);
                 g_animTimerRunning = false;

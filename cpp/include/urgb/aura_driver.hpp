@@ -52,6 +52,21 @@ struct AuraEffect {
 const std::vector<AuraEffect>& auraEffects();
 const AuraEffect* findAuraEffect(const std::string& name);
 
+// Per-mode capability metadata for the UI, so controls that cannot
+// work are never shown as if they could: speed has no verified byte
+// on this controller (firmware runs at controller speed), brightness
+// only scales a sent colour, and every catalogue mode except direct
+// runs hardware-side with no streaming and no polling.
+struct AuraEffectCapabilities {
+    bool known = false;
+    bool usesColor = false;
+    bool brightnessApplies = false;
+    bool speedVerified = false;
+    bool hardwareSide = false;
+    bool perHeaderColor = false;
+};
+AuraEffectCapabilities auraEffectCapabilities(const std::string& name);
+
 struct AuraChannel {
     std::string key;    // "onboard", "argb1", ...
     std::string label;
@@ -87,6 +102,13 @@ std::vector<uint8_t> auraPacket(std::initializer_list<uint8_t> bytes);
 std::vector<uint8_t> auraModePacket(int effectChannel, uint8_t mode);
 // EC36: effect colour with a 16-bit light mask; colours start at byte 5.
 std::vector<uint8_t> auraEffectColorPacket(uint16_t mask, RgbColor color);
+// EC36 with a different colour per mask bit (per-header colours):
+// colorsByBit[i] is used only when mask bit i is set, stored in slot i
+// (byte 5 + i*3). Bits beyond the vector size stay zero. The firmware
+// effect itself is shared per channel type; only the colour is
+// per-header, which is exactly what the mask slots allow.
+std::vector<uint8_t> auraEffectColorPacketMulti(
+    uint16_t mask, const std::vector<RgbColor>& colorsByBit);
 // EC40: one solid-colour direct frame, chunked at 20 LEDs per packet.
 // Byte 2 = direct channel | apply bit 0x10 on the final packet only;
 // byte 3 = start LED, byte 4 = LED count in this packet. Empty when
@@ -94,6 +116,12 @@ std::vector<uint8_t> auraEffectColorPacket(uint16_t mask, RgbColor color);
 std::vector<std::vector<uint8_t>> auraDirectPackets(int directChannel,
                                                     int ledCount,
                                                     RgbColor color);
+// EC40 per-LED frame: one colour per LED (gradient/custom frames),
+// chunked at 20 LEDs per packet, apply bit 0x10 on the final packet
+// only. Empty when the channel is invalid or the frame is empty or
+// longer than 500 LEDs. Pure builder; sending stays with the driver.
+std::vector<std::vector<uint8_t>> auraDirectFramePackets(
+    int directChannel, const std::vector<RgbColor>& frame);
 // EC3F 55: save current state to board memory. Explicit save only.
 std::vector<uint8_t> auraSavePacket();
 bool auraAr32Firmware(const std::string& firmware);
@@ -144,6 +172,18 @@ public:
     bool setHeaderLedCount(const std::string& key, int count);
     int headerLedCount(const std::string& key) const;
 
+    // Per-header colour: each ARGB header may carry its own colour
+    // (and brightness) for colour-supporting firmware effects, sent
+    // in that header's EC36 mask slot. Headers without an override
+    // use the apply-wide colour. The effect stays shared per channel
+    // type; a different effect per header is not something this
+    // controller offers, so it is never claimed. Clearing an
+    // override returns the header to the shared colour.
+    bool setHeaderColor(const std::string& key, RgbColor color,
+                        int brightnessPercent);
+    void clearHeaderColor(const std::string& key);
+    bool headerColor(const std::string& key, RgbColor& out) const;
+
     // Channel selection: only selected channels are ever written.
     void setSelectedChannels(std::set<std::string> keys) { selected_ = std::move(keys); }
     const std::set<std::string>& selectedChannels() const { return selected_; }
@@ -154,6 +194,10 @@ private:
     AuraProbeResult probe_;
     std::set<std::string> selected_{"onboard"};
     std::vector<int> headerLedCounts_;  // resize values, per header
+    // Per-header colour overrides (already brightness-scaled);
+    // headerColorSet_[i] says whether header i+1 has one.
+    std::vector<RgbColor> headerColors_;
+    std::vector<bool> headerColorSet_;
 };
 
 } // namespace urgb

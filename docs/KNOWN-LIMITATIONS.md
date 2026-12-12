@@ -64,8 +64,10 @@ real test, with its date.
   the test will tell.
 - **There are no Reactive / Temperature effects** — they need
   continuous polling/streaming, which goes against the
-  low-resource promise. There is no per-LED / per-key control yet
-  either.
+  low-resource promise. A per-LED direct-frame packet builder and
+  per-header colour overrides exist in the driver core and are
+  simulation-tested, but there is no per-LED / per-key UI yet, and
+  neither has been visually confirmed on real hardware.
 - **GPU, AIO, fan controller, headset, mousepad, etc.** — no
   verified support; all are unknown in the research catalog. The
   HyperX headset is audio only in this project, with no RGB claim.

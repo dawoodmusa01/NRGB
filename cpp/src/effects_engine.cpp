@@ -237,6 +237,24 @@ void EffectsEngine::renderInto(const EffectParams& params,
         phase = f <= 1.0 ? f : 2.0 - f;            // ping-pong 0..1..0
     }
 
+    // Reactive/Music ke frame-level values ek dafa (per-LED dobara nahi).
+    const RgbColor reactiveHit =
+        params.kind == EffectKind::Reactive
+            ? sampleSequence(params.colors, 0.0, false)
+            : RgbColor{0, 0, 0};
+    const double reactiveDecay = std::max(params.reactiveDecayMs, 1);
+    // Is se purana trigger kisi channel ko 0.5 se zyada nahi badal
+    // sakta, to lround ke baad rang bilkul wahi rehta hai: exp skip
+    // karna exact hai, taqreeban nahi.
+    const int reactiveHitMax =
+        std::max({reactiveHit.r, reactiveHit.g, reactiveHit.b});
+    const double reactiveMaxElapsedMs =
+        reactiveHitMax > 0
+            ? reactiveDecay * std::log(2.0 * reactiveHitMax)
+            : -1.0;
+    const double musicLevel = clamp01(params.musicLevel);
+    const double musicEnv = 0.35 + 0.65 * musicLevel;
+
     // Zones: khaali ho to poora frame ek zone (stack par, alloc nahi).
     ZoneSpan whole{0, n, true, 0.0};
     const ZoneSpan* zones = params.zones.empty() ? &whole : params.zones.data();
@@ -251,38 +269,99 @@ void EffectsEngine::renderInto(const EffectParams& params,
         if (count <= 0) continue;
         const double zphase = phase + zone.phaseOffset;
 
+        // Uniform effects: rang + envelope zone ke har LED ke liye ek
+        // hi hai (x par depend nahi karta), to ek dafa hisaab karke
+        // poora zone fill karo. Nateeja per-LED hisaab se bilkul wahi.
+        {
+            bool uniform = true;
+            RgbColor uc{0, 0, 0};
+            double uenv = 1.0;
+            switch (params.kind) {
+                case EffectKind::Static:
+                case EffectKind::Flash:
+                case EffectKind::Strobe:
+                    uc = sampleSequence(params.colors, 0.0, false);
+                    if (params.kind == EffectKind::Flash)
+                        uenv = frac(zphase * 2.0) < 0.5 ? 1.0 : 0.0;
+                    else if (params.kind == EffectKind::Strobe)
+                        uenv = frac(zphase * 8.0) < 0.125 ? 1.0 : 0.0;
+                    break;
+                case EffectKind::Breathing:
+                    uc = sampleSequence(params.colors, zphase, true);
+                    uenv = 0.5 - 0.5 * std::cos(2.0 * kPi * zphase);
+                    break;
+                case EffectKind::ColorCycle:
+                    uc = sampleSequence(params.colors, zphase, true);
+                    break;
+                case EffectKind::Pulse: {
+                    uc = sampleSequence(params.colors, zphase, true);
+                    double s =
+                        0.5 + 0.5 * std::sin(2.0 * kPi * zphase - kPi / 2.0);
+                    uenv = s * s * s;
+                    break;
+                }
+                case EffectKind::Temperature: {
+                    double lo = params.tempMinC, hi = params.tempMaxC;
+                    if (params.colors.size() >= 2) {
+                        double t = hi > lo
+                                       ? (params.temperatureC - lo) / (hi - lo)
+                                       : 0.0;
+                        uc = sampleSequence(params.colors, t, false);
+                    } else {
+                        uc = temperatureColor(params.temperatureC, lo, hi);
+                    }
+                    break;
+                }
+                case EffectKind::Custom: {
+                    const auto& kf = params.keyframes;
+                    if (kf.empty()) break;  // keyframe nahi to roshni nahi
+                    int64_t loop = params.customLoopMs > 0
+                                       ? params.customLoopMs
+                                       : std::max<int64_t>(kf.back().timeMs, 1);
+                    double scaled =
+                        timeMs * (std::clamp(params.speed, 0, 100) / 50.0);
+                    double t =
+                        std::fmod(std::fmod(scaled, (double)loop) + loop, loop);
+                    // keyframes waqt ke hisaab se sorted maane jate hain
+                    size_t a = kf.size() - 1;
+                    for (size_t k = 0; k < kf.size(); ++k)
+                        if ((double)kf[k].timeMs <= t) a = k;
+                    size_t b = (a + 1) % kf.size();
+                    double t0 = (double)kf[a].timeMs;
+                    double t1 = b == 0 ? (double)loop : (double)kf[b].timeMs;
+                    double f = t1 > t0 ? clamp01((t - t0) / (t1 - t0)) : 0.0;
+                    uc = lerpColor(kf[a].color, kf[b].color, f);
+                    uenv = (kf[a].brightness +
+                            (kf[b].brightness - kf[a].brightness) * f) /
+                           100.0;
+                    break;
+                }
+                default:
+                    uniform = false;
+                    break;
+            }
+            if (uniform) {
+                std::fill(out.begin() + start, out.begin() + start + count,
+                          scaleColor(uc, uenv * bright));
+                continue;
+            }
+        }
+
         for (int i = 0; i < count; ++i) {
             const int idx = start + i;
             const double x = count > 1 ? (double)i / (double)(count - 1) : 0.0;
             RgbColor c{0, 0, 0};
             double env = 1.0;
+            // Sirf spatial effects yahan aate hain; uniform upar fill ho gaye.
             switch (params.kind) {
-                case EffectKind::Static:
-                    c = sampleSequence(params.colors, 0.0, false); break;
                 case EffectKind::Rainbow:
                     c = hsvToRgb(x * 360.0 + zphase * 360.0, 1.0, 1.0); break;
-                case EffectKind::Breathing:
-                    c = sampleSequence(params.colors, zphase, true);
-                    env = 0.5 - 0.5 * std::cos(2.0 * kPi * zphase); break;
                 case EffectKind::Wave:
                     c = sampleSequence(params.colors, x, true);
                     env = 0.15 + 0.85 * (0.5 + 0.5 * std::sin(
                               2.0 * kPi * (x - zphase))); break;
-                case EffectKind::ColorCycle:
-                    c = sampleSequence(params.colors, zphase, true); break;
                 case EffectKind::Gradient:
                     c = sampleSequence(params.colors, x - zphase * 0.5, true); break;
-                case EffectKind::Flash:
-                    c = sampleSequence(params.colors, 0.0, false);
-                    env = frac(zphase * 2.0) < 0.5 ? 1.0 : 0.0; break;
-                case EffectKind::Strobe:
-                    c = sampleSequence(params.colors, 0.0, false);
-                    env = frac(zphase * 8.0) < 0.125 ? 1.0 : 0.0; break;
-                case EffectKind::Pulse: {
-                    c = sampleSequence(params.colors, zphase, true);
-                    double s = 0.5 + 0.5 * std::sin(2.0 * kPi * zphase - kPi / 2.0);
-                    env = s * s * s; break;
-                }
                 case EffectKind::Meteor: {
                     c = sampleSequence(params.colors, x, true);
                     double head = frac(zphase);
@@ -293,58 +372,27 @@ void EffectsEngine::renderInto(const EffectParams& params,
                     c = params.reactiveBase;
                     int64_t trig = reactiveAt_[(size_t)idx];
                     if (reactiveAllAt_ > trig) trig = reactiveAllAt_;
-                    if (trig >= 0 && timeMs >= trig) {
-                        double decay = std::max(params.reactiveDecayMs, 1);
-                        double k = std::exp(-(double)(timeMs - trig) / decay);
-                        RgbColor hit = sampleSequence(params.colors, 0.0, false);
-                        c = {toByte(std::min(255.0, c.r + hit.r * k)),
-                             toByte(std::min(255.0, c.g + hit.g * k)),
-                             toByte(std::min(255.0, c.b + hit.b * k))};
-                    }
-                    break;
-                }
-                case EffectKind::Temperature: {
-                    double lo = params.tempMinC, hi = params.tempMaxC;
-                    if (params.colors.size() >= 2) {
-                        double t = hi > lo ? (params.temperatureC - lo) / (hi - lo) : 0.0;
-                        c = sampleSequence(params.colors, t, false);
-                    } else {
-                        c = temperatureColor(params.temperatureC, lo, hi);
+                    if (trig >= 0 && timeMs >= trig &&
+                        (double)(timeMs - trig) <= reactiveMaxElapsedMs) {
+                        double k = std::exp(-(double)(timeMs - trig) /
+                                            reactiveDecay);
+                        c = {toByte(std::min(255.0, c.r + reactiveHit.r * k)),
+                             toByte(std::min(255.0, c.g + reactiveHit.g * k)),
+                             toByte(std::min(255.0, c.b + reactiveHit.b * k))};
                     }
                     break;
                 }
                 case EffectKind::Music: {
-                    double level = clamp01(params.musicLevel);
                     double pos = dirSign > 0 ? x : 1.0 - x;
-                    if (pos <= level && level > 0.0) {
+                    if (pos <= musicLevel && musicLevel > 0.0) {
                         c = params.colors.size() >= 2
                                 ? sampleSequence(params.colors, pos, false)
                                 : temperatureColor(pos, 0.0, 1.0);
-                        env = 0.35 + 0.65 * level;
+                        env = musicEnv;
                     }
                     break;
                 }
-                case EffectKind::Custom: {
-                    const auto& kf = params.keyframes;
-                    if (kf.empty()) break;  // keyframe nahi to roshni nahi
-                    int64_t loop = params.customLoopMs > 0
-                                       ? params.customLoopMs
-                                       : std::max<int64_t>(kf.back().timeMs, 1);
-                    double scaled = timeMs * (std::clamp(params.speed, 0, 100) / 50.0);
-                    double t = std::fmod(std::fmod(scaled, (double)loop) + loop, loop);
-                    // keyframes waqt ke hisaab se sorted maane jate hain
-                    size_t a = kf.size() - 1;
-                    for (size_t k = 0; k < kf.size(); ++k)
-                        if ((double)kf[k].timeMs <= t) a = k;
-                    size_t b = (a + 1) % kf.size();
-                    double t0 = (double)kf[a].timeMs;
-                    double t1 = b == 0 ? (double)loop : (double)kf[b].timeMs;
-                    double f = t1 > t0 ? clamp01((t - t0) / (t1 - t0)) : 0.0;
-                    c = lerpColor(kf[a].color, kf[b].color, f);
-                    env = (kf[a].brightness + (kf[b].brightness - kf[a].brightness) * f) / 100.0;
-                    break;
-                }
-                case EffectKind::Off: break;
+                default: break;  // uniform kinds upar handle ho gaye
             }
             out[(size_t)idx] = scaleColor(c, env * bright);
         }

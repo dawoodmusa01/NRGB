@@ -34,6 +34,19 @@ const AuraEffect* findAuraEffect(const std::string& name) {
     return nullptr;
 }
 
+AuraEffectCapabilities auraEffectCapabilities(const std::string& name) {
+    AuraEffectCapabilities caps;
+    const AuraEffect* effect = findAuraEffect(name);
+    if (!effect) return caps;
+    caps.known = true;
+    caps.usesColor = effect->usesColor;
+    caps.brightnessApplies = effect->usesColor;
+    caps.speedVerified = false;  // no verified speed byte; never guessed
+    caps.hardwareSide = name != "direct";
+    caps.perHeaderColor = effect->usesColor && name != "direct";
+    return caps;
+}
+
 std::vector<uint8_t> auraPacket(std::initializer_list<uint8_t> bytes) {
     std::vector<uint8_t> packet(65, 0);
     std::copy(bytes.begin(), bytes.end(), packet.begin());
@@ -64,6 +77,47 @@ std::vector<uint8_t> auraEffectColorPacket(uint16_t mask, RgbColor color) {
     }
     return packet;
 }
+std::vector<uint8_t> auraEffectColorPacketMulti(
+    uint16_t mask, const std::vector<RgbColor>& colorsByBit) {
+    std::vector<uint8_t> packet(65, 0);
+    packet[0] = 0xEC; packet[1] = 0x36;
+    packet[2] = (uint8_t)(mask >> 8); packet[3] = (uint8_t)(mask & 0xFF);
+    packet[4] = 0x00;
+    for (int bit = 0; bit < 16; ++bit) {
+        if (!(mask & (1u << bit))) continue;
+        if (bit >= (int)colorsByBit.size()) continue;
+        packet[5 + bit * 3] = colorsByBit[bit].r;
+        packet[6 + bit * 3] = colorsByBit[bit].g;
+        packet[7 + bit * 3] = colorsByBit[bit].b;
+    }
+    return packet;
+}
+
+std::vector<std::vector<uint8_t>> auraDirectFramePackets(
+    int directChannel, const std::vector<RgbColor>& frame) {
+    std::vector<std::vector<uint8_t>> packets;
+    if (directChannel < 0 || directChannel > 4 || frame.empty() ||
+        frame.size() > 500)
+        return packets;
+    int ledCount = (int)frame.size();
+    for (int offset = 0; offset < ledCount; offset += 20) {
+        int count = std::min(20, ledCount - offset);
+        bool last = offset + count >= ledCount;
+        std::vector<uint8_t> packet(65, 0);
+        packet[0] = 0xEC; packet[1] = 0x40;
+        packet[2] = (uint8_t)(directChannel | (last ? 0x10 : 0x00));
+        packet[3] = (uint8_t)(offset & 0xFF);
+        packet[4] = (uint8_t)count;
+        for (int i = 0; i < count; ++i) {
+            packet[5 + i * 3] = frame[offset + i].r;
+            packet[6 + i * 3] = frame[offset + i].g;
+            packet[7 + i * 3] = frame[offset + i].b;
+        }
+        packets.push_back(std::move(packet));
+    }
+    return packets;
+}
+
 std::vector<std::vector<uint8_t>> auraDirectPackets(int directChannel,
                                                     int ledCount,
                                                     RgbColor color) {
@@ -319,9 +373,31 @@ bool AuraDriver::writeSelected(const EffectSettings& settings, std::string& erro
     // EC36 only for colour-supporting modes; rainbow/spectrum and
     // other colourless modes must not receive a colour packet.
     if (!effect->usesColor) return true;
-    if (headerMask != 0 &&
-        !session->writeReport(auraEffectColorPacket(headerMask, color), error))
-        return false;
+    if (headerMask != 0) {
+        // Per-header colour overrides ride in their own EC36 slots;
+        // headers without one keep the shared apply colour.
+        bool anyOverride = false;
+        for (const auto& key : ordered) {
+            int i = argbIndex(key);
+            if (i >= 1 && i - 1 < (int)headerColorSet_.size() &&
+                headerColorSet_[i - 1])
+                anyOverride = true;
+        }
+        std::vector<uint8_t> packet;
+        if (anyOverride) {
+            std::vector<RgbColor> byBit(16, color);
+            for (const auto& key : ordered) {
+                int i = argbIndex(key);
+                if (i >= 1 && i - 1 < (int)headerColorSet_.size() &&
+                    headerColorSet_[i - 1])
+                    byBit[i - 1] = headerColors_[i - 1];
+            }
+            packet = auraEffectColorPacketMulti(headerMask, byBit);
+        } else {
+            packet = auraEffectColorPacket(headerMask, color);
+        }
+        if (!session->writeReport(packet, error)) return false;
+    }
     if (onboardSelected) {
         int fixedLeds = probe_.mainboardLeds > 0 ? probe_.mainboardLeds : 1;
         uint16_t mask = (uint16_t)((1u << fixedLeds) - 1u);
@@ -369,6 +445,34 @@ int AuraDriver::headerLedCount(const std::string& key) const {
         probe_.headerMaxLeds[i - 1] > 0)
         return probe_.headerMaxLeds[i - 1];
     return kArgbDirectLeds;
+}
+
+bool AuraDriver::setHeaderColor(const std::string& key, RgbColor color,
+                                int brightnessPercent) {
+    int i = argbIndex(key);
+    if (i < 1 || i > probe_.argbChannels) return false;
+    if ((int)headerColors_.size() < probe_.argbChannels) {
+        headerColors_.assign(probe_.argbChannels, RgbColor{});
+        headerColorSet_.assign(probe_.argbChannels, false);
+    }
+    headerColors_[i - 1] = scaleBrightness(color, brightnessPercent);
+    headerColorSet_[i - 1] = true;
+    return true;
+}
+
+void AuraDriver::clearHeaderColor(const std::string& key) {
+    int i = argbIndex(key);
+    if (i >= 1 && i - 1 < (int)headerColorSet_.size())
+        headerColorSet_[i - 1] = false;
+}
+
+bool AuraDriver::headerColor(const std::string& key, RgbColor& out) const {
+    int i = argbIndex(key);
+    if (i < 1 || i - 1 >= (int)headerColorSet_.size() ||
+        !headerColorSet_[i - 1])
+        return false;
+    out = headerColors_[i - 1];
+    return true;
 }
 
 bool AuraDriver::restore(const DeviceRecord& device, std::string& error) {

@@ -9,6 +9,17 @@ compatibility.
      the N/RGB UI (2026-12-12). -->
 
 ## [Unreleased]
+- Clean-room OpenRGB-method pass (2026-12-12): studied published
+  concepts only (zones/resize, direct mode, per-LED frames, profiles,
+  save-to-device), no third-party code copied; gap analysis in
+  `docs/openrgb-cleanroom-gap-analysis.md`. Added per-header colour
+  overrides (each ARGB header its own colour in its EC36 mask slot;
+  the firmware effect stays shared per channel type), a per-LED
+  direct-frame packet builder, per-mode capability metadata (speed
+  is never claimed: no verified speed byte), and a fake-controller
+  simulation test suite. Low-resource and UI/UX polish in the same
+  pass. No PC testing, no colour command, by the owner's order;
+  visual hardware confirmation remains pending with Musa01 present.
 - Smoother UI (2026-12-12, after Musa01 tested the EXE and found it
   neither better nor smooth): the design canvas now scales uniformly
   (never stretched) and is supersampled 2x then downscaled, so edges
