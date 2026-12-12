@@ -699,7 +699,7 @@ int main(int argc, char** argv) {
     sideLayout->addStretch();
     auto* sideStatus = new QLabel(
         "<font color=\"#70e3a5\">●</font> App Running<br>"
-        "<font color=\"#8994b3\">Offline · No account<br>Version 0.12.0</font>");
+        "<font color=\"#8994b3\">Offline · No account<br>Version 0.13.0</font>");
     sideStatus->setContentsMargins(16, 12, 16, 16);
     sideLayout->addWidget(sideStatus);
     rootLayout->addWidget(sidebar);
@@ -1032,7 +1032,7 @@ int main(int argc, char** argv) {
     pages->addWidget(settingsPage);
     BackendCounts compatCounts = backendCounts();
     auto* aboutPage = new QLabel(
-        "N/RGB\nVersion 0.12.0\n\nOwner: Dawood Musa\n\n"
+        "N/RGB\nVersion 0.13.0\n\nOwner: Dawood Musa\n\n"
         "Lightweight RGB control for Windows. "
         "Fully offline — no account, no telemetry, no advertisements.\n\n"
         "Currently works with ASUS motherboards only. Support for "
@@ -1338,7 +1338,7 @@ int main(int argc, char** argv) {
         sideStatus->setText(
             QString("<font color=\"%1\">●</font> %2<br>"
                     "<font color=\"#8994b3\">Offline · No account<br>"
-                    "Version 0.12.0</font>").arg(runColour, runWord));
+                    "Version 0.13.0</font>").arg(runColour, runWord));
         if (d.devices.empty()) {
             auto* empty = new QLabel(
                 "No lighting controller detected.\nOnly devices found "

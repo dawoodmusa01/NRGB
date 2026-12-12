@@ -1,6 +1,6 @@
 # N/RGB — Hardware Compatibility Test Matrix
 
-Last updated: 2026-12-12 · Version 0.12.0 · Owner: Musa01
+Last updated: 2026-12-12 · Version 0.13.0 · Owner: Musa01
 
 Copyright © 2026 Dawood Musa. All rights reserved.
 
@@ -189,3 +189,8 @@ no PC test and no colour command were done in Phase 3.
    plan.
 9. Record every result in this matrix with its date — a status
    changes only when a test actually passes.
+
+## RGB RAM
+
+Per-brand status (none VERIFIED yet) is in
+`docs/RAM-COMPATIBILITY-MATRIX.md`.

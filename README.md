@@ -8,8 +8,14 @@ Devices are written to only when a change is applied, there is a
 single running instance, and the app installs and uninstalls cleanly.
 
 > **Motherboard support:** Currently works with ASUS motherboards only. Support for other motherboards is coming soon.
+>
+> **RGB RAM (v0.13.0):** modules are detected per DIMM (SMBIOS)
+> with honest status per brand — CORSAIR COMPATIBLE via the iCUE
+> SDK path, most others DETECTED ONLY, none VERIFIED yet. No
+> SMBus write is sent until a protocol is verified and physically
+> tested. See `docs/RAM-COMPATIBILITY-MATRIX.md`.
 
-> **Honest status (v0.12.0, test build):** the software is
+> **Honest status (v0.13.0, test build):** the software is
 > implemented and covered by unit and fake-controller simulation
 > tests, but changing colours on real hardware has **not** been
 > visually verified yet and no PC hardware test has been done for

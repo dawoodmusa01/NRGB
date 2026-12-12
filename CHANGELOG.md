@@ -4,7 +4,17 @@ Every version states the truth: what has been verified, and what is
 still pending. Mock/unit tests are not proof of hardware
 compatibility.
 
-## [Unreleased]
+## [0.13.0] - 2026-12-13
+- Universal RGB RAM support stage: modular backends for G.SKILL,
+  CORSAIR, Kingston, ADATA, TEAMGROUP, Crucial, GeIL, Patriot,
+  KLEVV and Other; real SMBIOS Type 17 per-DIMM detection on
+  Windows; RAM dashboard rows with honest status. CORSAIR
+  COMPATIBLE via the official iCUE SDK path (iCUE required, SDK not
+  bundled); G.SKILL/Kingston/ADATA/TEAMGROUP/GeIL/Patriot DETECTED
+  ONLY; Crucial/KLEVV UNSUPPORTED; nothing VERIFIED, no physical
+  RAM test yet. No SMBus/I2C register write exists: physical RAM
+  applies are refused with a clear reason until a protocol is
+  verified and physically tested. New RAM test suite.
 - Wording clarified everywhere (README, app dashboard and About,
   docs, portable README): Currently works with ASUS motherboards only. Support for other motherboards is coming soon.
 

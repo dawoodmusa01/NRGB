@@ -79,6 +79,7 @@
 #include "urgb/logger.hpp"
 #include "urgb/ownership.hpp"
 #include "urgb/profiles.hpp"
+#include "urgb/ram_backend.hpp"
 #include "urgb/selection.hpp"
 #include "urgb/tray.hpp"
 #include "urgb/ui_model.hpp"
@@ -1086,7 +1087,7 @@ void rebuildRows() {
             row.subtitle = "USB - Detected only, lighting test pending";
             row.dot = AMBER;
         } else {
-            continue;  // RAM and anything unknown never reach the screen
+            continue;  // unknown categories never reach the screen
         }
         g_rows.push_back(std::move(row));
     }
@@ -1105,6 +1106,33 @@ void rebuildRows() {
                            : "Onboard RGB - Controller not detected";
         row.dot = g_controllerPresent ? AMBER : GREY;
         g_rows.insert(g_rows.begin(), std::move(row));
+    }
+    // RGB RAM (v0.13.0): real SMBIOS detection, honest status.
+    // Toggle stays disabled until a verified control path passes a
+    // physical test; no SMBus write exists in this build.
+    static std::vector<RamModuleInfo> ramModules;
+    static bool ramScanned = false;
+    if (!ramScanned) {
+        ramScanned = true;
+        ramModules = detectRamModulesWindows();
+    }
+    for (const auto& m : ramModules) {
+        Row row;
+        row.key = "ram-" + m.locator;
+        row.name = "RAM " + (m.locator.empty() ? std::string("DIMM") : m.locator);
+        row.category = "ram";
+        row.icon = 0;
+        row.toggleOn = false;
+        row.toggleEnabled = false;
+        std::string gb = m.capacityMb
+            ? std::to_string(m.capacityMb / 1024) + " GB - " : "";
+        row.subtitle = gb + toString(m.brand) +
+                       (m.rgbCapable ? " RGB - " : " - ") +
+                       toString(m.status) +
+                       (m.rgbCapable ? ", control pending verification"
+                                     : ", no RGB identified");
+        row.dot = m.rgbCapable ? AMBER : GREY;
+        g_rows.push_back(std::move(row));
     }
 }
 
@@ -2062,7 +2090,7 @@ void paintAbout(HDC dc) {
                  "Currently works with ASUS motherboards only. Support "
                  "for other motherboards is coming soon.",
                  300, 222, 15, FW_BOLD, AMBER);
-    drawTextLine(dc, "Version 0.12.0", 300, 262, 17, FW_NORMAL, MUTED);
+    drawTextLine(dc, "Version 0.13.0", 300, 262, 17, FW_NORMAL, MUTED);
     drawTextLine(dc, "Owner: Dawood Musa", 300, 306, 20, FW_BOLD, TEXT);
     drawTextLine(dc, "Copyright (C) 2026 Dawood Musa", 300, 342, 17,
                  FW_NORMAL, TEXT);
@@ -2160,7 +2188,7 @@ void paint(HDC dc) {
     drawTextLine(dc, runningWord(), 46, DH - 100, 15, FW_NORMAL, MUTED);
     drawTextLine(dc, "Offline - No account", 28, DH - 72, 13, FW_NORMAL,
                  MUTED);
-    drawTextLine(dc, "Version 0.12.0", 28, DH - 48, 13, FW_NORMAL, MUTED);
+    drawTextLine(dc, "Version 0.13.0", 28, DH - 48, 13, FW_NORMAL, MUTED);
     if (g_page == 0) paintHome(dc);
     else if (g_page == 1) paintSettings(dc);
     else paintAbout(dc);

@@ -19,8 +19,8 @@ that used to need a human grep pass:
   duplicate VID/PID identification records.
 - No TODO/FIXME/placeholder markers in shipped code or current docs
   (historical stage reports are excluded and labelled as history).
-- RAM is never presented as a controllable UI device in the shipped
-  Win32 UI source.
+- RAM rows (v0.13.0) are detection/status only in the shipped
+  Win32 UI: toggle disabled, and no SMBus write code exists.
 - Markdown links in README/docs point at files that exist.
 
 Exit code 0 = all checks pass, 1 = at least one failure.
@@ -148,10 +148,14 @@ for base in ("cpp/app", "cpp/src", "cpp/include", "installer",
 check(f"no TODO/placeholder markers ({scanned} files)", not hits,
       "; ".join(hits[:10]))
 
-# --- RAM never a controllable UI device ----------------------------------
+# --- RAM detection-only in UI, no SMBus write ---------------------------
 win32 = read("cpp/app/win32_main.cpp")
-check("Win32 UI shows no RAM device row",
-      '"RAM"' not in win32 and "RAM Header" not in win32)
+ram_src = read("cpp/src/ram_backend.cpp")
+check("Win32 RAM rows are status-only (toggle disabled)",
+      "detectRamModulesWindows" in win32
+      and "control pending verification" in win32)
+check("No SMBus register write in RAM backend",
+      "DeviceIoControl" not in ram_src and "PawnIO" not in ram_src)
 
 # --- markdown links -------------------------------------------------------
 link_re = re.compile(r"\]\(([^)#\s]+)(?:#[^)]*)?\)")

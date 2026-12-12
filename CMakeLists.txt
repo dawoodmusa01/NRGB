@@ -83,6 +83,7 @@ add_library(urgb_core
     cpp/src/backend_registry.cpp
     cpp/src/security.cpp
     cpp/src/asus_backend.cpp
+    cpp/src/ram_backend.cpp
 )
 target_include_directories(urgb_core PUBLIC cpp/include)
 nrgb_apply_warnings(urgb_core)
@@ -207,6 +208,7 @@ if(NRGB_BUILD_TESTS)
     nrgb_add_test(nrgb_phase3_tests cpp/tests/test_phase3.cpp)
     nrgb_add_test(nrgb_asus_tests cpp/tests/test_asus.cpp)
     nrgb_add_test(nrgb_ui_ux_tests cpp/tests/test_ui_ux.cpp)
+    nrgb_add_test(nrgb_ram_tests cpp/tests/test_ram.cpp)
 endif()
 
 # ---------------------------------------------------------------------------

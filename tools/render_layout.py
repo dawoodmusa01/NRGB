@@ -130,7 +130,7 @@ def sidebar(c,active):
     c.ellipse([29,H-109,45,H-93],outline=(112,227,165,70),width=int(2*S))
     c.text((52,H-110),"App Running",font(14,med=True),fill=(201,205,234))
     c.text((32,H-82),"Offline - No account",font(12),fill=MUTED)
-    c.text((32,H-56),"Version 0.12.0",font(12),fill=MUTED)
+    c.text((32,H-56),"Version 0.13.0",font(12),fill=MUTED)
 
 def window_chrome(c):
     for i,g in enumerate(("min","max","close")):
@@ -194,6 +194,8 @@ DEVICES=[
  ("ARGB Header 3","5V ARGB - Fan or strip unknown",icon_header,AMBER,True,True,True),
  ("Keyboard","USB - Unsupported, no commands are sent",icon_keyboard,RED,False,False,False),
  ("Mouse","USB - Detected only, lighting test pending",icon_mouse,AMBER,False,False,False),
+ ("RAM DIMM 1","16 GB - G.SKILL RGB - DETECTED ONLY",icon_chip,AMBER,False,False,False),
+ ("RAM DIMM 2","16 GB - G.SKILL RGB - DETECTED ONLY",icon_chip,AMBER,False,False,False),
 ]
 
 # 1 Home - polished dashboard: hover row, grouped LED stepper,
@@ -211,9 +213,9 @@ c.text((346,90),"Controller detected",font(20,bold=True))
 c.text((346,122),"Select a device, then choose an effect. Lighting is not verified yet.",font(13),fill=MUTED)
 c.line([(838,88),(838,144)],BORDER,1)
 c.text((862,84),"Selected channels / devices",font(11.5),fill=MUTED)
-c.text((862,102),"4 of 6",font(25,bold=True))
-c.text((862+c.tw("4 of 6",font(25,bold=True))+10,114),"selected",font(13),fill=MUTED)
-for i in range(6):  # segmented meter: 4 selected, 2 not selectable
+c.text((862,102),"4 of 8",font(25,bold=True))
+c.text((862+c.tw("4 of 8",font(25,bold=True))+10,114),"selected",font(13),fill=MUTED)
+for i in range(8):  # segmented meter: 4 selected, rest not selectable
     sx=862+i*21
     c.rr([sx,140,sx+16,146],3,fill=PURPLE if i<4 else TRACK)
 c.line([(1018,88),(1018,144)],BORDER,1)
@@ -224,23 +226,23 @@ c.text((1062,119),"Default",font(15,med=True)); icon_chev(c,1198,128)
 # devices
 card(c,[246,180,786,792])
 c.text((274,196),"Devices",font(19.5,bold=True))
-c.text((274,224),"6 detected \u00b7 LED count (manual) per ARGB header",font(12),fill=MUTED)
+c.text((274,224),"8 detected \u00b7 LED count (manual) per ARGB header",font(12),fill=MUTED)
 c.text((700,200),"Select all",font(13,med=True),fill=(201,205,234),anchor="ra")
 c.text((700,220),"selectable only",font(11),fill=FAINT,anchor="ra")
 c.rr([712,196,738,222],7,fill=PURPLE); icon_check(c,725,209,18,(255,255,255),w=3)
 c.line([(274,246),(758,246)],BORDER,1)
 PILLS={"Motherboard":("TEST PENDING",AMBER),"Keyboard":("UNSUPPORTED",RED),
        "Mouse":("DETECTED ONLY",AMBER)}
-y=258
+y=252
 for idx,(name,sub,fn,col,on,enabled,is_header) in enumerate(DEVICES):
     hover=(name=="ARGB Header 1")  # hover-state hint on one row
     if hover:
         c.rr([266,y+3,766,y+69],13,fill=(2,3,9,70))
-    c.rr([266,y,766,y+66],13,fill=(25,33,60) if hover else CARD2,
+    c.rr([266,y,766,y+50],13,fill=(25,33,60) if hover else CARD2,
          outline=(86,78,160) if hover else BORDER,width=int(1*S))
     if hover:
         c.rr([266,y+12,270,y+54],2,fill=PURPLE2)
-    cy=y+33
+    cy=y+25
     c.rr([278,cy-23,326,cy+23],12,fill=(30,38,68) if hover else CARD)
     fn(c,302,cy,30,LILAC if enabled else FAINT)
     c.text((342,cy-20),name,font(16.5,semi=True),fill=TEXT if enabled else MUTED)
@@ -267,7 +269,7 @@ for idx,(name,sub,fn,col,on,enabled,is_header) in enumerate(DEVICES):
         px,py=676,cy+8
         c.poly([(px,py),(px,py+19),(px+5.5,py+14.5),(px+8.5,py+21),(px+11.5,py+19.5),
                 (px+8.5,py+13),(px+15,py+13)],fill=(255,255,255),outline=(10,12,26))
-    y+=76
+    y+=57
 c.line([(274,716),(758,716)],BORDER,1)
 c.text((274,730),"Only detected devices are shown. Headers detected: 3.",font(12),fill=MUTED)
 c.text((274,752),"A connected fan or strip can't be detected.",font(12),fill=MUTED)
@@ -395,7 +397,7 @@ for (name,sub,fn,col,on,enabled,is_header),reason in zip(DEVICES,reasons):
     badge(c,560,y+10,"UNSUPPORTED" if name=="Keyboard" else "DETECTED ONLY" if name=="Mouse" else "TEST PENDING",col)
     c.text((842,y+10),"Yes" if enabled else "No",font(15,med=True))
     c.text((968,y+10),reason,font(12.5),fill=MUTED)
-    y+=76; c.line([(276,y-14),(1220,y-14)],(28,35,70),1)
+    y+=57; c.line([(276,y-14),(1220,y-14)],(28,35,70),1)
 c.text((248,688),"Backends: 43 registered \u2022 1 partially supported (ASUS AURA) \u2022 34 detected only \u2022 2 unknown (Colorful, Biostar)",font(14.5,semi=True),fill=TEXT)
 c.text((248,716),"Identification is not support \u2014 unknown or unverified hardware never receives a command.",font(14.5),fill=MUTED)
 c.text((248,744),"5V ARGB (3-pin, addressable) and 12V RGB (4-pin, analog) are never interchanged. No vendor SDK DLL is bundled.",font(14.5),fill=AMBER)
@@ -457,7 +459,7 @@ c.save("06-logs.png")
 c=C(); sidebar(c,"About"); window_chrome(c)
 logo(c,698,118,110)
 c.text((753,252),"N/RGB",font(40,bold=True),anchor="ma")
-c.text((753,306),"Version 0.12.0",font(15),fill=MUTED,anchor="ma")
+c.text((753,306),"Version 0.13.0",font(15),fill=MUTED,anchor="ma")
 c.text((753,356),"Lightweight RGB control for Windows. Fully offline \u2014",font(15.5),fill=MUTED,anchor="ma")
 c.text((753,382),"no account, no telemetry, no advertisements.",font(15.5),fill=MUTED,anchor="ma")
 card(c,[448,438,1058,756])
