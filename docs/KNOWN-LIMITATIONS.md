@@ -9,14 +9,13 @@ real test, with its date.
 ## Hardware testing is still pending
 
 - Changing colour/effect on real hardware and confirming it
-  visually has **not** been done. The AURA probe (firmware + config
-  table, 3 ARGB channels) and the mouse config read are verified;
-  nothing beyond that is claimed. In the v0.9.0 test build, sending
-  colours to hardware is still disabled.
-- The ARGB header count still has to be confirmed by running the
-  probe on the PC. The UI shows exactly as many headers as are
-  detected; if none are detected, none are shown — a fixed count is
-  never displayed. Only detected devices are shown at all.
+  visually is **still pending** with Musa01 present; no PC testing
+  was done for the complete-software build, by the owner's order.
+  The AURA probe (firmware + config table, 3 ARGB headers) and the
+  mouse config read are verified; nothing beyond that is claimed.
+- The UI shows exactly as many headers as are detected; if none
+  are detected, none are shown — a fixed count is never displayed.
+  Only detected devices are shown at all.
 - The Qt6 UI still needs its real Windows build and a visual
   comparison against the layout photo. The UI code and dashboard
   model are tested; the screen has not been inspected yet.
@@ -32,13 +31,15 @@ real test, with its date.
 
 ## Device limitations
 
-- **There are only 4 verified records**
-  (`data/device-database.json`): ASUS AURA controller (PARTIALLY
-  SUPPORTED), Glorious Model O mouse (DETECTED ONLY), Bloody MS68
-  keyboard (UNSUPPORTED), G.Skill RAM (DETECTED ONLY, out of
-  scope). The other 19 manufacturer ecosystems are
-  `UNKNOWN HARDWARE` in the research catalog — there is no claim of
-  universal compatibility, and brand support is not model support.
+- **Identification is not support.** The database holds 494
+  identification records plus a 387-entry research catalog
+  (133 manufacturers), built clean-room from published protocol
+  facts. Only the verified ASUS AURA 0B05:19AF controller may
+  receive commands. Everything else is DETECTED ONLY, UNSUPPORTED
+  or UNKNOWN HARDWARE and receives no commands — there is no claim
+  of universal compatibility, and brand support is not model
+  support. The Glorious Model O mouse is DETECTED ONLY, the Bloody
+  MS68 keyboard is UNSUPPORTED, and RAM is out of scope.
 - **RAM is not controlled and not shown.** RAM is out of scope:
   Musa01's restriction is that until he himself says otherwise,
   there is no RAM test, no SMBus write, no PawnIO and no admin
