@@ -1,5 +1,5 @@
 // N/RGB — Qt Widgets UI, Dawood ke index.html design par poora naya.
-// Design tokens exact: bg #0A0F1F, surface #111834, line #1D2547,
+// Design tokens exact: bg #0A0F1F, surface #111834, line #2A2F5A,
 // text #E7E9F4, muted #8890B0, accent #8B5CF6, radius 14, sidebar 220.
 // Pages: Home / Sync Center / Lighting Studio / Compatibility /
 // Settings / About. Purani UI khatam hai; core wiring (detection,
@@ -79,7 +79,7 @@ using namespace urgb;
 namespace {
 
 // ---- Design tokens (index.html :root, exact) -------------------------
-// --bg:#0A0F1F  --surface:#111834  --line:#1D2547  --text:#E7E9F4
+// --bg:#0A0F1F  --surface:#111834  --line:#2A2F5A  --text:#E7E9F4
 // --muted:#8890B0  --accent:#8B5CF6  --radius:14px
 const char* kStyle = R"(
 * { font-family: Geist, "Segoe UI", system-ui, sans-serif; font-size: 14px; }
@@ -94,21 +94,21 @@ QLabel#brand { font-size: 16px; font-weight: 700; color: #E7E9F4; }
 QLabel#cardTitle { font-size: 15px; font-weight: 500; color: #E7E9F4; }
 QLabel#panelTitle { font-size: 15px; font-weight: 500; color: #E7E9F4; }
 QLabel#fieldLabel { color: #8890B0; font-size: 12px; }
-QLabel#tag { color: #8890B0; font-size: 11px; border: 1px solid #1D2547;
+QLabel#tag { color: #8890B0; font-size: 11px; border: 1px solid #2A2F5A;
     border-radius: 999px; padding: 3px 8px; }
 QLabel#tagOk { color: #34D399; font-size: 11px;
     border: 1px solid rgba(52,211,153,0.3); border-radius: 999px;
     padding: 3px 8px; }
 QFrame#card, QFrame#panel, QFrame#stripCard, QFrame#listCard {
-    background: #111834; border: 1px solid #1D2547; border-radius: 14px; }
-QFrame#cardDisabled { background: #0D1226; border: 1px solid #1D2547;
+    background: #111834; border: 1px solid #2A2F5A; border-radius: 14px; }
+QFrame#cardDisabled { background: #0D1226; border: 1px solid #2A2F5A;
     border-radius: 14px; }
 QFrame#cardDisabled QLabel { color: #6E748C; }
-QFrame#sideFoot { border: 1px solid #1D2547; border-radius: 12px;
+QFrame#sideFoot { border: 1px solid #2A2F5A; border-radius: 12px;
     background: transparent; }
-QFrame#masterPill { background: #111834; border: 1px solid #1D2547;
+QFrame#masterPill { background: #111834; border: 1px solid #2A2F5A;
     border-radius: 999px; }
-QWidget#sidebar { background: #0A0F1F; border-right: 1px solid #1D2547; }
+QWidget#sidebar { background: #0A0F1F; border-right: 1px solid #2A2F5A; }
 QPushButton#nav { background: transparent; border: 1px solid transparent;
     border-radius: 10px; color: #8890B0; text-align: left;
     padding: 9px 12px; font-size: 14px; }
@@ -117,16 +117,16 @@ QPushButton#nav:checked { background: rgba(139,92,246,0.12);
     color: #E7E9F4; }
 QPushButton#nav:focus { border: 1px solid #8B5CF6; }
 QComboBox { background: #0A0F1F; color: #E7E9F4;
-    border: 1px solid #1D2547; border-radius: 10px; padding: 10px 12px;
+    border: 1px solid #2A2F5A; border-radius: 10px; padding: 10px 12px;
     min-height: 18px; }
 QComboBox:hover { border-color: #8B5CF6; }
 QComboBox:focus { border-color: #8B5CF6; }
 QComboBox::drop-down { border: 0; width: 24px; }
 QComboBox QAbstractItemView { background: #111834; color: #E7E9F4;
     selection-background-color: rgba(139,92,246,0.25);
-    border: 1px solid #1D2547; border-radius: 10px; }
+    border: 1px solid #2A2F5A; border-radius: 10px; }
 QSlider::groove:horizontal { height: 6px; border-radius: 3px;
-    background: #1D2547; }
+    background: #2A2F5A; }
 QSlider::sub-page:horizontal { height: 6px; border-radius: 3px;
     background: #8B5CF6; }
 QSlider::handle:horizontal { width: 16px; height: 16px; margin: -5px 0;
@@ -137,7 +137,7 @@ QSlider:focus { border: 1px solid #8B5CF6; border-radius: 8px; }
 QCheckBox { color: #E7E9F4; spacing: 8px; font-size: 13px;
     background: transparent; }
 QCheckBox::indicator { width: 17px; height: 17px; border-radius: 5px;
-    border: 1px solid #1D2547; background: #0A0F1F; }
+    border: 1px solid #2A2F5A; background: #0A0F1F; }
 QCheckBox::indicator:hover { border-color: #8B5CF6; }
 QCheckBox::indicator:checked { background: #8B5CF6;
     border-color: #8B5CF6; }
@@ -145,20 +145,20 @@ QCheckBox::indicator:indeterminate { background: rgba(139,92,246,0.45);
     border-color: #8B5CF6; }
 QCheckBox:disabled { color: #6E748C; }
 QSpinBox { background: #0A0F1F; color: #E7E9F4;
-    border: 1px solid #1D2547; border-radius: 8px; padding: 4px 6px;
+    border: 1px solid #2A2F5A; border-radius: 8px; padding: 4px 6px;
     font-size: 12px; }
 QSpinBox:hover, QSpinBox:focus { border-color: #8B5CF6; }
 QSpinBox:disabled { color: #6E748C; }
 QListWidget { background: #111834; color: #E7E9F4;
-    border: 1px solid #1D2547; border-radius: 14px; font-size: 12px; }
+    border: 1px solid #2A2F5A; border-radius: 14px; font-size: 12px; }
 QScrollArea { background: transparent; border: 0; }
 QScrollArea > QWidget > QWidget { background: transparent; }
 QScrollBar:vertical { background: transparent; width: 8px; }
-QScrollBar::handle:vertical { background: #1D2547; border-radius: 4px; }
+QScrollBar::handle:vertical { background: #2A2F5A; border-radius: 4px; }
 QScrollBar::handle:vertical:hover { background: #8B5CF6; }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
 QPushButton { background: #111834; color: #E7E9F4;
-    border: 1px solid #1D2547; border-radius: 10px; padding: 8px 12px; }
+    border: 1px solid #2A2F5A; border-radius: 10px; padding: 8px 12px; }
 QPushButton:hover { border-color: #8B5CF6; }
 QPushButton:pressed { background: #0A0F1F; }
 QPushButton:disabled { color: #6E748C; background: #0D1226; }
@@ -168,11 +168,11 @@ QPushButton#apply:hover { background: #9D74F8; }
 QPushButton#apply:pressed { background: #7C4DEB; }
 QPushButton#apply:focus { border: 2px solid #E7E9F4; }
 QLineEdit { background: #0A0F1F; color: #E7E9F4;
-    border: 1px solid #1D2547; border-radius: 10px; padding: 8px 10px;
+    border: 1px solid #2A2F5A; border-radius: 10px; padding: 8px 10px;
     font-family: "Geist Mono", Consolas, monospace; font-size: 12px; }
 QLineEdit:hover, QLineEdit:focus { border-color: #8B5CF6; }
 QToolTip { background: #111834; color: #E7E9F4;
-    border: 1px solid #1D2547; padding: 6px; }
+    border: 1px solid #2A2F5A; padding: 6px; }
 )";
 
 // Toggle: design 38x22, knob 16, travel 16. Knob smooth slide karta hai
@@ -207,7 +207,7 @@ protected:
     void paintEvent(QPaintEvent*) override {
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
-        QColor off("#1D2547"), on("#8B5CF6");
+        QColor off("#2A2F5A"), on("#8B5CF6");
         if (!isEnabled()) { off = QColor("#161C36"); on = QColor("#3A3358"); }
         else if (hover_) { off = QColor("#27315C"); on = QColor("#9D74F8"); }
         QColor track = QColor(
@@ -903,7 +903,7 @@ int main(int argc, char** argv) {
         cardLayout->setContentsMargins(20, 20, 20, 20);
         cardLayout->setSpacing(14);
         auto* head = new QHBoxLayout;
-        auto* live = new QLabel("Live preview");
+        auto* live = new QLabel("LIVE LIGHTING PREVIEW");
         live->setObjectName("muted");
         label = new QLabel("Rainbow Wave · 80%");
         label->setObjectName("mono");
@@ -918,18 +918,18 @@ int main(int argc, char** argv) {
 
     // ---- Home / Dashboard -------------------------------------------
     QVBoxLayout* homeLayout = nullptr;
-    auto* homeHead = makePage("Dashboard", "All connected lighting devices",
+    auto* homeHead = makePage("Dashboard", "Your lighting setup at a glance\nASUS motherboards only for now - other motherboards coming soon",
                               homeLayout);
     auto* masterPill = new QFrame;
     masterPill->setObjectName("masterPill");
     auto* masterLayout = new QHBoxLayout(masterPill);
     masterLayout->setContentsMargins(14, 8, 14, 8);
     masterLayout->setSpacing(12);
-    masterLayout->addWidget(new QLabel("Master lighting"));
+    masterLayout->addWidget(new QLabel("<font color=\"#34D399\">●</font> Lighting enabled"));
     auto* masterToggle = new ToggleSwitch;
     masterToggle->setChecked(true);
-    masterToggle->setAccessibleName("Master lighting");
-    masterToggle->setToolTip("Master lighting. Off pauses effects and "
+    masterToggle->setAccessibleName("Lighting enabled");
+    masterToggle->setToolTip(Lighting enabled. Off pauses effects and "
                              "dims the preview; lights stay as they are.");
     masterLayout->addWidget(masterToggle);
     homeHead->addWidget(masterPill, 0, Qt::AlignBottom);
@@ -967,7 +967,7 @@ int main(int argc, char** argv) {
         card.icon->setFixedSize(36, 36);
         card.icon->setAlignment(Qt::AlignCenter);
         card.icon->setStyleSheet(
-            "border:1px solid #1D2547;border-radius:10px;");
+            "border:1px solid #2A2F5A;border-radius:10px;");
         card.icon->setPixmap(deviceIcon(
             card.kind, QColor(i < 2 ? "#8B5CF6" : "#6E748C")));
         top->addWidget(card.icon);
@@ -1002,6 +1002,115 @@ int main(int argc, char** argv) {
         cards.push_back(card);
     }
     homeLayout->addLayout(grid);
+    // Dashboard lower panels, exactly as the v0 design: Lighting
+    // Studio (left) + Device zones (right). Same live state as the
+    // Lighting Studio page; unsupported RAM stays grey/disabled.
+    auto* dashRow = new QHBoxLayout;
+    dashRow->setSpacing(16);
+    auto* dashStudio = new QFrame;
+    dashStudio->setObjectName("panel");
+    auto* dashStudioLayout = new QVBoxLayout(dashStudio);
+    dashStudioLayout->setContentsMargins(20, 20, 20, 20);
+    dashStudioLayout->setSpacing(14);
+    auto* dashStudioTitle = new QLabel("Lighting Studio");
+    dashStudioTitle->setObjectName("panelTitle");
+    dashStudioLayout->addWidget(dashStudioTitle);
+    auto* dashEffectRow = new QHBoxLayout;
+    dashEffectRow->addWidget(new QLabel("Effect"));
+    auto* dashEffectBox = new QComboBox;
+    for (const auto& e : std::vector<std::pair<const char*, const char*>>{
+             {"Rainbow Wave", "rainbow"}, {"Static", "static"},
+             {"Breathing", "breathing"}, {"Color Cycle", "spectrum-cycle"},
+             {"Comet", "chase"}, {"Strobe", "flashing"}})
+        dashEffectBox->addItem(QString::fromUtf8(e.first),
+                               QString::fromUtf8(e.second));
+    dashEffectBox->setAccessibleName("Effect");
+    dashEffectRow->addWidget(dashEffectBox, 1);
+    dashStudioLayout->addLayout(dashEffectRow);
+    auto* dashSwatchRow = new QHBoxLayout;
+    dashSwatchRow->setSpacing(12);
+    std::vector<QPushButton*> dashSwatches;
+    for (const char* hex : {"#EF4444", "#F97316", "#FACC15", "#22C55E",
+                            "#22D3EE", "#3B82F6", "#8B5CF6"}) {
+        auto* sw = new QPushButton;
+        sw->setFixedSize(32, 32);
+        sw->setCursor(Qt::PointingHandCursor);
+        sw->setProperty("hex", QString::fromUtf8(hex));
+        sw->setStyleSheet(QString("background:%1;border:2px solid "
+                                  "transparent;border-radius:16px;")
+                              .arg(hex));
+        sw->setAccessibleName(QString("Colour %1").arg(hex));
+        dashSwatches.push_back(sw);
+        dashSwatchRow->addWidget(sw);
+    }
+    dashSwatchRow->addStretch();
+    dashStudioLayout->addLayout(dashSwatchRow);
+    auto dashSlider = [&](const QString& text, int value, int lo,
+                          QLabel*& valueLabel) {
+        auto* row = new QHBoxLayout;
+        auto* lbl = new QLabel(text);
+        lbl->setFixedWidth(82);
+        row->addWidget(lbl);
+        auto* slider = new QSlider(Qt::Horizontal);
+        slider->setRange(lo, 100);
+        slider->setValue(value);
+        slider->setAccessibleName(text);
+        row->addWidget(slider, 1);
+        valueLabel = new QLabel(QString("%1%").arg(value));
+        valueLabel->setObjectName("mono");
+        row->addWidget(valueLabel);
+        dashStudioLayout->addLayout(row);
+        return slider;
+    };
+    QLabel* dashBrightnessValue = nullptr;
+    QLabel* dashSpeedValue = nullptr;
+    QSlider* dashBrightness = dashSlider("Brightness", 80, 0,
+                                         dashBrightnessValue);
+    QSlider* dashSpeed = dashSlider("Speed", 55, 1, dashSpeedValue);
+    auto* dashApplyBtn = new QPushButton("Apply changes");
+    dashApplyBtn->setObjectName("apply");
+    dashApplyBtn->setToolTip("Apply to the selected zones only. "
+                             "Unsupported devices never receive a command.");
+    dashStudioLayout->addWidget(dashApplyBtn);
+    dashRow->addWidget(dashStudio, 6);
+    auto* dashZones = new QFrame;
+    dashZones->setObjectName("panel");
+    auto* dashZonesLayout = new QVBoxLayout(dashZones);
+    dashZonesLayout->setContentsMargins(20, 20, 20, 20);
+    dashZonesLayout->setSpacing(12);
+    auto* dashZonesTitle = new QLabel("Device zones");
+    dashZonesTitle->setObjectName("panelTitle");
+    dashZonesLayout->addWidget(dashZonesTitle);
+    std::vector<QLabel*> dashZoneStatus;
+    const struct { const char* name; const char* sub; bool grey; }
+        dashZoneDefs[] = {{"Motherboard", "RGB Zone 1", false},
+                          {"ARGB Headers", "RGB Zone 2", false},
+                          {"RAM", "RGB Zone 3 - detected only", true}};
+    for (const auto& z : dashZoneDefs) {
+        auto* rowFrame = new QFrame;
+        rowFrame->setObjectName(z.grey ? "cardDisabled" : "card");
+        auto* row = new QHBoxLayout(rowFrame);
+        row->setContentsMargins(16, 12, 16, 12);
+        auto* col = new QVBoxLayout;
+        auto* name = new QLabel(QString::fromUtf8(z.name));
+        if (z.grey) name->setStyleSheet("color:#8890B0;");
+        auto* sub = new QLabel(QString::fromUtf8(z.sub));
+        sub->setObjectName("muted");
+        col->addWidget(name);
+        col->addWidget(sub);
+        row->addLayout(col);
+        row->addStretch();
+        auto* status = new QLabel(z.grey ? "Detected only" : "Detected");
+        status->setStyleSheet(z.grey ? "color:#8890B0;"
+                                     : "color:#34D399;");
+        dashZoneStatus.push_back(status);
+        row->addWidget(status);
+        row->addWidget(new QLabel(">"));
+        dashZonesLayout->addWidget(rowFrame);
+    }
+    dashZonesLayout->addStretch();
+    dashRow->addWidget(dashZones, 5);
+    homeLayout->addLayout(dashRow);
     auto* homeStatusRow = new QHBoxLayout;
     auto* statusLine = new QLabel;
     statusLine->setObjectName("muted");
@@ -1113,8 +1222,8 @@ int main(int argc, char** argv) {
     auto* swatchRow = new QHBoxLayout;
     swatchRow->setSpacing(10);
     std::vector<QPushButton*> swatchButtons;
-    for (const char* hex : {"#8B5CF6", "#22D3EE", "#F472B6", "#34D399",
-                            "#FACC15", "#F8FAFC"}) {
+    for (const char* hex : {"#EF4444", "#F97316", "#FACC15", "#22C55E",
+                            "#22D3EE", "#3B82F6", "#8B5CF6"}) {
         auto* swatch = new QPushButton;
         swatch->setFixedSize(28, 28);
         swatch->setCursor(Qt::PointingHandCursor);
@@ -1127,7 +1236,7 @@ int main(int argc, char** argv) {
     swatchRow->addStretch();
     auto* customBox = new QFrame;
     customBox->setStyleSheet(
-        "background:#0A0F1F;border:1px solid #1D2547;border-radius:10px;");
+        "background:#0A0F1F;border:1px solid #2A2F5A;border-radius:10px;");
     auto* customLayout = new QHBoxLayout(customBox);
     customLayout->setContentsMargins(4, 4, 10, 4);
     customLayout->setSpacing(8);
@@ -1170,7 +1279,7 @@ int main(int argc, char** argv) {
     QLabel* speedValue = nullptr;
     QSlider* brightness = sliderField("Brightness", 80, 0, brightnessValue);
     QSlider* speed = sliderField("Speed", 50, 1, speedValue);
-    auto* applyBtn = new QPushButton("Apply to all devices");
+    auto* applyBtn = new QPushButton("Apply changes");
     applyBtn->setObjectName("apply");
     applyBtn->setToolTip("Apply to the selected zones only. "
                          "Unsupported devices never receive a command.");
@@ -1187,7 +1296,7 @@ int main(int argc, char** argv) {
     auto* zonesLayout = new QVBoxLayout(zonesPanel);
     zonesLayout->setContentsMargins(20, 20, 20, 20);
     zonesLayout->setSpacing(0);
-    auto* zonesTitle = new QLabel("Zones");
+    auto* zonesTitle = new QLabel("Device zones");
     zonesTitle->setObjectName("panelTitle");
     zonesLayout->addWidget(zonesTitle);
     auto* zoneRowsLayout = new QVBoxLayout;
@@ -1237,7 +1346,7 @@ int main(int argc, char** argv) {
         compatRows->addLayout(row);
         auto* line = new QFrame;
         line->setFixedHeight(1);
-        line->setStyleSheet("background:#1D2547;border:0;");
+        line->setStyleSheet("background:#2A2F5A;border:0;");
         compatRows->addWidget(line);
     };
     auto addCompatSection = [&](const QString& text) {
@@ -1338,7 +1447,7 @@ int main(int argc, char** argv) {
         settingsRows->addLayout(row);
         auto* line = new QFrame;
         line->setFixedHeight(1);
-        line->setStyleSheet("background:#1D2547;border:0;");
+        line->setStyleSheet("background:#2A2F5A;border:0;");
         settingsRows->addWidget(line);
         settingToggles.push_back({toggle, field});
         return toggle;
@@ -1418,7 +1527,7 @@ int main(int argc, char** argv) {
         aboutRows->addLayout(row);
         auto* line = new QFrame;
         line->setFixedHeight(1);
-        line->setStyleSheet("background:#1D2547;border:0;");
+        line->setStyleSheet("background:#2A2F5A;border:0;");
         aboutRows->addWidget(line);
     };
     addAboutRow("Version", "Version 0.14.0");
@@ -1499,7 +1608,7 @@ int main(int argc, char** argv) {
         QString hex = currentColor.name().toUpper();
         if (!colourHex->hasFocus()) colourHex->setText(hex);
         colourChip->setStyleSheet(
-            QString("background:%1;border:1px solid #1D2547;"
+            QString("background:%1;border:1px solid #2A2F5A;"
                     "border-radius:8px;padding:0;").arg(hex));
         for (auto* swatch : swatchButtons) {
             QString sHex = swatch->property("hex").toString();
@@ -1527,6 +1636,27 @@ int main(int argc, char** argv) {
         studioStripLabel->setText(text);
         brightnessValue->setText(QString("%1%").arg(brightness->value()));
         speedValue->setText(QString("%1%").arg(speed->value()));
+        {
+            QSignalBlocker b1(dashBrightness), b2(dashSpeed),
+                b3(dashEffectBox);
+            dashBrightness->setValue(brightness->value());
+            dashSpeed->setValue(speed->value());
+            int di = dashEffectBox->findData(
+                QString::fromStdString(currentCoreEffect()));
+            if (di >= 0) dashEffectBox->setCurrentIndex(di);
+        }
+        dashBrightnessValue->setText(
+            QString("%1%").arg(brightness->value()));
+        dashSpeedValue->setText(QString("%1%").arg(speed->value()));
+        for (auto* sw : dashSwatches) {
+            QString hex = sw->property("hex").toString();
+            bool sel = hex.compare(currentColor.name(),
+                                   Qt::CaseInsensitive) == 0;
+            sw->setStyleSheet(
+                QString("background:%1;border:2px solid %2;"
+                        "border-radius:16px;")
+                    .arg(hex, sel ? "#E7E9F4" : "transparent"));
+        }
         updateColourUI();
     };
     // ~60fps preview timer — sirf strips advance hoti hain, window
@@ -1552,8 +1682,8 @@ int main(int argc, char** argv) {
         core.settings.speed = speed->value();
         updateStripState();
         if (!masterOn) {
-            setStatus("Master lighting is off, so nothing was sent. "
-                      "Turn Master lighting back on to apply.");
+            setStatus("Lighting is paused, so nothing was sent. "
+                      "Turn Lighting enabled back on to apply.");
             refreshRows();
             return false;
         }
@@ -1699,7 +1829,7 @@ int main(int argc, char** argv) {
             }
         } else {
             setStatus(statusLine->text() +
-                      " Master lighting is off, so the remaining "
+                      " Lighting is paused, so the remaining "
                       "zones were not re-applied.");
             refreshRows();
         }
@@ -1710,7 +1840,7 @@ int main(int argc, char** argv) {
         if (on) {
             core.selectedChannels.insert(key);
             if (!masterOn) {
-                setStatus(name + " selected. Master lighting is off, "
+                setStatus(name + " selected. Lighting is paused, "
                                  "so nothing was sent yet.");
                 refreshRows();
             } else applyToSelected();
@@ -1731,7 +1861,7 @@ int main(int argc, char** argv) {
             for (const auto& key : headers)
                 core.selectedChannels.insert(key);
             if (!masterOn) {
-                setStatus("ARGB Headers selected. Master lighting is "
+                setStatus("ARGB Headers selected. Lighting is "
                           "off, so nothing was sent yet.");
                 refreshRows();
             } else applyToSelected();
@@ -1793,7 +1923,7 @@ int main(int argc, char** argv) {
                    ? "Controller reply could not be verified"
              : core.probe.mainboardLeds <= 0
                    ? "No onboard lights detected"
-             : !masterOn && moboOn ? "Lighting off (master)"
+             : !masterOn && moboOn ? "Lighting paused"
              : core.controlActive && moboOn ? "Connected · RGB ON"
                                             : "Connected"));
         cards[0].detail->setText(
@@ -1829,7 +1959,7 @@ int main(int argc, char** argv) {
             dot(headersOn > 0 && masterOn && core.controlActive) +
             (bad ? "Control stopped for safety"
              : !core.headersDetected ? "Not detected"
-             : !masterOn && headersOn > 0 ? "Lighting off (master)"
+             : !masterOn && headersOn > 0 ? "Lighting paused"
              : core.controlActive && headersOn > 0
                    ? "Connected · RGB ON"
                    : "Connected · fan or strip unknown"));
@@ -1902,6 +2032,19 @@ int main(int argc, char** argv) {
                 child->style()->polish(child);
             }
         }
+        if (dashZoneStatus.size() == 3) {
+            dashZoneStatus[0]->setText(
+                bad ? "Control stopped"
+                : !core.controllerPresent ? "Not detected"
+                : moboOn && masterOn && core.controlActive ? "Active"
+                                                            : "Detected");
+            dashZoneStatus[1]->setText(
+                bad ? "Control stopped"
+                : !core.headersDetected ? "Not detected"
+                : headersOn > 0 && masterOn && core.controlActive
+                      ? "Active" : "Detected");
+            dashZoneStatus[2]->setText("Detected only");
+        }
         // Sync list rows.
         clearLayout(syncRowsLayout);
         auto addSyncRow = [&](const QString& name, bool on,
@@ -1918,7 +2061,7 @@ int main(int argc, char** argv) {
             syncRowsLayout->addLayout(row);
             auto* line = new QFrame;
             line->setFixedHeight(1);
-            line->setStyleSheet("background:#1D2547;border:0;");
+            line->setStyleSheet("background:#2A2F5A;border:0;");
             syncRowsLayout->addWidget(line);
         };
         addSyncRow("Motherboard", moboOn && masterOn,
@@ -2060,7 +2203,7 @@ int main(int argc, char** argv) {
             zoneRowsLayout->addLayout(row);
             auto* line = new QFrame;
             line->setFixedHeight(1);
-            line->setStyleSheet("background:#1D2547;border:0;");
+            line->setStyleSheet("background:#2A2F5A;border:0;");
             zoneRowsLayout->addWidget(line);
         };
         addZoneRow("Motherboard", "#8B5CF6", "onboard", moboEnabled,
@@ -2250,7 +2393,7 @@ int main(int argc, char** argv) {
         }
         core.selectedChannels = wanted;
         if (!masterOn) {
-            setStatus(note + " Master lighting is off, so nothing "
+            setStatus(note + " Lighting is paused, so nothing "
                              "was sent.");
             refreshRows();
             return;
@@ -2455,13 +2598,13 @@ int main(int argc, char** argv) {
         if (on) {
             if (!core.selectedChannels.empty()) applyToSelected();
             else {
-                setStatus("Master lighting on. Tick a device to "
+                setStatus("Lighting enabled. Tick a device to "
                           "apply lighting.");
                 refreshRows();
             }
         } else {
             applyTimer->stop();
-            setStatus("Master lighting off. The lights stay as they "
+            setStatus("Lighting paused. The lights stay as they "
                       "are and changes will not be sent until it is "
                       "back on.");
             refreshRows();
@@ -2471,6 +2614,20 @@ int main(int argc, char** argv) {
                      [&](bool on) { setMaster(on); });
     QObject::connect(applyBtn, &QPushButton::clicked,
                      [&] { applyToSelected(); });
+    QObject::connect(dashApplyBtn, &QPushButton::clicked,
+                     [&] { applyToSelected(); });
+    QObject::connect(dashEffectBox, &QComboBox::currentIndexChanged,
+                     [&](int idx) {
+                         int target = effectBox->findData(
+                             dashEffectBox->itemData(idx));
+                         if (target >= 0 &&
+                             target != effectBox->currentIndex())
+                             effectBox->setCurrentIndex(target);
+                     });
+    QObject::connect(dashBrightness, &QSlider::valueChanged,
+                     [&](int v) { brightness->setValue(v); });
+    QObject::connect(dashSpeed, &QSlider::valueChanged,
+                     [&](int v) { speed->setValue(v); });
     QObject::connect(effectBox, &QComboBox::currentIndexChanged,
                      [&](int) {
                          coreEffectOverride.clear();
@@ -2484,7 +2641,7 @@ int main(int argc, char** argv) {
                                      currentCoreEffect())) +
                                  (core.selectedChannels.empty()
                                       ? ". Tick a device to apply it."
-                                      : ". Master lighting is off."));
+                                      : ". Lighting is paused."));
                      });
     QObject::connect(brightness, &QSlider::valueChanged,
                      [&](int) { scheduleApply(); });
@@ -2514,6 +2671,11 @@ int main(int argc, char** argv) {
     for (auto* swatch : swatchButtons)
         QObject::connect(swatch, &QPushButton::clicked, [&, swatch] {
             pickColour(QColor(swatch->property("hex").toString()),
+                       "Colour");
+        });
+    for (auto* sw : dashSwatches)
+        QObject::connect(sw, &QPushButton::clicked, [&, sw] {
+            pickColour(QColor(sw->property("hex").toString()),
                        "Colour");
         });
     QObject::connect(colourChip, &QPushButton::clicked, [&] {

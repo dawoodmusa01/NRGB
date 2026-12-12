@@ -5,7 +5,7 @@ Win32 UI, the Qt UI and the layout previews.
 
 - Background: #0A0F1F
 - Surface: #111834
-- Line: #1D2547
+- Line: #2A2F5A
 - Text: #E7E9F4
 - Muted: #8890B0
 - Accent: #8B5CF6

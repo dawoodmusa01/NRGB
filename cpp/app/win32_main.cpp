@@ -1,6 +1,6 @@
 // N/RGB - Windows app. UI written fresh from Dawood's design
 // (index.html): sidebar Home / Sync Center / Lighting Studio /
-// Compatibility / Settings / About, Dashboard with Master lighting,
+// Compatibility / Settings / About, Dashboard with Lighting enabled pill,
 // animated 36-LED live preview strip, four device cards
 // (Motherboard, ARGB Headers, RAM, Peripherals), Lighting Studio
 // with effect/colour/brightness/speed/zones/Apply. The old UI is
@@ -61,7 +61,7 @@ const char* kVersion = "Version 0.14.0";
 // Design tokens (index.html :root).
 const COLORREF BG      = RGB(10, 15, 31);    // #0A0F1F
 const COLORREF CARD    = RGB(17, 24, 52);    // #111834
-const COLORREF BORDER  = RGB(29, 37, 71);    // #1D2547
+const COLORREF BORDER  = RGB(42, 47, 90);    // #2A2F5A
 const COLORREF TEXT    = RGB(231, 233, 244); // #E7E9F4
 const COLORREF MUTED   = RGB(136, 144, 176); // #8890B0
 const COLORREF PURPLE  = RGB(139, 92, 246);  // #8B5CF6
@@ -1675,11 +1675,11 @@ void iconDev(HDC dc, int kind, int cx, int cy, COLORREF c) {
 // ---- layout rects (design coordinates) ----
 const int MX = 252, MW = 996;  // main x / width
 RECT navRect(int i) { return {14, 84 + i * 41, 206, 84 + i * 41 + 39}; }
-RECT masterRect() { return {MX + MW - 196, 32, MX + MW, 70}; }
-RECT stripRect() { return {MX, 104, MX + MW, 210}; }
+RECT masterRect() { return {MX + MW - 226, 24, MX + MW, 66}; }
+RECT stripRect() { return {MX, 92, MX + MW, 178}; }
 RECT cardRect(int i) {
     int w = (MW - 48) / 4;
-    return {MX + i * (w + 16), 234, MX + i * (w + 16) + w, 234 + 176};
+    return {MX + i * (w + 16), 192, MX + i * (w + 16) + w, 192 + 132};
 }
 RECT cardToggleRect(int i) {
     RECT c = cardRect(i);
@@ -1704,6 +1704,15 @@ RECT zoneToggleRect(int i) {
 }
 RECT checkRect() { return {MX + MW - 130, 428, MX + MW, 462}; }
 RECT resetRect() { return {MX + MW - 270, 428, MX + MW - 142, 462}; }
+// Dashboard lower panels (v0 design, same controls as Lighting Studio).
+RECT dashLeft() { return {MX, 338, MX + 543, 338 + 322}; }
+RECT dashRight() { return {MX + 559, 338, MX + MW, 338 + 322}; }
+RECT dashEffectRect() { return {MX + 110, 338 + 58, MX + 523, 338 + 100}; }
+RECT dashSwatchRect(int i) { int x = MX + 20 + i * 46; return {x, 338 + 116, x + 32, 338 + 148}; }
+RECT dashBrightRect() { return {MX + 110, 338 + 166, MX + 460, 338 + 188}; }
+RECT dashSpeedRect() { return {MX + 110, 338 + 214, MX + 460, 338 + 236}; }
+RECT dashApplyRect() { return {MX + 20, 338 + 258, MX + 523, 338 + 306}; }
+RECT dashZoneRect(int i) { RECT r = dashRight(); int y = r.top + 62 + i * 82; return {r.left + 16, y, r.right - 16, y + 72}; }
 
 // ---- device cards derived from real detection rows ----
 struct Card {
@@ -1800,19 +1809,20 @@ const Eff kEffects[] = {{"Rainbow Wave", "rainbow"}, {"Static", "static"},
                         {"Breathing", "breathing"},
                         {"Color Cycle", "spectrum-cycle"},
                         {"Comet", "chase"}, {"Strobe", "flashing"}};
-const COLORREF kPresets[] = {RGB(139,92,246), RGB(34,211,238),
-                             RGB(244,114,182), RGB(52,211,153),
-                             RGB(250,204,21), RGB(248,250,252)};
+const COLORREF kPresets[] = {RGB(239,68,68), RGB(249,115,22),
+                             RGB(250,204,21), RGB(34,197,94),
+                             RGB(34,211,238), RGB(59,130,246),
+                             RGB(139,92,246)};
 
 // LED strip: same engine as design JS (36 LEDs, glow, master dims).
 void drawStrip(HDC dc, RECT card) {
     rr(dc, card, 14, CARD, BORDER);
-    txt(dc, "Live preview", card.left + 20, card.top + 16, 12, FW_NORMAL, MUTED);
+    txt(dc, "LIVE LIGHTING PREVIEW", card.left + 20, card.top + 13, 12, FW_SEMIBOLD, TEXT);
     std::string lab = effectDisplay() + " - " +
                       std::to_string(g_brightness) + "%";
     txtR(dc, lab, {card.left, card.top + 14, card.right - 20, card.top + 36},
          12, FW_NORMAL, MUTED, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
-    int x0 = card.left + 20, y0 = card.top + 52;
+    int x0 = card.left + 20, y0 = card.top + 44;
     int w = (card.right - card.left) - 40, n = 36;
     int gap = 5, lw = (w - gap * (n - 1)) / n;
     double b = g_effectsEnabled ? g_brightness / 100.0 : 0.0;
@@ -1848,9 +1858,9 @@ void drawStrip(HDC dc, RECT card) {
         COLORREF col = RGB((int)(r * mlt), (int)(g * mlt), (int)(bl * mlt));
         int x = x0 + i * (lw + gap);
         if (mlt > 0.3)  // soft glow under bright LEDs
-            rr(dc, {x - 2, y0 - 2, x + lw + 2, y0 + 36}, 6,
+            rr(dc, {x - 2, y0 - 2, x + lw + 2, y0 + 32}, 6,
                blendC(CARD, col, 0.35), blendC(CARD, col, 0.35));
-        rr(dc, {x, y0, x + lw, y0 + 34}, 4, col, col);
+        rr(dc, {x, y0, x + lw, y0 + 30}, 4, col, col);
     }
 }
 void header(HDC dc, const char* title, const char* sub, int dy) {
@@ -1908,9 +1918,9 @@ void drawCard(HDC dc, int i, const Card& c, int dy) {
     RECT tg = cardToggleRect(i); tg.top += dy; tg.bottom += dy;
     toggle(dc, tg.left, tg.top, c.on && g_effectsEnabled, c.enabled,
            "card" + std::to_string(i));
-    txtR(dc, c.name, {r.left + 18, r.top + 78, r.right - 18, r.top + 102},
+    txtR(dc, c.name, {r.left + 18, r.top + 64, r.right - 18, r.top + 88},
          15, FW_MEDIUM, main);
-    txtR(dc, c.meta, {r.left + 18, r.top + 102, r.right - 18, r.top + 124},
+    txtR(dc, c.meta, {r.left + 18, r.top + 88, r.right - 18, r.top + 110},
          12, FW_NORMAL, sub);
     ln(dc, r.left + 18, r.bottom - 46, r.right - 18, r.bottom - 46,
        c.grey ? blendC(BORDER, BG, 0.4) : BORDER, 1);
@@ -1936,19 +1946,116 @@ void statusRow(HDC dc, int y) {
              DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     }
 }
+void sliderDraw(HDC dc, RECT r, int pct, const char* key);
 void paintHome(HDC dc, int dy) {
-    header(dc, "Dashboard",
-           "All connected lighting devices - ASUS motherboards only "
-           "for now, other motherboards coming soon", dy);
+    // Purple title bar + design subtitle; honest ASUS line stays small.
+    rr(dc, {MX, 24 + dy, MX + 5, 76 + dy}, 2, PURPLE, PURPLE);
+    txt(dc, "Dashboard", MX + 18, 22 + dy, 30, FW_BOLD, TEXT);
+    txt(dc, "Your lighting setup at a glance", MX + 18, 56 + dy, 14,
+        FW_NORMAL, MUTED);
+    txt(dc, "ASUS motherboards only for now - other motherboards coming soon",
+        MX + 470, 58 + dy, 11, FW_NORMAL, MUTED);
     RECT mp = masterRect(); mp.top += dy; mp.bottom += dy;
-    rr(dc, mp, 19, CARD, BORDER);
-    txt(dc, "Master lighting", mp.left + 16, mp.top + 10, 14, FW_NORMAL, TEXT);
-    toggle(dc, mp.right - 52, mp.top + 8, g_effectsEnabled, true, "master");
+    rr(dc, mp, 21, CARD, BORDER);
+    circ(dc, mp.left + 20, mp.top + 21, 6,
+         g_effectsEnabled ? GREEN : GREY, g_effectsEnabled ? GREEN : GREY);
+    txt(dc, g_effectsEnabled ? "Lighting enabled" : "Lighting paused",
+        mp.left + 36, mp.top + 12, 14, FW_NORMAL, TEXT);
+    toggle(dc, mp.right - 52, mp.top + 10, g_effectsEnabled, true, "master");
     RECT sr = stripRect(); sr.top += dy; sr.bottom += dy;
     drawStrip(dc, sr);
     auto cs = cards();
     for (int i = 0; i < 4; ++i) drawCard(dc, i, cs[i], dy);
-    statusRow(dc, 428 + dy);
+    // Lighting Studio panel (left) - same live controls, no mock state.
+    RECT L = dashLeft(); L.top += dy; L.bottom += dy;
+    RECT R = dashRight(); R.top += dy; R.bottom += dy;
+    rr(dc, L, 14, CARD, BORDER);
+    rr(dc, R, 14, CARD, BORDER);
+    txt(dc, "Lighting Studio", L.left + 20, L.top + 16, 20, FW_SEMIBOLD, TEXT);
+    txt(dc, "Effect", L.left + 20, L.top + 70, 14, FW_NORMAL, MUTED);
+    RECT er = dashEffectRect(); er.top += dy; er.bottom += dy;
+    double eh = hoverAmt("dashEffect", inR(g_hover, er));
+    rr(dc, er, 10, BG, blendC(BORDER, PURPLE, 0.6 * eh));
+    circ(dc, er.left + 22, er.top + 21, 9, PURPLE, PURPLE);
+    circ(dc, er.left + 22, er.top + 21, 5, RGB(34,211,238), RGB(34,211,238));
+    txtR(dc, effectDisplay(), {er.left + 42, er.top, er.right - 34, er.bottom},
+         14, FW_NORMAL, TEXT);
+    ln(dc, er.right - 22, er.top + 17, er.right - 16, er.top + 24, MUTED);
+    ln(dc, er.right - 16, er.top + 24, er.right - 10, er.top + 17, MUTED);
+    for (int i = 0; i < 7; ++i) {
+        RECT sw = dashSwatchRect(i); sw.top += dy; sw.bottom += dy;
+        bool sel = RGB(g_color.r, g_color.g, g_color.b) == kPresets[i];
+        double hov = hoverAmt("dashSw" + std::to_string(i), inR(g_hover, sw));
+        int grow = (int)std::lround(hov * 2);
+        circ(dc, (sw.left + sw.right) / 2, (sw.top + sw.bottom) / 2,
+             16 + grow, kPresets[i], sel ? TEXT : kPresets[i]);
+        if (sel) circ(dc, (sw.left + sw.right) / 2,
+                      (sw.top + sw.bottom) / 2, 19, BG, TEXT);
+    }
+    txt(dc, "Brightness", L.left + 20, L.top + 168, 14, FW_NORMAL, MUTED);
+    RECT br = dashBrightRect(); br.top += dy; br.bottom += dy;
+    sliderDraw(dc, br, g_brightness, "bright");
+    txtR(dc, std::to_string(g_brightness) + "%",
+         {L.right - 58, br.top, L.right - 20, br.bottom}, 13, FW_NORMAL, TEXT,
+         DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+    txt(dc, "Speed", L.left + 20, L.top + 216, 14, FW_NORMAL, MUTED);
+    RECT spr = dashSpeedRect(); spr.top += dy; spr.bottom += dy;
+    sliderDraw(dc, spr, g_speed, "speed");
+    txtR(dc, std::to_string(g_speed) + "%",
+         {L.right - 58, spr.top, L.right - 20, spr.bottom}, 13, FW_NORMAL, TEXT,
+         DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+    RECT ap = dashApplyRect(); ap.top += dy; ap.bottom += dy;
+    double ah = hoverAmt("dashApply", inR(g_hover, ap));
+    rr(dc, ap, 10, blendC(PURPLE, TEXT, 0.12 * ah),
+       blendC(PURPLE, TEXT, 0.12 * ah));
+    txtR(dc, "Apply changes", ap, 15, FW_SEMIBOLD, TEXT,
+         DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    // Device Zones (right): three honest rows; RAM grey, no commands.
+    txt(dc, "Device zones", R.left + 20, R.top + 16, 20, FW_SEMIBOLD, TEXT);
+    struct Zone { const char* name; const char* sub; int card; };
+    const Zone zones[] = {{"Motherboard", "RGB Zone 1", 0},
+                          {"ARGB Headers", "RGB Zone 2", 1},
+                          {"RAM", "RGB Zone 3 - detected only", 2}};
+    for (int i = 0; i < 3; ++i) {
+        RECT z = dashZoneRect(i); z.top += dy; z.bottom += dy;
+        const Card& c = cs[zones[i].card];
+        double hov = hoverAmt("dashZone" + std::to_string(i),
+                              inR(g_hover, z) && !c.grey);
+        rr(dc, z, 12, blendC(CARD, PURPLE, 0.08 * hov),
+           c.grey ? blendC(BORDER, BG, 0.45) : BORDER);
+        iconDev(dc, c.icon, z.left + 34, z.top + 36, c.grey ? GREY : PURPLE);
+        txt(dc, zones[i].name, z.left + 62, z.top + 14, 15, FW_MEDIUM,
+            c.grey ? MUTED : TEXT);
+        txt(dc, zones[i].sub, z.left + 62, z.top + 38, 12, FW_NORMAL,
+            c.grey ? blendC(MUTED, BG, 0.35) : MUTED);
+        std::string st = c.grey ? "Detected only"
+                         : c.on && g_controlActive ? "Active" : c.status;
+        circ(dc, z.right - 152, z.top + 36, 5, c.dot, c.dot);
+        txtR(dc, st, {z.right - 142, z.top + 22, z.right - 34, z.top + 50},
+             13, FW_NORMAL, c.grey ? MUTED : GREEN);
+        txt(dc, ">", z.right - 24, z.top + 24, 16, FW_NORMAL, MUTED);
+    }
+    statusRow(dc, 672 + dy);
+    // Animated effect dropdown over the dashboard panel.
+    g_dropAnim += ((g_effectOpen ? 1.0 : 0.0) - g_dropAnim) * 0.35;
+    if (g_dropAnim > 0.02) {
+        int h = (int)std::lround((6 * 40 + 8) * g_dropAnim);
+        RECT dp{er.left, er.bottom + 6, er.right, er.bottom + 6 + h};
+        rr(dc, dp, 10, CARD, BORDER);
+        for (int i = 0; i < 6; ++i) {
+            RECT it{dp.left + 4, dp.top + 4 + i * 40, dp.right - 4,
+                    dp.top + 44 + i * 40};
+            if (it.bottom > dp.bottom) break;
+            bool sel = g_effect == kEffects[i].name;
+            double hov = hoverAmt("eff" + std::to_string(i), inR(g_hover, it));
+            if (sel || hov > 0.02)
+                rr(dc, it, 8, blendC(CARD, PURPLE, sel ? 0.18 : 0.10 * hov),
+                   blendC(CARD, PURPLE, sel ? 0.18 : 0.10 * hov));
+            txtR(dc, kEffects[i].label,
+                 {it.left + 10, it.top, it.right - 10, it.bottom}, 14,
+                 sel ? FW_SEMIBOLD : FW_NORMAL, TEXT);
+        }
+    }
 }
 void sliderDraw(HDC dc, RECT r, int pct, const char* key) {
     int cy = (r.top + r.bottom) / 2;
@@ -1978,7 +2085,7 @@ void paintStudio(HDC dc, int dy) {
     ln(dc, er.right - 22, er.top + 17, er.right - 16, er.top + 24, MUTED);
     ln(dc, er.right - 16, er.top + 24, er.right - 10, er.top + 17, MUTED);
     txt(dc, "Colour", L.left + 20, L.top + 128, 12, FW_NORMAL, MUTED);
-    for (int i = 0; i < 6; ++i) {
+    for (int i = 0; i < 7; ++i) {
         RECT s = swatchRect(i); s.top += dy; s.bottom += dy;
         bool sel = RGB(g_color.r, g_color.g, g_color.b) == kPresets[i];
         double hov = hoverAmt("sw" + std::to_string(i), inR(g_hover, s));
@@ -2015,9 +2122,9 @@ void paintStudio(HDC dc, int dy) {
     double ah = hoverAmt("apply", inR(g_hover, ap));
     rr(dc, ap, 10, blendC(PURPLE, TEXT, 0.12 * ah),
        blendC(PURPLE, TEXT, 0.12 * ah));
-    txtR(dc, "Apply to selected devices", ap, 14, FW_SEMIBOLD, BG,
+    txtR(dc, "Apply changes", ap, 14, FW_SEMIBOLD, BG,
          DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-    txt(dc, "Zones", R.left + 20, R.top + 18, 15, FW_MEDIUM, TEXT);
+    txt(dc, "Device zones", R.left + 20, R.top + 18, 15, FW_MEDIUM, TEXT);
     auto cs = cards();
     for (int i = 0; i < 4; ++i) {
         int y = R.top + 62 + i * 52;
@@ -2221,7 +2328,7 @@ void toggleHeaders() {
     if (!any) {
         for (auto& h : headers) g_selectedChannels.insert(h.key);
         if (g_effectsEnabled) applyCurrent();
-        else { g_status = "ARGB headers selected. Master lighting is off, so nothing was sent."; rebuildRows(); }
+        else { g_status = "ARGB headers selected. Lighting is paused, so nothing was sent."; rebuildRows(); }
     } else {
         for (auto& h : headers) toggleChannel(h);
     }
@@ -2244,10 +2351,10 @@ void masterAction() {
     updateTrayTooltip();
     if (g_effectsEnabled) {
         if (!g_selectedChannels.empty()) applyCurrent();
-        else g_status = "Master lighting on. Tick a device to apply lighting.";
+        else g_status = "Lighting enabled. Tick a device to apply lighting.";
     } else {
         cancelPendingApply();
-        g_status = "Master lighting off. Lights stay as they are; changes will not be sent.";
+        g_status = "Lighting paused. Lights stay as they are; changes will not be sent.";
     }
     rebuildRows(); invalidate();
 }
@@ -2260,7 +2367,8 @@ void setColor(COLORREF c) {
     invalidate();
 }
 void sliderSet(int which, POINT p) {
-    RECT r = which == 1 ? brightRect() : speedRect();
+    RECT r = g_page == 0 ? (which == 1 ? dashBrightRect() : dashSpeedRect())
+                         : (which == 1 ? brightRect() : speedRect());
     int pct = (int)std::lround(100.0 * (p.x - r.left) / (r.right - r.left));
     pct = std::clamp(pct, which == 1 ? 0 : 1, 100);
     if (which == 1) g_brightness = pct; else g_speed = pct;
@@ -2284,14 +2392,25 @@ POINT designPt(HWND h, LPARAM l) {
 bool clickable(POINT p) {
     for (int i = 0; i < 6; ++i) if (inR(p, navRect(i))) return true;
     if (g_page == 0) {
-        if (inR(p, masterRect()) || inR(p, checkRect())) return true;
-        if ((halted() || safeMode()) && inR(p, resetRect())) return true;
+        RECT cr = checkRect(); cr.top = 672; cr.bottom = 706;
+        RECT rp = resetRect(); rp.top = 672; rp.bottom = 706;
+        if (inR(p, masterRect()) || inR(p, cr) || inR(p, dashEffectRect()) ||
+            inR(p, dashApplyRect()) || inR(p, dashBrightRect()) ||
+            inR(p, dashSpeedRect())) return true;
+        if ((halted() || safeMode()) && inR(p, rp)) return true;
         for (int i = 0; i < 4; ++i) if (inR(p, cardToggleRect(i))) return true;
+        for (int i = 0; i < 7; ++i) if (inR(p, dashSwatchRect(i))) return true;
+        for (int i = 0; i < 3; ++i) if (inR(p, dashZoneRect(i))) return true;
+        if (g_effectOpen) {
+            RECT er = dashEffectRect();
+            if (inR(p, {er.left, er.bottom + 6, er.right, er.bottom + 254}))
+                return true;
+        }
     } else if (g_page == 2) {
         if (inR(p, effectRect()) || inR(p, applyRect()) ||
             inR(p, customRect()) || inR(p, brightRect()) ||
             inR(p, speedRect())) return true;
-        for (int i = 0; i < 6; ++i) if (inR(p, swatchRect(i))) return true;
+        for (int i = 0; i < 7; ++i) if (inR(p, swatchRect(i))) return true;
         for (int i = 0; i < 4; ++i) if (inR(p, zoneToggleRect(i))) return true;
         if (g_effectOpen) {
             RECT er = effectRect();
@@ -2313,11 +2432,32 @@ void onClick(POINT p) {
             invalidate(); return;
         }
     if (g_page == 0) {
+        if (g_effectOpen) {
+            RECT er = dashEffectRect();
+            for (int i = 0; i < 6; ++i) {
+                RECT it{er.left + 4, er.bottom + 10 + i * 40,
+                        er.right - 4, er.bottom + 50 + i * 40};
+                if (inR(p, it)) { pickEffect(kEffects[i].name); return; }
+            }
+            g_effectOpen = false; invalidate(); return;
+        }
         if (inR(p, masterRect())) { masterAction(); return; }
         for (int i = 0; i < 4; ++i)
             if (inR(p, cardToggleRect(i))) { cardAction(i); return; }
-        if ((halted() || safeMode()) && inR(p, resetRect())) { resetControl(); return; }
-        if (inR(p, checkRect())) { checkAgain(); toast(g_status, halted() || safeMode()); return; }
+        if (inR(p, dashEffectRect())) { g_effectOpen = true; invalidate(); return; }
+        for (int i = 0; i < 7; ++i)
+            if (inR(p, dashSwatchRect(i))) { setColor(kPresets[i]); return; }
+        if (inR(p, dashBrightRect())) { g_drag = 1; sliderSet(1, p); return; }
+        if (inR(p, dashSpeedRect())) { g_drag = 2; sliderSet(2, p); return; }
+        for (int i = 0; i < 3; ++i)
+            if (inR(p, dashZoneRect(i))) { cardAction(i); return; }
+        if (inR(p, dashApplyRect())) {
+            bool ok = applyCurrent(); toast(g_status, !ok); return;
+        }
+        RECT rp = resetRect(); rp.top = 672; rp.bottom = 706;
+        if ((halted() || safeMode()) && inR(p, rp)) { resetControl(); return; }
+        RECT cr = checkRect(); cr.top = 672; cr.bottom = 706;
+        if (inR(p, cr)) { checkAgain(); toast(g_status, halted() || safeMode()); return; }
     } else if (g_page == 2) {
         if (g_effectOpen) {
             RECT er = effectRect();
@@ -2329,7 +2469,7 @@ void onClick(POINT p) {
             g_effectOpen = false; invalidate(); return;
         }
         if (inR(p, effectRect())) { g_effectOpen = true; invalidate(); return; }
-        for (int i = 0; i < 6; ++i)
+        for (int i = 0; i < 7; ++i)
             if (inR(p, swatchRect(i))) { setColor(kPresets[i]); return; }
         if (inR(p, customRect())) {
             static COLORREF custom[16] = {};

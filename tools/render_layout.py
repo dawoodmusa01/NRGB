@@ -2,12 +2,12 @@
 """N/RGB home dashboard layout render (Version 0.14.0).
 
 Exact mirror render of Dawood's design (index.html from index.zip):
-220px sidebar, Dashboard header with Master lighting pill, Live preview
+220px sidebar, Dashboard header with Lighting enabled pill, Live preview
 strip card with 36 rainbow LEDs, and the 4 device cards. This is a
 design render, not a screenshot of the running app.
 
 Design tokens (from the design's :root):
-  --bg #0A0F1F   --surface #111834   --line #1D2547
+  --bg #0A0F1F   --surface #111834   --line #2A2F5A
   --text #E7E9F4 --muted #8890B0     --accent #8B5CF6  --radius 14px
 
 Content overrides for the real app state:
@@ -32,7 +32,7 @@ OUT_FILE = "01-home-dashboard.png"
 # Exact design tokens.
 BG = (0x0A, 0x0F, 0x1F)
 SURFACE = (0x11, 0x18, 0x34)
-LINE = (0x1D, 0x25, 0x47)
+LINE = (0x2A, 0x2F, 0x5A)
 TEXT = (0xE7, 0xE9, 0xF4)
 MUTED = (0x88, 0x90, 0xB0)
 ACCENT = (0x8B, 0x5C, 0xF6)
@@ -264,25 +264,27 @@ def sidebar(c):
 
 
 def header(c, x, y, width):
-    """Dashboard title + subtitle + Master lighting pill. Returns height."""
-    c.text((x, y), "Dashboard", font(22, "SemiBold"), anchor="la")
-    c.text((x, y + 35), "All connected lighting devices", font(14),
+    """Dashboard title + subtitle + Lighting enabled pill. Returns height."""
+    c.rr([x, y, x + 5, y + 52], 2, fill=ACCENT)
+    c.text((x + 18, y), "Dashboard", font(30, "Bold"), anchor="la")
+    c.text((x + 18, y + 40), "Your lighting setup at a glance", font(14),
            fill=MUTED, anchor="la")
     # Small ASUS-only note in the subtitle area.
-    c.text((x, y + 57),
+    c.text((x + 18, y + 62),
            "ASUS motherboards only for now - other motherboards coming soon",
            font(11), fill=MUTED, anchor="la")
     height = 74
 
     # Master pill, bottom-aligned with the header block (align-items: flex-end).
-    label = "Master lighting"
+    label = "Lighting enabled"
     lf = font(14)
-    pill_w = 14 + c.tw(label, lf) + 12 + 38 + 14
+    pill_w = 14 + 18 + c.tw(label, lf) + 12 + 38 + 14
     px = x + width - pill_w
     py = y + height - 38
     c.rr([px, py, px + pill_w, py + 38], 19, fill=SURFACE,
          outline=LINE, width=S)
-    c.text((px + 14, py + 19), label, lf, anchor="lm")
+    dot(c, px + 20, py + 19)
+    c.text((px + 32, py + 19), label, lf, anchor="lm")
     toggle(c, px + pill_w - 14 - 38, py + 8, on=True)
     return height
 
@@ -292,7 +294,7 @@ def strip_card(c, x, y, width):
     height = 20 + 18 + 14 + 34 + 20
     c.rr([x, y, x + width, y + height], RADIUS, fill=SURFACE,
          outline=LINE, width=S)
-    c.text((x + 20, y + 20 + 9), "Live preview", font(12),
+    c.text((x + 20, y + 20 + 9), "LIVE LIGHTING PREVIEW", font(12),
            fill=MUTED, anchor="lm")
     c.text((x + width - 20, y + 20 + 9), "Rainbow Wave · 80%",
            font(12, mono=True), fill=MUTED, anchor="rm")
@@ -354,6 +356,71 @@ def device_card(c, x, y, width, icon, name, meta, status, detail,
     return height
 
 
+def lower_panels(c, x, y, width):
+    """Lighting Studio + Device zones, exactly as the v0 design."""
+    gap = 16
+    lw = (width - gap) * 6 / 11
+    rw = width - gap - lw
+    height = 322
+    # Left: Lighting Studio
+    c.rr([x, y, x + lw, y + height], RADIUS, fill=SURFACE,
+         outline=LINE, width=S)
+    c.text((x + 20, y + 18), "Lighting Studio", font(20, "SemiBold"))
+    c.text((x + 20, y + 72), "Effect", font(14), fill=MUTED)
+    ex = x + 110
+    c.rr([ex, y + 58, x + lw - 20, y + 100], 10, fill=BG,
+         outline=LINE, width=S)
+    c.ellipse([ex + 13, y + 70, ex + 31, y + 88], fill=ACCENT)
+    c.ellipse([ex + 17, y + 74, ex + 27, y + 84], fill=(0x22, 0xD3, 0xEE))
+    c.text((ex + 42, y + 79), "Rainbow Wave", font(14), anchor="lm")
+    c.text((x + lw - 42, y + 79), "v", font(14), fill=MUTED, anchor="mm")
+    colors = [(0xEF,0x44,0x44),(0xF9,0x73,0x16),(0xFA,0xCC,0x15),
+              (0x22,0xC5,0x5E),(0x22,0xD3,0xEE),(0x3B,0x82,0xF6),
+              (0x8B,0x5C,0xF6)]
+    for i, col in enumerate(colors):
+        cx = x + 36 + i * 46
+        c.ellipse([cx - 16, y + 116, cx + 16, y + 148], fill=col)
+    for label, pct, yy in (("Brightness", 80, y + 177),
+                           ("Speed", 55, y + 225)):
+        c.text((x + 20, yy), label, font(14), fill=MUTED, anchor="lm")
+        sx, sw = x + 110, lw - 110 - 58
+        c.rr([sx, yy - 3, sx + sw, yy + 3], 3, fill=LINE)
+        c.rr([sx, yy - 3, sx + sw * pct / 100, yy + 3], 3, fill=ACCENT)
+        kx = sx + sw * pct / 100
+        c.ellipse([kx - 9, yy - 9, kx + 9, yy + 9], fill=TEXT,
+                  outline=ACCENT, width=S)
+        c.text((x + lw - 20, yy), f"{pct}%", font(13), anchor="rm")
+    c.rr([x + 20, y + 258, x + lw - 20, y + 306], 10, fill=ACCENT)
+    c.text((x + lw / 2, y + 282), "Apply changes",
+           font(15, "SemiBold"), anchor="mm")
+    # Right: Device zones, three honest rows, RAM grey.
+    rx = x + lw + gap
+    c.rr([rx, y, rx + rw, y + height], RADIUS, fill=SURFACE,
+         outline=LINE, width=S)
+    c.text((rx + 20, y + 18), "Device zones", font(20, "SemiBold"))
+    zones = [(icon_chip, "Motherboard", "RGB Zone 1", "Active", False),
+             (icon_argb, "ARGB Headers", "RGB Zone 2", "Active", False),
+             (icon_ram, "RAM", "RGB Zone 3 - detected only",
+              "Detected only", True)]
+    for i, (icon, name, sub, status, grey) in enumerate(zones):
+        zy = y + 62 + i * 82
+        dim = 0.55 if grey else 1.0
+        def col(base, dim=dim):
+            return blend(base, BG, dim)
+        c.rr([rx + 16, zy, rx + rw - 16, zy + 72], 12,
+             fill=col(SURFACE), outline=col(LINE), width=S)
+        icon(c, rx + 50, zy + 36, 22, col(ACCENT if not grey else MUTED))
+        c.text((rx + 78, zy + 16), name, font(15, "Medium"),
+               fill=col(TEXT))
+        c.text((rx + 78, zy + 40), sub, font(12), fill=col(MUTED))
+        dot(c, rx + rw - 152, zy + 36, on=not grey, dim=dim)
+        c.text((rx + rw - 142, zy + 36), status, font(13),
+               fill=col(GREEN if not grey else MUTED), anchor="lm")
+        c.text((rx + rw - 28, zy + 36), ">", font(16),
+               fill=col(MUTED), anchor="mm")
+    return height
+
+
 def render():
     c = Canvas()
     sidebar(c)
@@ -374,9 +441,11 @@ def render():
          "Detected only", "3 devices", False, True),
     ]
     card_w = (width - 3 * 16) / 4
+    card_h = 0
     for i, (icon, name, meta, status, detail, on, disabled) in enumerate(cards):
-        device_card(c, x + i * (card_w + 16), y, card_w,
+        card_h = device_card(c, x + i * (card_w + 16), y, card_w,
                     icon, name, meta, status, detail, on, disabled)
+    lower_panels(c, x, y + card_h + 24, width)
     c.save()
 
 
