@@ -49,6 +49,7 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -1513,6 +1514,8 @@ DWORD g_pageStart = 0;              // page transition start
 std::map<std::string, double> g_knob;   // toggle knob 0..1 (animated)
 std::map<std::string, double> g_hoverA; // hover fade 0..1
 double g_dropAnim = 0;              // effect dropdown open 0..1
+bool g_animDirty = true;            // a hover/knob/slider still moving
+std::map<std::string, double> g_sliderShown;  // smoothed slider knob
 
 COLORREF blendC(COLORREF a, COLORREF b, double t) {
     t = std::clamp(t, 0.0, 1.0);
@@ -1521,12 +1524,13 @@ COLORREF blendC(COLORREF a, COLORREF b, double t) {
                ch(GetGValue(a), GetGValue(b)),
                ch(GetBValue(a), GetBValue(b)));
 }
-HFONT fontFor(int px, int weight) {
-    static std::map<std::pair<int,int>, HFONT> cache;
-    auto key = std::make_pair(px, weight);
+HFONT fontFor(int px, int weight, bool italic = false) {
+    static std::map<std::tuple<int,int,bool>, HFONT> cache;
+    auto key = std::make_tuple(px, weight, italic);
     auto it = cache.find(key);
     if (it != cache.end()) return it->second;
-    HFONT f = CreateFontA(-px, 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET,
+    HFONT f = CreateFontA(-px, 0, 0, 0, weight, italic ? TRUE : FALSE,
+                          0, 0, DEFAULT_CHARSET,
                           OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
                           CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE,
                           "Segoe UI");
@@ -1581,6 +1585,72 @@ void circ(HDC dc, int cx, int cy, int r, COLORREF fill, COLORREF lineC) {
     Ellipse(dc, cx - r, cy - r, cx + r, cy + r);
     SelectObject(dc, ob); SelectObject(dc, op);
 }
+void ring(HDC dc, int cx, int cy, int r, COLORREF c, int w = 2) {
+    HPEN pen = CreatePen(PS_SOLID, w, c);
+    HGDIOBJ op = SelectObject(dc, pen);
+    HGDIOBJ ob = SelectObject(dc, GetStockObject(NULL_BRUSH));
+    Ellipse(dc, cx - r, cy - r, cx + r, cy + r);
+    SelectObject(dc, ob); SelectObject(dc, op); DeleteObject(pen);
+}
+// Horizontal gradient clipped to a rounded rectangle (nav, Apply,
+// accent bars, slider fill). No GDI+ needed, no flicker: drawn into
+// the same double-buffered memory DC as everything else.
+void gradR(HDC dc, RECT r, int rad, COLORREF c1, COLORREF c2) {
+    HRGN clip = CreateRoundRectRgn(r.left, r.top, r.right + 1,
+                                   r.bottom + 1, rad * 2, rad * 2);
+    SelectClipRgn(dc, clip);
+    int w = std::max(1, (int)(r.right - r.left));
+    for (int x = r.left; x < r.right; ++x)
+        fillR(dc, {x, r.top, x + 1, r.bottom},
+              blendC(c1, c2, (double)(x - r.left) / w));
+    SelectClipRgn(dc, nullptr);
+    DeleteObject(clip);
+}
+// Status dot with a soft pulse halo (only green/active dots pulse;
+// the timer only runs frames while something actually animates).
+void pulseDot(HDC dc, int cx, int cy, COLORREF c, bool pulse) {
+    if (pulse) {
+        double a = 0.5 + 0.5 * std::sin(g_animT * 3.0);
+        int r = 6 + (int)std::lround(a * 3);
+        circ(dc, cx, cy, r, blendC(CARD, c, 0.10 + 0.12 * a),
+             blendC(CARD, c, 0.10 + 0.12 * a));
+    }
+    circ(dc, cx, cy, 4, c, c);
+}
+// Purple sine-wave ribbon layer (sidebar bottom, v0 design).
+void waveLayer(HDC dc, RECT r) {
+    rr(dc, r, 12, RGB(13, 10, 36), BORDER);
+    HRGN clip = CreateRoundRectRgn(r.left, r.top, r.right + 1,
+                                   r.bottom + 1, 24, 24);
+    SelectClipRgn(dc, clip);
+    int mid = (r.top + r.bottom) / 2;
+    for (int k = 0; k < 14; ++k) {
+        double off = (k - 7) * 1.6;
+        double amp = 22 + 6 * std::sin(k * 0.7);
+        double bright = 0.35 + 0.65 * std::sin(3.14159265 * k / 13);
+        COLORREF c = blendC(RGB(13, 10, 36), RGB(192, 132, 252), bright);
+        POINT pts[61];
+        for (int i = 0; i <= 60; ++i) {
+            double x = r.left + (r.right - r.left) * i / 60.0;
+            double y = mid + off +
+                amp * std::sin(i / 60.0 * 3.14159265 * 2.2 + k * 0.35);
+            pts[i] = {(LONG)std::lround(x), (LONG)std::lround(y)};
+        }
+        HPEN pen = CreatePen(PS_SOLID, 2, c);
+        HGDIOBJ op = SelectObject(dc, pen);
+        Polyline(dc, pts, 61);
+        SelectObject(dc, op); DeleteObject(pen);
+    }
+    SelectClipRgn(dc, nullptr);
+    DeleteObject(clip);
+    // Re-stroke border without hiding the waves: transparent fill.
+    SetDCBrushColor(dc, RGB(13, 10, 36));
+    HPEN pen = CreatePen(PS_SOLID, 1, BORDER);
+    HGDIOBJ op = SelectObject(dc, pen);
+    HGDIOBJ ob = SelectObject(dc, GetStockObject(NULL_BRUSH));
+    RoundRect(dc, r.left, r.top, r.right, r.bottom, 24, 24);
+    SelectObject(dc, ob); SelectObject(dc, op); DeleteObject(pen);
+}
 bool inR(POINT p, RECT r) {
     return p.x >= r.left && p.x < r.right && p.y >= r.top && p.y < r.bottom;
 }
@@ -1588,6 +1658,7 @@ double hoverAmt(const std::string& key, bool hot) {
     double& v = g_hoverA[key];
     v += ((hot ? 1.0 : 0.0) - v) * 0.25;
     if (std::fabs(v - (hot ? 1 : 0)) < 0.01) v = hot ? 1 : 0;
+    else g_animDirty = true;
     return v;
 }
 // Animated toggle, design size 38x22, knob slides 200ms-style.
@@ -1598,6 +1669,7 @@ void toggle(HDC dc, int x, int y, bool on, bool enabled,
     if (g_knob.find(key) == g_knob.end()) k = target;
     k += (target - k) * 0.30;
     if (std::fabs(k - target) < 0.01) k = target;
+    else g_animDirty = true;
     COLORREF track = blendC(BORDER, PURPLE, k);
     if (!enabled) track = blendC(track, BG, 0.45);
     rr(dc, {x, y, x + 38, y + 22}, 11, track, track);
@@ -1672,14 +1744,62 @@ void iconDev(HDC dc, int kind, int cx, int cy, COLORREF c) {
         ln(dc, cx - 5, cy + 3, cx + 5, cy + 3, c); break;
     }
 }
+// Small purple line icons: 0 wand, 1 layers, 2 sun, 3 gauge,
+// 4 pulse, 5 fan (Lighting Studio / Device Zones / strip label).
+void iconSmall(HDC dc, int kind, int cx, int cy, COLORREF c) {
+    switch (kind) {
+    case 0:
+        ln(dc, cx - 6, cy + 6, cx + 4, cy - 4, c);
+        ln(dc, cx + 5, cy - 8, cx + 9, cy - 8, c);
+        ln(dc, cx + 7, cy - 10, cx + 7, cy - 6, c);
+        ln(dc, cx + 8, cy - 2, cx + 11, cy - 2, c);
+        ln(dc, cx + 1, cy - 9, cx + 4, cy - 9, c); break;
+    case 1:
+        for (int dy : {-5, 0, 5}) {
+            ln(dc, cx - 8, cy + dy, cx, cy + dy - 4, c);
+            ln(dc, cx, cy + dy - 4, cx + 8, cy + dy, c);
+            ln(dc, cx + 8, cy + dy, cx, cy + dy + 4, c);
+            ln(dc, cx, cy + dy + 4, cx - 8, cy + dy, c);
+        } break;
+    case 2:
+        ring(dc, cx, cy, 4, c);
+        for (int i = 0; i < 8; ++i) {
+            double a = i * 3.14159265 / 4;
+            ln(dc, cx + (int)(6 * std::cos(a)), cy + (int)(6 * std::sin(a)),
+               cx + (int)(9 * std::cos(a)), cy + (int)(9 * std::sin(a)), c);
+        } break;
+    case 3: {
+        HPEN pen = CreatePen(PS_SOLID, 2, c);
+        HGDIOBJ op = SelectObject(dc, pen);
+        HGDIOBJ ob = SelectObject(dc, GetStockObject(NULL_BRUSH));
+        Arc(dc, cx - 8, cy - 8, cx + 8, cy + 8, cx + 8, cy, cx - 8, cy);
+        SelectObject(dc, ob); SelectObject(dc, op); DeleteObject(pen);
+        ln(dc, cx, cy, cx + 5, cy - 5, c);
+        circ(dc, cx, cy, 2, c, c); break; }
+    case 4:
+        ln(dc, cx - 9, cy, cx - 4, cy, c);
+        ln(dc, cx - 4, cy, cx - 1, cy - 6, c);
+        ln(dc, cx - 1, cy - 6, cx + 3, cy + 6, c);
+        ln(dc, cx + 3, cy + 6, cx + 6, cy, c);
+        ln(dc, cx + 6, cy, cx + 9, cy, c); break;
+    default:
+        ring(dc, cx, cy, 2, c);
+        for (int i = 0; i < 4; ++i) {
+            double a = i * 3.14159265 / 2 + 0.5;
+            ln(dc, cx + (int)(3 * std::cos(a)), cy + (int)(3 * std::sin(a)),
+               cx + (int)(8 * std::cos(a + 0.7)),
+               cy + (int)(8 * std::sin(a + 0.7)), c);
+        } break;
+    }
+}
 // ---- layout rects (design coordinates) ----
 const int MX = 252, MW = 996;  // main x / width
-RECT navRect(int i) { return {14, 84 + i * 41, 206, 84 + i * 41 + 39}; }
+RECT navRect(int i) { return {14, 96 + i * 48, 206, 96 + i * 48 + 44}; }
 RECT masterRect() { return {MX + MW - 226, 24, MX + MW, 66}; }
-RECT stripRect() { return {MX, 92, MX + MW, 178}; }
+RECT stripRect() { return {MX, 92, MX + MW, 190}; }
 RECT cardRect(int i) {
     int w = (MW - 48) / 4;
-    return {MX + i * (w + 16), 192, MX + i * (w + 16) + w, 192 + 132};
+    return {MX + i * (w + 16), 204, MX + i * (w + 16) + w, 204 + 128};
 }
 RECT cardToggleRect(int i) {
     RECT c = cardRect(i);
@@ -1705,13 +1825,13 @@ RECT zoneToggleRect(int i) {
 RECT checkRect() { return {MX + MW - 130, 428, MX + MW, 462}; }
 RECT resetRect() { return {MX + MW - 270, 428, MX + MW - 142, 462}; }
 // Dashboard lower panels (v0 design, same controls as Lighting Studio).
-RECT dashLeft() { return {MX, 338, MX + 543, 338 + 322}; }
-RECT dashRight() { return {MX + 559, 338, MX + MW, 338 + 322}; }
-RECT dashEffectRect() { return {MX + 110, 338 + 58, MX + 523, 338 + 100}; }
-RECT dashSwatchRect(int i) { int x = MX + 20 + i * 46; return {x, 338 + 116, x + 32, 338 + 148}; }
-RECT dashBrightRect() { return {MX + 110, 338 + 166, MX + 460, 338 + 188}; }
-RECT dashSpeedRect() { return {MX + 110, 338 + 214, MX + 460, 338 + 236}; }
-RECT dashApplyRect() { return {MX + 20, 338 + 258, MX + 523, 338 + 306}; }
+RECT dashLeft() { return {MX, 346, MX + 543, 346 + 314}; }
+RECT dashRight() { return {MX + 559, 346, MX + MW, 346 + 314}; }
+RECT dashEffectRect() { return {MX + 20, 346 + 72, MX + 523, 346 + 112}; }
+RECT dashSwatchRect(int i) { int x = MX + 20 + i * 42; return {x, 346 + 142, x + 28, 346 + 170}; }
+RECT dashBrightRect() { return {MX + 20, 346 + 196, MX + 523, 346 + 214}; }
+RECT dashSpeedRect() { return {MX + 20, 346 + 240, MX + 523, 346 + 258}; }
+RECT dashApplyRect() { return {MX + 20, 346 + 270, MX + 523, 346 + 302}; }
 RECT dashZoneRect(int i) { RECT r = dashRight(); int y = r.top + 62 + i * 82; return {r.left + 16, y, r.right - 16, y + 72}; }
 
 // ---- device cards derived from real detection rows ----
@@ -1739,8 +1859,8 @@ std::vector<Card> cards() {
     m.enabled = mobo && mobo->toggleEnabled;
     m.grey = !m.enabled;
     m.status = halted() || safeMode() ? "Control stopped"
-               : m.on && g_controlActive ? "Connected"
-               : g_probeOk ? "Partially supported"
+               : m.on && g_controlActive ? "Synced"
+               : g_probeOk ? "Supported"
                            : "Not verified";
     m.detail = g_probeOk
         ? std::to_string(std::max(0, g_probe.mainboardLeds)) + " onboard LEDs"
@@ -1751,7 +1871,7 @@ std::vector<Card> cards() {
     a.name = "ARGB Headers"; a.icon = 1; a.chip = RGB(34, 211, 238);
     a.meta = headers.empty()
         ? "No headers detected"
-        : std::to_string(headers.size()) + " x 5V 3-pin";
+        : std::to_string(headers.size()) + " headers - 5V 3-pin";
     a.enabled = !headers.empty() && headers[0]->toggleEnabled;
     a.grey = !a.enabled;
     int sel = 0, leds = 0;
@@ -1761,8 +1881,8 @@ std::vector<Card> cards() {
     }
     a.on = sel > 0;
     a.status = halted() || safeMode() ? "Control stopped"
-               : a.on && g_controlActive ? "Connected"
-               : headers.empty() ? "Not detected" : "Fan or strip unknown";
+               : a.on && g_controlActive ? "Synced"
+               : headers.empty() ? "Not detected" : "Supported";
     a.detail = headers.empty() ? "-" : std::to_string(leds) + " LEDs set";
     a.dot = a.grey ? GREY : (a.on && g_controlActive ? GREEN : AMBER);
 
@@ -1790,7 +1910,7 @@ std::vector<Card> cards() {
         std::string names;
         for (auto* x : pers) { if (!names.empty()) names += " - "; names += x->name; }
         p.meta = names;
-        p.status = "Detected only";
+        p.status = "Not supported";
         p.detail = std::to_string(pers.size()) +
                    (pers.size() == 1 ? " device" : " devices");
     }
@@ -1814,28 +1934,30 @@ const COLORREF kPresets[] = {RGB(239,68,68), RGB(249,115,22),
                              RGB(34,211,238), RGB(59,130,246),
                              RGB(139,92,246)};
 
-// LED strip: same engine as design JS (36 LEDs, glow, master dims).
+// LED strip: 36 small rounded squares with glow + reflection below,
+// same effect engine as before. Preview only, nothing is sent.
 void drawStrip(HDC dc, RECT card) {
     rr(dc, card, 14, CARD, BORDER);
-    txt(dc, "LIVE LIGHTING PREVIEW", card.left + 20, card.top + 13, 12, FW_SEMIBOLD, TEXT);
-    std::string lab = effectDisplay() + " - " +
-                      std::to_string(g_brightness) + "%";
-    txtR(dc, lab, {card.left, card.top + 14, card.right - 20, card.top + 36},
+    iconSmall(dc, 4, card.left + 30, card.top + 26, PURPLE);
+    txt(dc, "L I V E   L I G H T I N G   P R E V I E W",
+        card.left + 44, card.top + 19, 11, FW_SEMIBOLD, MUTED);
+    txtR(dc, effectDisplay(),
+         {card.left, card.top + 14, card.right - 24, card.top + 38},
          12, FW_NORMAL, MUTED, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
-    int x0 = card.left + 20, y0 = card.top + 44;
-    int w = (card.right - card.left) - 40, n = 36;
-    int gap = 5, lw = (w - gap * (n - 1)) / n;
+    int x0 = card.left + 24, y0 = card.top + 52;
+    int w = (card.right - card.left) - 48, n = 36;
+    int led = 18;
+    double step = (double)(w - led) / (n - 1);
     double b = g_effectsEnabled ? g_brightness / 100.0 : 0.0;
     double t = g_animT;
     for (int i = 0; i < n; ++i) {
-        double r = GetRValue(RGB(g_color.r, g_color.g, g_color.b));
-        double g = g_color.g, bl = g_color.b, k = 1;
+        double r = g_color.r, g = g_color.g, bl = g_color.b, k = 1;
         auto hsl = [&](double h) {
             h = std::fmod(h, 360.0); if (h < 0) h += 360;
-            double s = 0.85, l = 0.58;
-            double c = (1 - std::fabs(2 * l - 1)) * s;
+            double sat = 0.85, li = 0.58;
+            double c = (1 - std::fabs(2 * li - 1)) * sat;
             double x = c * (1 - std::fabs(std::fmod(h / 60, 2) - 1));
-            double m = l - c / 2, rr2 = 0, gg = 0, bb = 0;
+            double m = li - c / 2, rr2 = 0, gg = 0, bb = 0;
             if (h < 60) { rr2 = c; gg = x; } else if (h < 120) { rr2 = x; gg = c; }
             else if (h < 180) { gg = c; bb = x; } else if (h < 240) { gg = x; bb = c; }
             else if (h < 300) { rr2 = x; bb = c; } else { rr2 = c; bb = x; }
@@ -1843,7 +1965,7 @@ void drawStrip(HDC dc, RECT card) {
         };
         if (g_effect == "rainbow" || g_effect == "wave" ||
             g_effect == "chase-rainbow" || g_effect == "spectrum-chase")
-            hsl(i * 10 + t * 60);
+            hsl(i * 10 + 110 + t * 60);
         else if (g_effect == "spectrum-cycle") hsl(t * 40);
         else if (g_effect == "breathing" || g_effect == "spectrum-breathing")
             k = 0.15 + 0.85 * (0.5 + 0.5 * std::sin(t * 2));
@@ -1856,11 +1978,14 @@ void drawStrip(HDC dc, RECT card) {
         else if (g_effect == "off") k = 0;
         double mlt = b * k;
         COLORREF col = RGB((int)(r * mlt), (int)(g * mlt), (int)(bl * mlt));
-        int x = x0 + i * (lw + gap);
-        if (mlt > 0.3)  // soft glow under bright LEDs
-            rr(dc, {x - 2, y0 - 2, x + lw + 2, y0 + 32}, 6,
-               blendC(CARD, col, 0.35), blendC(CARD, col, 0.35));
-        rr(dc, {x, y0, x + lw, y0 + 30}, 4, col, col);
+        int x = x0 + (int)std::lround(i * step);
+        if (mlt > 0.05) {  // glow + soft reflection under the LED
+            COLORREF glow = blendC(CARD, col, 0.45);
+            rr(dc, {x - 3, y0 - 3, x + led + 3, y0 + led + 3}, 6, glow, glow);
+            COLORREF refl = blendC(CARD, col, 0.25);
+            rr(dc, {x, y0 + led + 5, x + led, y0 + led + 12}, 4, refl, refl);
+        }
+        rr(dc, {x, y0, x + led, y0 + led}, 5, col, col);
     }
 }
 void header(HDC dc, const char* title, const char* sub, int dy) {
@@ -1870,12 +1995,23 @@ void header(HDC dc, const char* title, const char* sub, int dy) {
 void drawSidebar(HDC dc) {
     fillR(dc, {0, 0, 220, DH}, BG);
     ln(dc, 220, 0, 220, DH, BORDER, 1);
-    rr(dc, {24, 24, 52, 52}, 8, PURPLE, PURPLE);
-    txt(dc, "N", 32, 28, 15, FW_BOLD, BG);
-    txt(dc, "N", 62, 27, 16, FW_BOLD, TEXT);
-    int w = txtW(dc, "N", 16, FW_BOLD);
-    txt(dc, "/", 62 + w, 27, 16, FW_BOLD, PURPLE);
-    txt(dc, "RGB", 62 + w + txtW(dc, "/", 16, FW_BOLD), 27, 16, FW_BOLD, TEXT);
+    // Big italic logo: N purple, / muted, RGB white. No purple box.
+    SelectObject(dc, fontFor(30, FW_BOLD, true));
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, RGB(192, 132, 252));
+    TextOutA(dc, 24, 16, "N", 1);
+    int x = 24 + txtW(dc, "N", 30, FW_BOLD);
+    // txtW uses the upright font; italic N is a touch wider.
+    SelectObject(dc, fontFor(30, FW_BOLD, true));
+    SIZE sz{}; GetTextExtentPoint32A(dc, "N", 1, &sz);
+    x = 24 + sz.cx;
+    SetTextColor(dc, MUTED);
+    TextOutA(dc, x, 16, "/", 1);
+    GetTextExtentPoint32A(dc, "/", 1, &sz);
+    x += sz.cx;
+    SetTextColor(dc, TEXT);
+    TextOutA(dc, x, 16, "RGB", 3);
+    txt(dc, "Unified lighting control", 25, 56, 11, FW_NORMAL, MUTED);
     static const char* names[] = {"Home", "Sync Center", "Lighting Studio",
                                   "Compatibility", "Settings", "About"};
     for (int i = 0; i < 6; ++i) {
@@ -1883,52 +2019,68 @@ void drawSidebar(HDC dc) {
         bool active = g_page == i;
         double hov = hoverAmt("nav" + std::to_string(i),
                               inR(g_hover, r) && !active);
-        COLORREF bg = active ? blendC(BG, PURPLE, 0.16)
-                             : blendC(BG, TEXT, 0.04 * hov);
-        if (active || hov > 0.02) rr(dc, r, 10, bg, bg);
-        iconNav(dc, i, 35, r.top + 19, active ? PURPLE : MUTED);
-        txt(dc, names[i], 56, r.top + 10, 14,
+        if (active)
+            gradR(dc, r, 10, RGB(124, 58, 237), RGB(168, 85, 247));
+        else if (hov > 0.02) {
+            COLORREF bg = blendC(BG, TEXT, 0.04 * hov);
+            rr(dc, r, 10, bg, bg);
+        }
+        iconNav(dc, i, 35, r.top + 22, active ? TEXT : MUTED);
+        txt(dc, names[i], 56, r.top + 14, 14,
             active ? FW_SEMIBOLD : FW_NORMAL, active ? TEXT : MUTED);
     }
-    RECT foot{14, DH - 88, 206, DH - 24};
+    // Bottom layer: purple wave graphic + honest sync status box.
+    waveLayer(dc, {14, DH - 248, 206, DH - 152});
+    RECT foot{14, DH - 140, 206, DH - 24};
     rr(dc, foot, 12, BG, BORDER);
-    circ(dc, 30, DH - 66, 4, halted() || safeMode() ? REDC : GREEN,
-         halted() || safeMode() ? REDC : GREEN);
-    txt(dc, halted() || safeMode() ? "Control stopped" : "Service running",
-        42, DH - 76, 12, FW_MEDIUM, TEXT);
-    int devs = (int)g_rows.size();
-    txt(dc, "v0.14.0 - " + std::to_string(devs) +
-                (devs == 1 ? " device" : " devices"),
-        26, DH - 54, 12, FW_NORMAL, MUTED);
+    auto cs = cards();
+    int supported = 0, selected = 0;
+    for (const auto& c : cs)
+        if (c.enabled) { supported++; if (c.on) selected++; }
+    txt(dc, "Sync status", 26, foot.top + 14, 11, FW_NORMAL, MUTED);
+    std::string line = halted() || safeMode()
+        ? "Control stopped"
+        : std::to_string(selected) + " of " + std::to_string(supported) +
+              " supported selected";
+    txt(dc, line, 26, foot.top + 36, 13, FW_SEMIBOLD,
+        halted() || safeMode() ? REDC : TEXT);
+    txt(dc, "RAM + peripherals: detected only", 26, foot.top + 60, 10,
+        FW_NORMAL, MUTED);
+    txt(dc, "v0.14.0 - test build", 26, foot.top + 82, 11, FW_NORMAL,
+        MUTED);
 }
 void drawCard(HDC dc, int i, const Card& c, int dy) {
     RECT r = cardRect(i); r.top += dy; r.bottom += dy;
     double hov = hoverAmt("card" + std::to_string(i),
                           inR(g_hover, cardRect(i)) && !c.grey);
+    int lift = (int)std::lround(hov * 2);  // gentle hover lift
+    r.top -= lift; r.bottom -= lift;
     COLORREF fill = c.grey ? blendC(CARD, BG, 0.45) : CARD;
     COLORREF lineC = blendC(BORDER, PURPLE, 0.55 * hov);
     if (c.grey) lineC = blendC(BORDER, BG, 0.4);
     rr(dc, r, 14, fill, lineC);
+    if (!c.grey)  // purple accent bar on the left edge
+        gradR(dc, {r.left, r.top + 14, r.left + 4, r.bottom - 14}, 2,
+              PURPLE, RGB(192, 132, 252));
     COLORREF main = c.grey ? MUTED : TEXT;
     COLORREF sub = c.grey ? blendC(MUTED, BG, 0.35) : MUTED;
-    rr(dc, {r.left + 18, r.top + 18, r.left + 54, r.top + 54}, 10,
-       fill, c.grey ? blendC(BORDER, BG, 0.4) : BORDER);
-    iconDev(dc, c.icon, r.left + 36, r.top + 36,
-            c.grey ? GREY : PURPLE);
-    RECT tg = cardToggleRect(i); tg.top += dy; tg.bottom += dy;
+    // Plain purple line icon top-left (no box), toggle top-right.
+    iconDev(dc, c.icon, r.left + 32, r.top + 32, c.grey ? GREY : PURPLE);
+    RECT tg = cardToggleRect(i); tg.top += dy - lift; tg.bottom += dy - lift;
     toggle(dc, tg.left, tg.top, c.on && g_effectsEnabled, c.enabled,
            "card" + std::to_string(i));
-    txtR(dc, c.name, {r.left + 18, r.top + 64, r.right - 18, r.top + 88},
-         15, FW_MEDIUM, main);
-    txtR(dc, c.meta, {r.left + 18, r.top + 88, r.right - 18, r.top + 110},
+    txtR(dc, c.name, {r.left + 18, r.top + 56, r.right - 18, r.top + 80},
+         15, FW_SEMIBOLD, main);
+    txtR(dc, c.meta, {r.left + 18, r.top + 80, r.right - 18, r.top + 102},
          12, FW_NORMAL, sub);
-    ln(dc, r.left + 18, r.bottom - 46, r.right - 18, r.bottom - 46,
-       c.grey ? blendC(BORDER, BG, 0.4) : BORDER, 1);
-    circ(dc, r.left + 22, r.bottom - 27, 4, c.dot, c.dot);
-    txtR(dc, c.status, {r.left + 34, r.bottom - 40, r.right - 90, r.bottom - 14},
-         12, FW_NORMAL, sub);
-    txtR(dc, c.detail, {r.left + 18, r.bottom - 40, r.right - 18, r.bottom - 14},
-         12, FW_NORMAL, sub, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+    pulseDot(dc, r.left + 22, r.bottom - 24, c.dot,
+             c.dot == GREEN && g_controlActive);
+    txtR(dc, c.status, {r.left + 34, r.bottom - 38, r.right - 36,
+                        r.bottom - 10}, 12, FW_NORMAL, sub);
+    ln(dc, r.right - 24, r.bottom - 29, r.right - 18, r.bottom - 24,
+       sub, 2);
+    ln(dc, r.right - 18, r.bottom - 24, r.right - 24, r.bottom - 19,
+       sub, 2);
 }
 void statusRow(HDC dc, int y) {
     txtR(dc, g_status, {MX, y, MX + MW - 290, y + 36}, 12, FW_NORMAL, MUTED,
@@ -1947,18 +2099,19 @@ void statusRow(HDC dc, int y) {
     }
 }
 void sliderDraw(HDC dc, RECT r, int pct, const char* key);
+
 void paintHome(HDC dc, int dy) {
-    // Purple title bar + design subtitle; honest ASUS line stays small.
+    // Purple title bar + v0 subtitle; honest ASUS line stays small.
     rr(dc, {MX, 24 + dy, MX + 5, 76 + dy}, 2, PURPLE, PURPLE);
     txt(dc, "Dashboard", MX + 18, 22 + dy, 30, FW_BOLD, TEXT);
-    txt(dc, "Your lighting setup at a glance", MX + 18, 56 + dy, 14,
-        FW_NORMAL, MUTED);
+    txt(dc, "Overview of every connected lighting device.", MX + 18,
+        54 + dy, 14, FW_NORMAL, MUTED);
     txt(dc, "ASUS motherboards only for now - other motherboards coming soon",
-        MX + 470, 58 + dy, 11, FW_NORMAL, MUTED);
+        MX + 470, 58 + dy, 11, FW_NORMAL, blendC(MUTED, BG, 0.25));
     RECT mp = masterRect(); mp.top += dy; mp.bottom += dy;
     rr(dc, mp, 21, CARD, BORDER);
-    circ(dc, mp.left + 20, mp.top + 21, 6,
-         g_effectsEnabled ? GREEN : GREY, g_effectsEnabled ? GREEN : GREY);
+    pulseDot(dc, mp.left + 20, mp.top + 21,
+             g_effectsEnabled ? GREEN : GREY, g_effectsEnabled);
     txt(dc, g_effectsEnabled ? "Lighting enabled" : "Lighting paused",
         mp.left + 36, mp.top + 12, 14, FW_NORMAL, TEXT);
     toggle(dc, mp.right - 52, mp.top + 10, g_effectsEnabled, true, "master");
@@ -1971,77 +2124,113 @@ void paintHome(HDC dc, int dy) {
     RECT R = dashRight(); R.top += dy; R.bottom += dy;
     rr(dc, L, 14, CARD, BORDER);
     rr(dc, R, 14, CARD, BORDER);
-    txt(dc, "Lighting Studio", L.left + 20, L.top + 16, 20, FW_SEMIBOLD, TEXT);
-    txt(dc, "Effect", L.left + 20, L.top + 70, 14, FW_NORMAL, MUTED);
+    iconSmall(dc, 0, L.left + 30, L.top + 28, PURPLE);
+    txt(dc, "Lighting Studio", L.left + 46, L.top + 17, 17, FW_SEMIBOLD,
+        TEXT);
+    txt(dc, "Effect", L.left + 20, L.top + 50, 13, FW_MEDIUM, TEXT);
     RECT er = dashEffectRect(); er.top += dy; er.bottom += dy;
     double eh = hoverAmt("dashEffect", inR(g_hover, er));
     rr(dc, er, 10, BG, blendC(BORDER, PURPLE, 0.6 * eh));
-    circ(dc, er.left + 22, er.top + 21, 9, PURPLE, PURPLE);
-    circ(dc, er.left + 22, er.top + 21, 5, RGB(34,211,238), RGB(34,211,238));
-    txtR(dc, effectDisplay(), {er.left + 42, er.top, er.right - 34, er.bottom},
-         14, FW_NORMAL, TEXT);
-    ln(dc, er.right - 22, er.top + 17, er.right - 16, er.top + 24, MUTED);
-    ln(dc, er.right - 16, er.top + 24, er.right - 10, er.top + 17, MUTED);
+    for (int i = 0; i < 6; ++i) {  // rainbow dot
+        double a = i * 3.14159265 / 3;
+        static const COLORREF dots[] = {RGB(239,68,68), RGB(250,204,21),
+            RGB(34,197,94), RGB(34,211,238), RGB(59,130,246),
+            RGB(139,92,246)};
+        int dx = er.left + 22 + (int)std::lround(6 * std::cos(a));
+        int dyy = er.top + 20 + (int)std::lround(6 * std::sin(a));
+        circ(dc, dx, dyy, 5, dots[i], dots[i]);
+    }
+    txtR(dc, effectDisplay(), {er.left + 44, er.top, er.right - 34,
+                               er.bottom}, 14, FW_NORMAL, TEXT);
+    ln(dc, er.right - 24, er.top + 16, er.right - 18, er.top + 22, MUTED);
+    ln(dc, er.right - 18, er.top + 22, er.right - 12, er.top + 16, MUTED);
+    txt(dc, "Colour", L.left + 20, L.top + 122, 13, FW_MEDIUM, TEXT);
+    txtR(dc, "Used by Static and Breathing",
+         {L.left, L.top + 118, L.right - 20, L.top + 140}, 11, FW_NORMAL,
+         MUTED, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
     for (int i = 0; i < 7; ++i) {
         RECT sw = dashSwatchRect(i); sw.top += dy; sw.bottom += dy;
         bool sel = RGB(g_color.r, g_color.g, g_color.b) == kPresets[i];
         double hov = hoverAmt("dashSw" + std::to_string(i), inR(g_hover, sw));
-        int grow = (int)std::lround(hov * 2);
-        circ(dc, (sw.left + sw.right) / 2, (sw.top + sw.bottom) / 2,
-             16 + grow, kPresets[i], sel ? TEXT : kPresets[i]);
-        if (sel) circ(dc, (sw.left + sw.right) / 2,
-                      (sw.top + sw.bottom) / 2, 19, BG, TEXT);
+        int cx = (sw.left + sw.right) / 2, cy = (sw.top + sw.bottom) / 2;
+        int rad = 14 + (int)std::lround(hov * 2);
+        circ(dc, cx, cy, rad, kPresets[i], kPresets[i]);
+        if (sel) ring(dc, cx, cy, rad + 3, TEXT, 2);
     }
-    txt(dc, "Brightness", L.left + 20, L.top + 168, 14, FW_NORMAL, MUTED);
+    iconSmall(dc, 2, L.left + 28, L.top + 186, PURPLE);
+    txt(dc, "Brightness", L.left + 42, L.top + 178, 13, FW_NORMAL, TEXT);
+    txtR(dc, std::to_string(g_brightness) + "%",
+         {L.right - 70, L.top + 174, L.right - 20, L.top + 198}, 12,
+         FW_NORMAL, MUTED, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
     RECT br = dashBrightRect(); br.top += dy; br.bottom += dy;
     sliderDraw(dc, br, g_brightness, "bright");
-    txtR(dc, std::to_string(g_brightness) + "%",
-         {L.right - 58, br.top, L.right - 20, br.bottom}, 13, FW_NORMAL, TEXT,
-         DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
-    txt(dc, "Speed", L.left + 20, L.top + 216, 14, FW_NORMAL, MUTED);
+    iconSmall(dc, 3, L.left + 28, L.top + 230, PURPLE);
+    txt(dc, "Speed", L.left + 42, L.top + 222, 13, FW_NORMAL, TEXT);
+    txtR(dc, std::to_string(g_speed) + "%",
+         {L.right - 70, L.top + 218, L.right - 20, L.top + 242}, 12,
+         FW_NORMAL, MUTED, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
     RECT spr = dashSpeedRect(); spr.top += dy; spr.bottom += dy;
     sliderDraw(dc, spr, g_speed, "speed");
-    txtR(dc, std::to_string(g_speed) + "%",
-         {L.right - 58, spr.top, L.right - 20, spr.bottom}, 13, FW_NORMAL, TEXT,
-         DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
     RECT ap = dashApplyRect(); ap.top += dy; ap.bottom += dy;
     double ah = hoverAmt("dashApply", inR(g_hover, ap));
-    rr(dc, ap, 10, blendC(PURPLE, TEXT, 0.12 * ah),
-       blendC(PURPLE, TEXT, 0.12 * ah));
+    gradR(dc, ap, 10, blendC(RGB(124, 58, 237), TEXT, 0.10 * ah),
+          blendC(RGB(168, 85, 247), TEXT, 0.10 * ah));
     txtR(dc, "Apply changes", ap, 15, FW_SEMIBOLD, TEXT,
          DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-    // Device Zones (right): three honest rows; RAM grey, no commands.
-    txt(dc, "Device zones", R.left + 20, R.top + 16, 20, FW_SEMIBOLD, TEXT);
-    struct Zone { const char* name; const char* sub; int card; };
-    const Zone zones[] = {{"Motherboard", "RGB Zone 1", 0},
-                          {"ARGB Headers", "RGB Zone 2", 1},
-                          {"RAM", "RGB Zone 3 - detected only", 2}};
+    // Device Zones (right): honest rows; RAM grey, no commands.
+    iconSmall(dc, 1, R.left + 30, R.top + 28, PURPLE);
+    txt(dc, "Device Zones", R.left + 46, R.top + 17, 17, FW_SEMIBOLD,
+        TEXT);
+    struct Zone { const char* name; const char* sub; int card; int icon; };
+    const Zone zones[] = {{"Motherboard", "Zone 1 - onboard RGB", 0, 5},
+                          {"ARGB Headers", "Zone 2 - headers", 1, 1},
+                          {"RAM", "Zone 3 - detected only", 2, 2}};
     for (int i = 0; i < 3; ++i) {
         RECT z = dashZoneRect(i); z.top += dy; z.bottom += dy;
         const Card& c = cs[zones[i].card];
         double hov = hoverAmt("dashZone" + std::to_string(i),
                               inR(g_hover, z) && !c.grey);
-        rr(dc, z, 12, blendC(CARD, PURPLE, 0.08 * hov),
-           c.grey ? blendC(BORDER, BG, 0.45) : BORDER);
-        iconDev(dc, c.icon, z.left + 34, z.top + 36, c.grey ? GREY : PURPLE);
-        txt(dc, zones[i].name, z.left + 62, z.top + 14, 15, FW_MEDIUM,
+        if (i) ln(dc, z.left + 4, z.top - 6, z.right - 4, z.top - 6,
+                  blendC(BORDER, BG, 0.4), 1);
+        if (hov > 0.02) {
+            COLORREF bg = blendC(CARD, PURPLE, 0.08 * hov);
+            rr(dc, z, 12, bg, bg);
+        }
+        COLORREF tile = c.grey ? blendC(CARD, BG, 0.45)
+                               : blendC(CARD, PURPLE, 0.22);
+        rr(dc, {z.left + 4, z.top + 14, z.left + 44, z.top + 54}, 10,
+           tile, tile);
+        if (zones[i].icon == 5)
+            iconSmall(dc, 5, z.left + 24, z.top + 34,
+                      c.grey ? GREY : PURPLE);
+        else
+            iconDev(dc, zones[i].icon, z.left + 24, z.top + 34,
+                    c.grey ? GREY : PURPLE);
+        txt(dc, zones[i].name, z.left + 56, z.top + 14, 14, FW_SEMIBOLD,
             c.grey ? MUTED : TEXT);
-        txt(dc, zones[i].sub, z.left + 62, z.top + 38, 12, FW_NORMAL,
+        txt(dc, zones[i].sub, z.left + 56, z.top + 38, 11, FW_NORMAL,
             c.grey ? blendC(MUTED, BG, 0.35) : MUTED);
-        std::string st = c.grey ? "Detected only"
-                         : c.on && g_controlActive ? "Active" : c.status;
-        circ(dc, z.right - 152, z.top + 36, 5, c.dot, c.dot);
-        txtR(dc, st, {z.right - 142, z.top + 22, z.right - 34, z.top + 50},
-             13, FW_NORMAL, c.grey ? MUTED : GREEN);
-        txt(dc, ">", z.right - 24, z.top + 24, 16, FW_NORMAL, MUTED);
+        std::string st = c.grey ? "Detected only" : c.status;
+        pulseDot(dc, z.right - 152, z.top + 36, c.dot,
+                 c.dot == GREEN && g_controlActive);
+        txtR(dc, st, {z.right - 142, z.top + 22, z.right - 34,
+                      z.top + 50}, 12, FW_NORMAL,
+             c.grey ? MUTED : GREEN);
+        ln(dc, z.right - 24, z.top + 31, z.right - 18, z.top + 36,
+           MUTED, 2);
+        ln(dc, z.right - 18, z.top + 36, z.right - 24, z.top + 41,
+           MUTED, 2);
     }
     statusRow(dc, 672 + dy);
-    // Animated effect dropdown over the dashboard panel.
+    // Animated effect dropdown over the dashboard panel (fade + slide).
     g_dropAnim += ((g_effectOpen ? 1.0 : 0.0) - g_dropAnim) * 0.35;
+    if (std::fabs(g_dropAnim - (g_effectOpen ? 1 : 0)) > 0.01)
+        g_animDirty = true;
     if (g_dropAnim > 0.02) {
         int h = (int)std::lround((6 * 40 + 8) * g_dropAnim);
         RECT dp{er.left, er.bottom + 6, er.right, er.bottom + 6 + h};
-        rr(dc, dp, 10, CARD, BORDER);
+        rr(dc, dp, 10, blendC(BG, CARD, g_dropAnim),
+           blendC(BG, BORDER, g_dropAnim));
         for (int i = 0; i < 6; ++i) {
             RECT it{dp.left + 4, dp.top + 4 + i * 40, dp.right - 4,
                     dp.top + 44 + i * 40};
@@ -2059,9 +2248,19 @@ void paintHome(HDC dc, int dy) {
 }
 void sliderDraw(HDC dc, RECT r, int pct, const char* key) {
     int cy = (r.top + r.bottom) / 2;
+    // Knob eases toward the value (smooth, no jump); while dragging
+    // it tracks the pointer closely so control never feels laggy.
+    double& shown = g_sliderShown[key];
+    if (g_sliderShown.find(key) == g_sliderShown.end()) shown = pct;
+    double rate = g_drag ? 0.55 : 0.30;
+    shown += (pct - shown) * rate;
+    if (std::fabs(shown - pct) < 0.2) shown = pct;
+    else g_animDirty = true;
     rr(dc, {r.left, cy - 3, r.right, cy + 3}, 3, BORDER, BORDER);
-    int fx = r.left + (r.right - r.left) * pct / 100;
-    if (fx > r.left) rr(dc, {r.left, cy - 3, fx, cy + 3}, 3, PURPLE, PURPLE);
+    int fx = r.left + (int)std::lround((r.right - r.left) * shown / 100);
+    if (fx > r.left)
+        gradR(dc, {r.left, cy - 3, fx, cy + 3}, 3, RGB(124, 58, 237),
+              RGB(168, 85, 247));
     double hov = hoverAmt(key, inR(g_hover, r) || g_drag != 0);
     int rad = 8 + (int)std::lround(hov * 2);
     circ(dc, fx, cy, rad, TEXT, PURPLE);
@@ -2090,8 +2289,9 @@ void paintStudio(HDC dc, int dy) {
         bool sel = RGB(g_color.r, g_color.g, g_color.b) == kPresets[i];
         double hov = hoverAmt("sw" + std::to_string(i), inR(g_hover, s));
         int grow = (int)std::lround(hov * 2);
-        rr(dc, {s.left - grow, s.top - grow, s.right + grow, s.bottom + grow},
-           8, kPresets[i], sel ? TEXT : kPresets[i], sel ? 2 : 1);
+        int cx = (s.left + s.right) / 2, cy2 = (s.top + s.bottom) / 2;
+        circ(dc, cx, cy2, 14 + grow, kPresets[i], kPresets[i]);
+        if (sel) ring(dc, cx, cy2, 17 + grow, TEXT, 2);
     }
     RECT cu = customRect(); cu.top += dy; cu.bottom += dy;
     rr(dc, cu, 10, BG, BORDER);
@@ -2120,11 +2320,11 @@ void paintStudio(HDC dc, int dy) {
          FW_NORMAL, MUTED, DT_LEFT | DT_TOP | DT_WORDBREAK);
     RECT ap = applyRect(); ap.top += dy; ap.bottom += dy;
     double ah = hoverAmt("apply", inR(g_hover, ap));
-    rr(dc, ap, 10, blendC(PURPLE, TEXT, 0.12 * ah),
-       blendC(PURPLE, TEXT, 0.12 * ah));
-    txtR(dc, "Apply changes", ap, 14, FW_SEMIBOLD, BG,
+    gradR(dc, ap, 10, blendC(RGB(124, 58, 237), TEXT, 0.12 * ah),
+          blendC(RGB(168, 85, 247), TEXT, 0.12 * ah));
+    txtR(dc, "Apply changes", ap, 14, FW_SEMIBOLD, TEXT,
          DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-    txt(dc, "Device zones", R.left + 20, R.top + 18, 15, FW_MEDIUM, TEXT);
+    txt(dc, "Device Zones", R.left + 20, R.top + 18, 15, FW_MEDIUM, TEXT);
     auto cs = cards();
     for (int i = 0; i < 4; ++i) {
         int y = R.top + 62 + i * 52;
@@ -2145,7 +2345,8 @@ void paintStudio(HDC dc, int dy) {
         int full = 6 * 40 + 8;
         int h = (int)std::lround(full * g_dropAnim);
         RECT dp{er.left, er.bottom + 6, er.right, er.bottom + 6 + h};
-        rr(dc, dp, 10, CARD, BORDER);
+        rr(dc, dp, 10, blendC(BG, CARD, g_dropAnim),
+           blendC(BG, BORDER, g_dropAnim));
         for (int i = 0; i < 6; ++i) {
             RECT it{dp.left + 4, dp.top + 4 + i * 40, dp.right - 4,
                     dp.top + 44 + i * 40};
@@ -2296,6 +2497,7 @@ void paintToast(HDC dc) {
          blendC(BG, TEXT, p), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 }
 void paint(HDC dc) {
+    g_animDirty = false;
     fillR(dc, {0, 0, DW, DH}, BG);
     drawSidebar(dc);
     double age = (GetTickCount() - g_pageStart) / 350.0;
@@ -2526,12 +2728,23 @@ LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             DWORD now = GetTickCount();
             double dt = (now - g_lastTick) / 1000.0;
             g_lastTick = now;
+            // Idle CPU: frames only while something truly animates -
+            // a moving effect on a strip page, a settling hover/knob/
+            // slider, the dropdown, toast, or page transition. A
+            // static/off effect with settled controls paints nothing.
             bool stripPage = g_page == 0 || g_page == 2;
-            if (stripPage && IsWindowVisible(h) && !IsIconic(h)) {
+            bool movingEffect = g_effectsEnabled &&
+                g_effect != "static" && g_effect != "off" &&
+                g_effect != "direct";
+            bool visible = IsWindowVisible(h) && !IsIconic(h);
+            if (visible && stripPage && movingEffect) {
                 g_animT += dt * (0.2 + g_speed / 25.0);
                 invalidate();
-            } else if (g_toastOn || g_dropAnim > 0.02 ||
-                       (now - g_pageStart) < 400) {
+            } else if (visible && (g_animDirty || g_toastOn ||
+                       (g_effectOpen && g_dropAnim < 0.98) ||
+                       (!g_effectOpen && g_dropAnim > 0.02) ||
+                       (now - g_pageStart) < 400)) {
+                if (stripPage) g_animT += dt * (0.2 + g_speed / 25.0);
                 invalidate();
             }
             return 0;
@@ -2573,6 +2786,7 @@ LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_ERASEBKGND: return 1;
     case WM_MOUSEMOVE: {
         POINT p = designPt(h, l);
+        if (p.x == g_hover.x && p.y == g_hover.y && !g_drag) return 0;
         g_hover = p;
         if (!g_trackingMouse) {
             TRACKMOUSEEVENT tme{sizeof(tme), TME_LEAVE, h, 0};
@@ -2630,6 +2844,9 @@ LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         DestroyWindow(h);
         return 0;
     case WM_DESTROY:
+        KillTimer(h, TIMER_ANIM);
+        KillTimer(h, TIMER_APPLY);
+        KillTimer(h, TIMER_DEVICE);
         trayRemove();
         PostQuitMessage(0);
         return 0;

@@ -5,6 +5,23 @@ still pending. Mock/unit tests are not proof of hardware
 compatibility.
 
 ## [0.14.0] - 2026-12-13
+- v0 dashboard fidelity pass (Win32, Qt and layout render): big
+  italic N/RGB logo with "Unified lighting control" tagline (purple
+  logo box removed), purple sine-wave layer above an honest sync
+  status box (selected/supported count, v0.14.0 test build - no
+  invented version), "Overview of every connected lighting device."
+  subtitle with the small ASUS-only line kept, small glowing LED
+  squares with reflections, plain purple device icons with accent
+  bars and chevrons, Lighting Studio with wand icon, full-width
+  effect dropdown, Colour note, small colour circles with white
+  selected ring, icon sliders and gradient Apply button, "Device
+  Zones" rows with purple icon tiles. Animation: smooth LED flow,
+  toggle slide, dropdown fade/slide, card hover lift/glow, page
+  transition, smoothed slider knob, pulsing status dots; frames
+  only run while something animates (idle CPU), double-buffered
+  painting, letterboxed scaling on resize. Status stays honest:
+  Supported/Synced only where a real write succeeded, RAM and
+  peripherals grey and detected-only/not supported.
 - Design rebuild (Dawood supplied design, index.html): the old UI
   was removed completely and the Win32 and Qt interfaces were
   written fresh on that design only - sidebar (Home, Sync Center,
