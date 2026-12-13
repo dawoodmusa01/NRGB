@@ -1,6 +1,6 @@
 # N/RGB — Backends, SDK licensing and security (Phase 3)
 
-Last updated: 2026-12-13 · Version 0.14.0 · Owner: Musa01
+Last updated: 2026-12-13 · Version 1.0.0 · Owner: Musa01
 
 Copyright © 2026 Dawood Musa. All rights reserved.
 
@@ -168,7 +168,7 @@ find+identify about 0.34 µs per pair; command authorisation about
 not regress (see `docs/BENCHMARK-REPORT.md`, Phase 3 addendum).
 Windows/hardware numbers remain UNVERIFIED.
 
-## RGB RAM backends (v0.14.0)
+## RGB RAM backends (v1.0.0)
 
 Modular per-brand RAM backends with SMBIOS detection. The CORSAIR
 iCUE SDK is not bundled (redistribution licence not verified) and

@@ -4,6 +4,61 @@ Every version states the truth: what has been verified, and what is
 still pending. Mock/unit tests are not proof of hardware
 compatibility.
 
+## [1.0.0] - 2026-12-13
+- Final packaged build, design unchanged. Version synchronized to
+  1.0.0 (VERSION file, Electron package/lockfile, backend, resource
+  files, installer, current docs; historical notes keep their
+  versions). Backend protocol 1.0: existing ping/detect/apply/
+  restore/custom-apply/profile operations unchanged, plus read-only
+  getCapabilities/getDevices/getEffects/getStatus/getConflicts and
+  releaseOwnership (local state only, no lighting command, halt/
+  safe-mode never cleared); ping/detect report protocolVersion and
+  the operations list. Vendor SDK research + adapter status merged
+  from the supplied 0.14.3/0.15.0-src zip into
+  docs/VENDOR-SDK-RESEARCH.md and docs/ADAPTER-STATUS.md (ASUS SDK
+  service/licence caveat explicit, no SDK bundled, no new support
+  claim), plus docs/SDK-ALTERNATIVE.md in plain language. That
+  zip's no-write stub backend was not adopted (regression); the
+  real editable backend source now ships with the project so the
+  backend binary is reproducible from source. Windows build
+  scripts added (build-windows.ps1); NSIS installer remains a
+  Windows-side build (Linux electron-builder NSIS needs wine32).
+  ASUS-only truth, RAM detected-only/grey and all safety rules
+  unchanged. Physical colour UNVERIFIED - no PC test and no colour
+  command were done for this build; owner Apply test pending.
+
+## [0.14.2] - 2026-12-13
+- Safety/confirmation merge, design unchanged and all v0.14.1
+  settings/profiles/custom-apply/vendors/12V/RAM-brand work kept:
+  backend detect now reports explicit `controllableChannels` plus
+  per-header `controllable`/`status` (only on a verified identity
+  probe, never in safe mode or halted; onboard only when mainboard
+  LEDs were counted), and the Electron UI enables motherboard/ARGB
+  control only from that explicit capability, not detection alone.
+  Apply/restore/custom-apply/profile-apply `ok:true` with no
+  confirmed channel is a clear failure, never a false "Synced";
+  only requested channels count, duplicates removed. `app://`
+  path containment uses `path.relative`. RAM/peripherals stay grey,
+  ASUS-only truth unchanged. Real Windows run and fan colour still
+  UNVERIFIED.
+
+## [0.14.1] - 2026-12-13
+- Real-Windows screenshot fixes, design unchanged: the UI now fills
+  the whole window at any size and scales dynamically (the
+  supersampled canvas was stretched from the wrong source rect, so
+  the UI sat at half size in the top-left with black around it and
+  mouse clicks landed at twice the intended point, which broke
+  sidebar navigation). Clip regions now use device coordinates, so
+  the selected sidebar item gradient and the wave layer actually
+  draw. Sidebar pages (Home, Sync Center, Lighting Studio,
+  Compatibility, Settings, About) all open on click with a clear
+  active highlight. HID enumeration falls back to VID/PID from the
+  device path and the AURA probe tries the controller's other
+  interfaces with the same firmware/config identity check, so a
+  missing usage report no longer reads as "not detected".
+  ASUS-only truth, RAM detected-only/grey and all safety rules
+  unchanged. Real Windows run and fan colour still UNVERIFIED.
+
 ## [0.14.0] - 2026-12-13
 - v0 dashboard fidelity pass (Win32, Qt and layout render): big
   italic N/RGB logo with "Unified lighting control" tagline (purple

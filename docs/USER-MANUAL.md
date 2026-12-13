@@ -1,6 +1,6 @@
 # N/RGB — User Manual
 
-Version 0.14.0 (test build) · 2026-12-13 · by Musa01
+Version 1.0.0 · 2026-12-13 · by Musa01
 
 This manual uses plain language. Anything that has not been tested
 yet is stated clearly — there are no false claims.
@@ -248,7 +248,7 @@ The app never silently takes control back.
   device yourself.
 - **The colour did not change:** first check the device is selected
   (toggle ON) and its state is "CONTROL ACTIVE". "RGB ON" is shown
-  only for real control. Remember this is a test build: colour
+  only for real control. Physical colour is UNVERIFIED until the owner Apply test: colour
   sending is implemented and simulation-tested, but visual
   confirmation on real hardware is still pending, so a mode may
   not behave as expected yet. Note which device/effect it was and
@@ -264,7 +264,7 @@ The app never silently takes control back.
 
 ## Final word
 
-This is version 0.14.0, a test build — the foundation,
+This is version 1.0.0 — the final packaged build,
 device detection, select/deselect and the UI are implemented, and
 the unit and simulation tests pass, but the visual test of
 changing colours on real hardware has not been done yet; it will

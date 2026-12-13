@@ -9,7 +9,7 @@ single running instance, and the app installs and uninstalls cleanly.
 
 > **Motherboard support:** Currently works with ASUS motherboards only. Support for other motherboards is coming soon.
 >
-> **Universal ecosystem (v0.14.0):** synchronization engine (global,
+> **Universal ecosystem (v1.0.0):** synchronization engine (global,
 > custom groups, RAM+motherboard, fans+strips, pause/resume),
 > advanced effects with per-device capability mapping, custom effect
 > designer, device intelligence, conflict manager and Gaming/Movie/
@@ -17,13 +17,13 @@ single running instance, and the app installs and uninstalls cleanly.
 > reaches devices with a verified control path, unsupported devices
 > are shown as not synchronized. See `docs/ECOSYSTEM-SYNC-REPORT.md`.
 >
-> **RGB RAM (v0.14.0):** modules are detected per DIMM (SMBIOS)
+> **RGB RAM (v1.0.0):** modules are detected per DIMM (SMBIOS)
 > with honest status per brand — CORSAIR COMPATIBLE via the iCUE
 > SDK path, most others DETECTED ONLY, none VERIFIED yet. No
 > SMBus write is sent until a protocol is verified and physically
 > tested. See `docs/RAM-COMPATIBILITY-MATRIX.md`.
 
-> **Honest status (v0.14.0, test build):** the software is
+> **Honest status (v1.0.0):** the software is
 > implemented and covered by unit and fake-controller simulation
 > tests, but changing colours on real hardware has **not** been
 > visually verified yet and no PC hardware test has been done for
@@ -266,3 +266,12 @@ N/RGB is licensed under the **GNU General Public License v3.0**
 - If you distribute a modified version, it **must stay open source
   under this same GPL-3.0 license**, with its source code available.
 - This software comes with no warranty.
+
+
+## Repository layout (v1.0.0)
+
+- `electron-app/` — Electron + Next.js interface (the approved design).
+- `backend-src/` — editable native C++20 backend source (CMake); the backend binary is reproducible from this source.
+- `docs/` — compatibility matrices, SDK research, safety and test reports.
+
+Build on Windows with `build-windows.ps1` (see `BUILD-WINDOWS.txt`).

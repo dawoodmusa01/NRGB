@@ -1,0 +1,23 @@
+1 VERSIONINFO
+FILEVERSION 1,0,0,0
+PRODUCTVERSION 1,0,0,0
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName", "Musa01"
+      VALUE "FileDescription", "N/RGB Backend - Universal RGB Ecosystem Controller (Electron backend)"
+      VALUE "FileVersion", "1.0.0"
+      VALUE "InternalName", "nrgb-backend"
+      VALUE "LegalCopyright", "Copyright (C) 2026 Dawood Musa. Licensed under GPL-3.0."
+      VALUE "OriginalFilename", "nrgb-backend.exe"
+      VALUE "ProductName", "N/RGB"
+      VALUE "ProductVersion", "1.0.0"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END

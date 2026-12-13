@@ -1,0 +1,243 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: 10 15 31;
+  --foreground: 244 245 255;
+  --card: 17 24 52;
+  --card-foreground: 244 245 255;
+  --popover: 21 29 64;
+  --popover-foreground: 244 245 255;
+  --primary: 139 92 246;
+  --primary-strong: 106 60 240;
+  --primary-foreground: 255 255 255;
+  --secondary: 26 34 71;
+  --secondary-foreground: 244 245 255;
+  --muted: 26 34 71;
+  --muted-foreground: 138 144 181;
+  --accent: 25 33 74;
+  --accent-foreground: 244 245 255;
+  --destructive: 239 68 68;
+  --destructive-foreground: 255 255 255;
+  --success: 34 197 94;
+  --border: 42 47 90;
+  --input: 42 47 90;
+  --ring: 139 92 246;
+  --radius: 1rem;
+  --sidebar: 13 19 40;
+  --sidebar-foreground: 244 245 255;
+  --sidebar-accent: 25 33 74;
+  --chart-1: 220 70% 50%;
+  --chart-2: 160 60% 45%;
+  --chart-3: 30 80% 55%;
+  --chart-4: 280 65% 60%;
+  --chart-5: 340 75% 55%;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+}
+
+/* Live LED strip */
+@property --hue-shift {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
+@keyframes hue-flow {
+  from {
+    --hue-shift: 0;
+  }
+  to {
+    --hue-shift: -360;
+  }
+}
+
+@keyframes led-breathe {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes soft-pulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.6;
+  }
+  100% {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.animate-fade-up {
+  animation: fade-up 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.animate-soft-pulse {
+  animation: soft-pulse 2s ease-out infinite;
+}
+
+.led-stage {
+  animation: hue-flow var(--led-duration, 4s) linear infinite;
+  filter: brightness(var(--led-brightness, 1));
+  transition: filter 0.25s ease-out;
+}
+
+.led-stage[data-enabled='false'] {
+  animation: none;
+  filter: none;
+}
+
+.led {
+  transition:
+    background-color 0.25s ease-out,
+    box-shadow 0.25s ease-out;
+}
+
+.led-rainbow {
+  background: hsl(calc(var(--i) * 10 + var(--hue-shift)) 95% 62%);
+  box-shadow: 0 0 12px hsl(calc(var(--i) * 10 + var(--hue-shift)) 95% 62% / 0.7);
+}
+
+.led-cycle {
+  background: hsl(calc(var(--hue-shift) * -1) 95% 62%);
+  box-shadow: 0 0 12px hsl(calc(var(--hue-shift) * -1) 95% 62% / 0.7);
+}
+
+.led-static,
+.led-breathing {
+  background: var(--led-color);
+  box-shadow: 0 0 12px color-mix(in oklab, var(--led-color) 70%, transparent);
+}
+
+.led-breathing {
+  animation: led-breathe var(--led-duration, 4s) ease-in-out infinite;
+}
+
+.led-off {
+  background: rgb(var(--secondary));
+  box-shadow: none;
+}
+
+.led-reflection {
+  transform: scaleY(-1);
+  opacity: 0.3;
+  filter: blur(2px);
+  mask-image: linear-gradient(to top, black, transparent 90%);
+}
+
+.rainbow-ring {
+  background: conic-gradient(#ff4d4d, #ffd84d, #4dff88, #4dd8ff, #6b4dff, #ff4dd2, #ff4d4d);
+}
+
+/* Range slider */
+.nrgb-range {
+  appearance: none;
+  width: 100%;
+  height: 18px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.nrgb-range::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    rgb(var(--primary-strong)),
+    rgb(var(--primary)) var(--val),
+    rgb(var(--border)) var(--val)
+  );
+}
+
+.nrgb-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: rgb(var(--foreground));
+  box-shadow:
+    0 2px 8px rgb(0 0 0 / 0.45),
+    0 0 0 4px rgb(139 92 246 / 0.25);
+  transition:
+    transform 0.2s ease-out,
+    box-shadow 0.2s ease-out;
+}
+
+.nrgb-range:hover::-webkit-slider-thumb,
+.nrgb-range:active::-webkit-slider-thumb {
+  transform: scale(1.12);
+  box-shadow:
+    0 2px 10px rgb(0 0 0 / 0.5),
+    0 0 0 6px rgb(139 92 246 / 0.3);
+}
+
+.nrgb-range::-moz-range-track {
+  height: 6px;
+  border-radius: 999px;
+  background: rgb(var(--border));
+}
+
+.nrgb-range::-moz-range-progress {
+  height: 6px;
+  border-radius: 999px;
+  background: rgb(var(--primary));
+}
+
+.nrgb-range::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border: none;
+  border-radius: 50%;
+  background: rgb(var(--foreground));
+  box-shadow:
+    0 2px 8px rgb(0 0 0 / 0.45),
+    0 0 0 4px rgb(139 92 246 / 0.25);
+  transition: transform 0.2s ease-out;
+}
+
+.nrgb-range:active::-moz-range-thumb {
+  transform: scale(1.12);
+}
+
+.nrgb-range:focus-visible {
+  outline: 2px solid rgb(var(--ring));
+  outline-offset: 4px;
+  border-radius: 999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .led-stage,
+  .led-breathing,
+  .animate-soft-pulse,
+  .animate-fade-up {
+    animation: none;
+  }
+}

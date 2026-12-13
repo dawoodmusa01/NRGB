@@ -1,6 +1,6 @@
 # N/RGB — Hardware Compatibility Test Matrix
 
-Last updated: 2026-12-13 · Version 0.14.0 · Owner: Musa01
+Last updated: 2026-12-13 · Version 1.0.0 · Owner: Musa01
 
 Copyright © 2026 Dawood Musa. All rights reserved.
 

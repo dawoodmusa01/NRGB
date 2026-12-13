@@ -35,7 +35,7 @@ hardware you cannot afford to reset.
 
 ## Supported versions
 
-Only the latest test build is supported. Test builds are not
+Only the latest release is supported. Pre-release builds are not
 hardware-verified until `docs/HARDWARE-MATRIX.md` says so with a
 date; treat colour control on real hardware as an experiment until
 then.

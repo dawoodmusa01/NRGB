@@ -1,12 +1,12 @@
-# N/RGB — Ecosystem Sync Report (v0.14.0)
+# N/RGB — Ecosystem Sync Report (v0.14.1)
 
-Last updated: 2026-12-13 · Version 0.14.0 · Owner: Musa01
+Last updated: 2026-12-13 · Version 0.14.1 · Owner: Musa01
 
 Copyright (C) 2026 Dawood Musa. Licensed under the terms in `LICENSE`.
 
 ## Summary
 
-v0.14.0 adds an ecosystem layer at the **software level**: a core
+v0.14.1 adds an ecosystem layer at the **software level**: a core
 `ecosystem` module that coordinates sync groups, effects, the effect
 designer model, profiles and conflict handling in one place, instead
 of each feature deciding on its own which devices a lighting change
@@ -39,7 +39,7 @@ Three claims are kept separate, as everywhere in this project:
 - **Hardware-verified** — proven on the real device, visually
   confirmed, dated in `docs/HARDWARE-MATRIX.md`.
 
-For v0.14.0, sync, effects, the designer, profiles and conflict
+For v0.14.1, sync, effects, the designer, profiles and conflict
 handling are implemented at the software level. None of the new
 ecosystem behaviour is hardware-verified, because no PC test was
 done for this build.
@@ -170,7 +170,7 @@ RAM status is unchanged in kind and stated exactly:
 
 ## Bottom line
 
-v0.14.0 makes the software think like one ecosystem — sync groups,
+v0.14.1 makes the software think like one ecosystem — sync groups,
 effects, designer, profiles and conflict handling coordinated in
 the core `ecosystem` module. The hardware truth is narrower and is
 stated plainly: ASUS motherboards only, one eligible controller,
