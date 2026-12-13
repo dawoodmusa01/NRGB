@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <fstream>
 #include <set>
@@ -52,6 +53,8 @@ Json profileToJson(const BackendProfile& p) {
     obj["colors"] = Json(colors);
     obj["brightness"] = Json(p.brightness);
     obj["speed"] = Json(p.speed);
+    obj["saturation"] = Json(p.saturation);
+    obj["illumination"] = Json(p.illumination);
     return Json(obj);
 }
 
@@ -113,9 +116,13 @@ bool profileFromJson(const Json& value, BackendProfile& out,
     auto percent = [&](const char* key, int fallback, int& target) {
         const Json* v = value.find(key);
         if (!v) { target = fallback; return true; }
+        // Range/finiteness before any cast: (int)1e20 is undefined
+        // behaviour, and a corrupt profile file must be a clean
+        // error, never a crash.
         if (v->type() != Json::Type::Number ||
-            v->asNumber() != (int)v->asNumber() || v->asNumber() < 0 ||
-            v->asNumber() > 100) {
+            !std::isfinite(v->asNumber()) || v->asNumber() < 0 ||
+            v->asNumber() > 100 ||
+            std::floor(v->asNumber()) != v->asNumber()) {
             error = "profile \"" + p.name + "\" has a bad " + key;
             return false;
         }
@@ -123,7 +130,9 @@ bool profileFromJson(const Json& value, BackendProfile& out,
         return true;
     };
     if (!percent("brightness", 100, p.brightness) ||
-        !percent("speed", 50, p.speed))
+        !percent("speed", 50, p.speed) ||
+        !percent("saturation", 100, p.saturation) ||
+        !percent("illumination", 50, p.illumination))
         return false;
     if (!validateBackendProfile(p, error)) return false;
     out = std::move(p);
@@ -178,21 +187,35 @@ bool validateBackendProfile(const BackendProfile& profile,
             return false;
         }
     }
-    if (profile.effect != "custom" && !findAuraEffect(profile.effect)) {
+    if (profile.effect != "custom" &&
+        profile.effect != "custom-rainbow" &&
+        profile.effect != "multi-colour" &&
+        profile.effect != "gradient" &&
+        profile.effect != "per-led" &&
+        profile.effect != "comet" &&
+        profile.effect != "color-cycle" &&
+        !findAuraEffect(profile.effect)) {
         error = "Profile \"" + profile.name + "\" has an unknown "
                 "effect \"" + profile.effect + "\".";
         return false;
     }
-    if (profile.effect == "custom" &&
+    if ((profile.effect == "custom" ||
+         profile.effect == "custom-rainbow" ||
+         profile.effect == "multi-colour" ||
+         profile.effect == "gradient" ||
+         profile.effect == "per-led") &&
         (profile.colors.size() < 2 || profile.colors.size() > 8)) {
         error = "Custom profile \"" + profile.name +
                 "\" needs 2 to 8 colour stops.";
         return false;
     }
     if (profile.brightness < 0 || profile.brightness > 100 ||
-        profile.speed < 0 || profile.speed > 100) {
+        profile.speed < 0 || profile.speed > 100 ||
+        profile.saturation < 0 || profile.saturation > 100 ||
+        profile.illumination < 0 || profile.illumination > 100) {
         error = "Profile \"" + profile.name +
-                "\" brightness/speed must be 0 to 100.";
+                "\" brightness/speed/saturation/illumination must "
+                "be 0 to 100.";
         return false;
     }
     return true;
@@ -204,6 +227,15 @@ bool BackendProfileStore::readAll(std::vector<BackendProfile>& out,
     std::error_code ec;
     const fs::path file = filePath();
     if (!fs::exists(file, ec)) return true;  // no profiles yet: honest empty
+    // Bounded read: a profile file is a few hundred bytes per
+    // profile; anything past 1 MiB / 512 profiles is corrupt or
+    // hostile, and must not be loaded into memory unbounded.
+    const auto fileSize = fs::file_size(file, ec);
+    if (!ec && fileSize > 1024 * 1024) {
+        error = "Profile file is too large (" + file.string() +
+                "); nothing was loaded or changed.";
+        return false;
+    }
     std::ifstream in(file, std::ios::binary);
     if (!in) {
         error = "Profile file could not be read: " + file.string();
@@ -222,6 +254,11 @@ bool BackendProfileStore::readAll(std::vector<BackendProfile>& out,
     if (!profiles || !profiles->isArray()) {
         error = "Profile file is corrupt (" + file.string() +
                 "): no profile list; nothing was loaded or changed.";
+        return false;
+    }
+    if (profiles->asArray().size() > 512) {
+        error = "Profile file has too many profiles (" +
+                file.string() + "); nothing was loaded or changed.";
         return false;
     }
     std::set<std::string> names;
@@ -290,6 +327,11 @@ bool BackendProfileStore::save(const BackendProfile& profile,
     bool replaced = false;
     for (auto& p : profiles)
         if (p.name == profile.name) { p = profile; replaced = true; }
+    if (!replaced && profiles.size() >= 512) {
+        error = "Profile limit reached (512); delete a profile "
+                "first. Nothing was changed.";
+        return false;
+    }
     if (!replaced) profiles.push_back(profile);
     std::sort(profiles.begin(), profiles.end(),
               [](const BackendProfile& a, const BackendProfile& b) {

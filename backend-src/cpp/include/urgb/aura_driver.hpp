@@ -1,9 +1,15 @@
 #pragma once
 #include "urgb/driver.hpp"
 #include "urgb/hid_transport.hpp"
+#include "urgb/streaming.hpp"
+#include <atomic>
+#include <condition_variable>
+#include <functional>
+#include <mutex>
 #include <optional>
 #include <set>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace urgb {
@@ -16,33 +22,51 @@ namespace urgb {
 // save-to-board-memory, EC40 direct per-LED frames in 20-LED chunks
 // with apply bit 0x80 on the last packet of a channel; the
 // start-LED offset is its own byte (packet byte 3). Effect mode is
-// selected per channel TYPE, not per header: fixed/onboard = 0,
-// addressable headers = 1 (0 only when the board has no fixed
-// lights). Which header an effect colour belongs to is chosen by
-// the EC36 mask bit (Header i = bit i-1, colour stored in that same
-// slot). EC36 is sent only when the selected mode supports colour;
-// colourless modes (rainbow, spectrum, ...) get EC35 alone. Direct
-// channels are per header: Header i = i-1 and onboard = 4. Static
-// is a firmware effect (mode 0x01 + EC36 colour), never a direct
-// frame; direct (0xFF + EC40) is only for per-LED streaming and
-// sticks until another mode is selected. EC3F 0x55 preserves the
-// current state in board memory across power-off; it is NOT an
-// apply/commit step, and sending it on every apply would wear the
-// board flash, so ordinary apply/restore never send it -- only the
-// explicit saveToBoard() API does. Brightness is applied by scaling
-// the colour before sending. Speed has no verified byte on this
-// controller, so it is never sent blind; firmware effects run at
-// controller speed. Writes happen on Apply; there is no polling
-// and no software streaming.
+// selected per zone (AR32 firmware: ARGB headers are channels
+// 0,1,2,... and onboard follows them; other firmwares: onboard is
+// channel 0 when present). Which header an effect colour belongs to
+// is chosen by the EC36 mask bit (slot = mainboardLeds + header-1).
+// Direct channels are per header: Header i = i-1 and onboard = 4.
+// Static is a firmware effect (mode 0x01 + EC36 colour), never a
+// direct frame. EC3F 0x55 preserves the current state in board
+// memory across power-off; it is NOT an apply/commit step, and
+// sending it on every apply would wear the board flash, so ordinary
+// apply/restore never send it -- only the explicit saveToBoard()
+// API does, and never while streaming.
+//
+// Brightness/speed/saturation/illumination (v1.1.0): the EC35 mode
+// packet carries no brightness or speed byte (bytes 3-4 are zero)
+// and multi-colour firmware modes ignore the EC36 colour slot, so
+// none of those controls can reach a firmware multi-colour mode
+// (owner-verified bug, 2026-12-13). Animated effects are therefore
+// rendered in software (streaming.hpp) and streamed as EC40 direct
+// frames at ~20 fps by a worker thread: HID session opened once,
+// Gen1 select once, EC35 0xFF once per channel, then EC40 frames
+// only -- never EC36/EC3F while streaming. Phase comes from elapsed
+// time, so a late frame skips ahead (latest frame wins, no stale
+// replay). Firmware modes remain for static, off, restore, music
+// (no audio input to stream from; brightness/speed do not apply to
+// it and capabilities say so), and colour-animated effects
+// (breathing/chase/flashing) at identity settings (speed 50,
+// saturation 100, illumination 50), where the controller animation
+// is hardware-verified on the owner's TUF B850M-E WIFI; any
+// deviation streams instead so every slider reaches the wire.
+// Streaming stops on off/static/firmware apply, restore, detect,
+// ownership release, sleep, EOF, conflict and halt; a HID error
+// while streaming stops the worker immediately with no retry and is
+// reported through the stream-error callback so the safety layer
+// can halt control. The first streamed frame is written
+// synchronously by apply(), so a successful apply always means at
+// least one real frame reached the controller.
 //
 // Honest limits:
 // - The controller reports how many ARGB headers exist, not whether a
 //   fan/strip is plugged into a header. Occupancy is NOT detectable
 //   electrically (ARGB data line is one-way), so detect notes say
 //   "detect nahi ho saka" instead of guessing.
-// - Visual colour test on Dawood's PC is still pending (power outage),
-//   so the record stays PARTIALLY SUPPORTED and effects are "test baaki"
-//   until Dawood confirms each one on real hardware.
+// - Static and breathing are hardware-verified on the owner's
+//   TUF B850M-E WIFI (both ARGB headers); the streamed renderers are
+//   NOT hardware-verified yet -- the owner Apply test decides.
 
 struct AuraEffect {
     const char* name;
@@ -54,15 +78,21 @@ const std::vector<AuraEffect>& auraEffects();
 const AuraEffect* findAuraEffect(const std::string& name);
 
 // Per-mode capability metadata for the UI, so controls that cannot
-// work are never shown as if they could: speed has no verified byte
-// on this controller (firmware runs at controller speed), brightness
-// only scales a sent colour, and every catalogue mode except direct
-// runs hardware-side with no streaming and no polling.
+// work are never shown as if they could. speedVerified means the
+// speed slider really changes what the hardware shows (streamed
+// effects, and colour-animated effects which stream on deviation);
+// it is false for static/off/direct/custom/music, where no speed
+// byte exists and none is invented. hardwareSide means the effect
+// runs on the controller at identity settings with no streaming.
 struct AuraEffectCapabilities {
     bool known = false;
     bool usesColor = false;
+    bool usesGradient = false;
     bool brightnessApplies = false;
     bool speedVerified = false;
+    bool saturationApplies = false;
+    bool illuminationApplies = false;
+    bool streamed = false;
     bool hardwareSide = false;
     bool perHeaderColor = false;
 };
@@ -80,8 +110,8 @@ struct AuraProbeResult {
     bool discovered = false;      // config table parsed successfully
     std::string firmware;
     int argbChannels = 0;         // config table byte 0x02; 0 = unknown
-    int mainboardLeds = 0;        // config table byte 0x1B; 0 = unknown
-    int rgbHeaders = 0;           // config table byte 0x1D (12V headers)
+    int mainboardLeds = 0;        // config table byte 0x1B; 0 = none counted
+    int rgbHeaders = 0;           // config table byte 0x03 (12V, detected-only)
     // Per-ARGB-header rows in the config table (6 bytes each, first
     // row at table offset 6): row byte 0 is the header ceiling/max
     // (0x78 = 120 on the B850 board), row byte 1 is the LED count
@@ -125,12 +155,21 @@ std::vector<std::vector<uint8_t>> auraDirectFramePackets(
     int directChannel, const std::vector<RgbColor>& frame);
 // Custom gradient frame: 2..8 colour stops interpolated evenly
 // across ledCount LEDs (first LED = first stop, last LED = last
-// stop), each colour scaled by brightnessPercent. Empty when the
-// stops or LED count are out of range. Pure builder; the driver
-// sends it through auraDirectFramePackets in direct mode.
+// stop) in HSV along the shortest hue path, with saturation /
+// illumination / brightness applied. Empty when the stops or LED
+// count are out of range. Pure builder; the driver sends it through
+// auraDirectFramePackets in direct mode.
 std::vector<RgbColor> auraCustomGradientFrame(
     const std::vector<RgbColor>& stops, int ledCount,
-    int brightnessPercent);
+    int brightnessPercent, int saturation = 100,
+    int illumination = 50);
+// Rainbow frame at phase 0: the full spectrum tiled per fan
+// (12-LED period) so every fan shows every colour, scaled by
+// brightnessPercent. This is one frame of the streamed rainbow
+// renderer, kept as a pure builder for tests. Empty when ledCount
+// is out of range.
+std::vector<RgbColor> auraRainbowFrame(int ledCount,
+                                       int brightnessPercent);
 // EC3F 55: save current state to board memory. Explicit save only.
 std::vector<uint8_t> auraSavePacket();
 bool auraAr32Firmware(const std::string& firmware);
@@ -151,6 +190,9 @@ public:
 
     explicit AuraDriver(std::shared_ptr<IHidTransport> transport)
         : transport_(std::move(transport)) {}
+    ~AuraDriver() { stopStreaming(); }
+    AuraDriver(const AuraDriver&) = delete;
+    AuraDriver& operator=(const AuraDriver&) = delete;
 
     std::string name() const override { return "asus-aura"; }
     // Accepts only the verified AURA record; never unknown hardware.
@@ -176,6 +218,7 @@ public:
     const AuraProbeResult& lastProbe() const { return probe_; }
     // Probe result adopt karo (probeHardware ke baad, ya unit test mein).
     void adoptProbeResult(AuraProbeResult probe) {
+        stopStreaming();
         probe_ = std::move(probe);
         cachedInfo_.reset();
         lastSentSignature_.clear();
@@ -183,7 +226,7 @@ public:
     // Measured HID traffic (benchmark/tests): kitne packets asal
     // mein gaye, aur kitne identical apply baghair packet bheje
     // rokay gaye. Dawa nahi, ginati hai.
-    uint64_t sentPacketCount() const { return sentPackets_; }
+    uint64_t sentPacketCount() const { return sentPackets_.load(); }
     uint64_t suppressedApplyCount() const { return suppressedApplies_; }
     std::vector<AuraChannel> channels() const;
 
@@ -218,9 +261,45 @@ public:
     }
     const std::set<std::string>& selectedChannels() const { return selected_; }
 
+    // --- software streaming (v1.1.0) ---
+    // Stop the worker and join it. Safe to call when not streaming,
+    // from any thread except the worker itself. Does not send any
+    // lighting command: the last streamed frame stays lit until the
+    // next apply/restore/off replaces it.
+    void stopStreaming();
+    bool streaming() const { return streaming_.load(); }
+    uint64_t streamGeneration() const { return streamGeneration_.load(); }
+    std::string streamingEffect() const;
+    // Last streaming HID error (empty when none). The worker stops
+    // itself on error with no retry; the owner of the safety layer
+    // must halt control when this is set (backend does so on the
+    // next protocol request, and the callback fires immediately).
+    std::string streamError() const;
+    void clearStreamError();
+    void setStreamErrorCallback(
+        std::function<void(const std::string&)> callback) {
+        std::lock_guard<std::mutex> lock(streamStateMutex_);
+        streamErrorCallback_ = std::move(callback);
+    }
+
 private:
     bool writeSelected(const EffectSettings& settings, std::string& error,
-                       bool force = false);
+                       bool force = false, bool firmwareOnly = false);
+    // Streaming internals. writeMutex_ serialises every hardware
+    // write path (apply/restore/probe/save/stream start) so two
+    // sessions can never write at once; the worker itself only
+    // writes EC40 frames on its own session and never takes
+    // writeMutex_ (stop joins it while holding the mutex).
+    bool startStreamingLocked(const EffectSettings& settings,
+                              const std::vector<StreamChannel>& channels,
+                              const std::string& signature,
+                              std::string& error);
+    void stopStreamingLocked();
+    void streamWorker(std::unique_ptr<IHidSession> session,
+                      EffectSettings settings,
+                      std::vector<StreamChannel> channels,
+                      uint64_t generation);
+    void recordStreamError(const std::string& error);
     // Aakhri kamyab apply ka wire signature. Bilkul wahi apply
     // dobara aaye to koi packet nahi jata (duplicate write band);
     // rang/effect/selection/LED-count/probe kuch bhi badle, ya
@@ -235,14 +314,32 @@ private:
     // (motherboard safety: error par auto-stop, retry kabhi nahi).
     std::optional<HidDeviceInfo> cachedInfo_;
     std::string lastSentSignature_;
-    uint64_t sentPackets_ = 0;
+    std::atomic<uint64_t> sentPackets_{0};
+    std::mutex writeMutex_;
+    // Streaming state. streaming_/streamGeneration_ are atomic for
+    // lock-free reads; the rest is guarded by streamStateMutex_
+    // (worker touches it only to record an error / clear streaming).
+    std::thread streamThread_;
+    std::atomic<bool> streaming_{false};
+    std::atomic<bool> streamStop_{false};
+    std::atomic<uint64_t> streamGeneration_{0};
+    mutable std::mutex streamStateMutex_;
+    std::condition_variable streamWake_;
+    std::string streamingEffect_;
+    std::string streamError_;
+    std::function<void(const std::string&)> streamErrorCallback_;
     uint64_t suppressedApplies_ = 0;
     AuraProbeResult probe_;
-    std::set<std::string> selected_{"onboard"};
+    // Nothing selected by default: a phantom "onboard" default
+    // would target a zone that may not exist (0 onboard LEDs).
+    std::set<std::string> selected_;
     std::vector<int> headerLedCounts_;  // resize values, per header
-    // Per-header colour overrides (already brightness-scaled);
+    // Per-header colour overrides, stored raw with their own
+    // brightness so firmware and streamed paths each apply
+    // saturation/illumination/brightness exactly once.
     // headerColorSet_[i] says whether header i+1 has one.
     std::vector<RgbColor> headerColors_;
+    std::vector<int> headerColorBrightness_;
     std::vector<bool> headerColorSet_;
 };
 

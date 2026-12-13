@@ -21,10 +21,25 @@ const {
   validColor,
   buildBackendCommand,
   filterChannels,
+  isSafeExternalUrl,
+  ELECTRON_PERF,
 } = require('./nrgb-core');
 
 // Serve the static Next.js export over app:// so its absolute /_next asset
 // paths resolve correctly inside Electron (they would break under file://).
+// Memory first: drop the GPU process and unused Chromium services
+// before anything starts (see ELECTRON_PERF in nrgb-core.js).
+if (ELECTRON_PERF.disableHardwareAcceleration) app.disableHardwareAcceleration();
+for (const [name, value] of ELECTRON_PERF.switches) {
+  if (value === undefined) app.commandLine.appendSwitch(name);
+  else app.commandLine.appendSwitch(name, value);
+}
+
+// One window, one renderer: a second launch focuses the existing
+// window instead of doubling the app's memory footprint.
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) app.quit();
+
 protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } },
 ]);
@@ -33,7 +48,12 @@ function registerAppProtocol() {
   const root = path.join(__dirname, '..', 'out');
   protocol.handle('app', (request) => {
     const url = new URL(request.url);
-    let rel = decodeURIComponent(url.pathname);
+    let rel;
+    try {
+      rel = decodeURIComponent(url.pathname);
+    } catch {
+      return new Response('Bad request', { status: 400 });
+    }
     if (rel === '/' || rel === '') rel = '/index.html';
     const filePath = path.resolve(root, `.${rel}`);
     const relativePath = path.relative(root, filePath);
@@ -97,6 +117,10 @@ let commandChain = Promise.resolve();
 // { command, channels } where command is the full backend command.
 let lastSuccessfulApply = null;
 let lightsOffForSleep = false;
+// Streaming was active when the PC suspended (sleep setting OFF):
+// resume re-applies the last confirmed payload so the stream
+// restarts instead of leaving the last frame frozen.
+let streamStoppedForSleep = false;
 
 function backendPath() {
   if (process.env.NRGB_BACKEND_PATH) return process.env.NRGB_BACKEND_PATH;
@@ -128,8 +152,21 @@ function stopBackend() {
   }
 }
 
+const STDOUT_BUFFER_CAP = 1024 * 1024;
+
 function handleStdout(chunk) {
   stdoutBuffer += chunk.toString('utf8');
+  // Cap: a malformed backend must not grow this buffer without
+  // bound. Over the cap with no complete line, the protocol is
+  // desynced anyway — restart the backend and fail pending work
+  // honestly instead of accumulating memory.
+  if (stdoutBuffer.length > STDOUT_BUFFER_CAP && !stdoutBuffer.includes('\n')) {
+    console.error('[nrgb-backend] stdout exceeded cap without a line; restarting');
+    stdoutBuffer = '';
+    failAllPending('Neuro Engine sent an oversized response and was restarted');
+    stopBackend();
+    return;
+  }
   let newlineIndex = stdoutBuffer.indexOf('\n');
   while (newlineIndex !== -1) {
     const line = stdoutBuffer.slice(0, newlineIndex).trim();
@@ -172,7 +209,7 @@ function spawnBackend() {
       env: dataDir ? { ...process.env, NRGB_DATA_DIR: dataDir } : process.env,
     });
   } catch (err) {
-    throw new Error(`Backend unavailable: could not start ${path.basename(exe)} (${err.message})`);
+    throw new Error(`Neuro Engine unavailable: could not start ${path.basename(exe)} (${err.message})`);
   }
   backendProc = proc;
   stderrTail = '';
@@ -195,7 +232,7 @@ function spawnBackend() {
       backendProc = null;
       backendReady = null;
     }
-    failAllPending(`Backend unavailable: ${detail}`);
+    failAllPending(`Neuro Engine unavailable: ${detail}`);
   });
   proc.on('exit', (code, signal) => {
     if (backendProc === proc) {
@@ -204,7 +241,7 @@ function spawnBackend() {
     }
     const detail = stderrTail.trim() ? ` — ${stderrTail.trim().split('\n').pop()}` : '';
     failAllPending(
-      `Backend stopped unexpectedly (exit ${code === null ? signal : code})${detail}`,
+      `Neuro Engine stopped unexpectedly (exit ${code === null ? signal : code})${detail}`,
     );
   });
   return proc;
@@ -214,7 +251,7 @@ function rawSend(command, timeoutMs) {
   return new Promise((resolve, reject) => {
     const proc = backendProc;
     if (!proc || proc.killed || !proc.stdin.writable) {
-      reject(new Error('Backend unavailable: process is not running'));
+      reject(new Error('Neuro Engine unavailable: process is not running'));
       return;
     }
     const entry = { resolve, reject, cmd: command.cmd, timer: null };
@@ -223,7 +260,7 @@ function rawSend(command, timeoutMs) {
       if (index !== -1) pending.splice(index, 1);
       // A late reply would desync the FIFO — restart the backend instead.
       stopBackend();
-      reject(new Error(`Backend did not answer "${command.cmd}" in time`));
+      reject(new Error(`Neuro Engine did not answer "${command.cmd}" in time`));
     }, timeoutMs);
     pending.push(entry);
     proc.stdin.write(`${JSON.stringify(command)}\n`, (err) => {
@@ -234,8 +271,8 @@ function rawSend(command, timeoutMs) {
         reject(
           new Error(
             err.code === 'EPIPE'
-              ? 'Backend unavailable: process stopped before answering'
-              : `Backend unavailable: ${err.message}`,
+              ? 'Neuro Engine unavailable: process stopped before answering'
+              : `Neuro Engine unavailable: ${err.message}`,
           ),
         );
       }
@@ -300,7 +337,22 @@ function forgetRestoredChannels(restoredChannels) {
 
 function registerPowerEvents() {
   powerMonitor.on('suspend', () => {
-    if (!currentSettings.sleep || !lastSuccessfulApply) return;
+    // Streaming always stops on sleep. With the sleep setting OFF
+    // that is a stream-stop (no lighting command, last frame stays
+    // lit); the backend is never spawned just for suspend.
+    if (!currentSettings.sleep) {
+      if (!backendProc || backendProc.killed) return;
+      sendCommand({ cmd: 'stream-stop' })
+        .then((response) => {
+          streamStoppedForSleep =
+            Boolean(response) && response.wasStreaming === true;
+        })
+        .catch((err) =>
+          console.error('[nrgb] stream-stop on sleep failed:', err.message),
+        );
+      return;
+    }
+    if (!lastSuccessfulApply) return;
     const { command, channels } = lastSuccessfulApply;
     lightsOffForSleep = true;
     sendCommand({
@@ -310,6 +362,8 @@ function registerPowerEvents() {
       color: validColor(command.color) || '#000000',
       brightness: 0,
       speed: clampPercent(command.speed) ?? 0,
+      saturation: 100,
+      illumination: 50,
     })
       .then((response) => {
         if (!response || response.ok !== true) {
@@ -323,6 +377,27 @@ function registerPowerEvents() {
   });
 
   powerMonitor.on('resume', () => {
+    if (streamStoppedForSleep && lastSuccessfulApply) {
+      streamStoppedForSleep = false;
+      const { command } = lastSuccessfulApply;
+      // A manual power-off stays off across sleep.
+      if (command.effect !== 'off') {
+        sendCommand({ ...command })
+          .then((response) => {
+            if (!response || response.ok !== true) {
+              console.error(
+                '[nrgb] stream re-apply after resume failed:',
+                (response && response.error) || 'invalid backend response',
+              );
+            }
+          })
+          .catch((err) =>
+            console.error('[nrgb] stream re-apply after resume failed:', err.message),
+          );
+      }
+      return;
+    }
+    streamStoppedForSleep = false;
     if (!lightsOffForSleep || !lastSuccessfulApply) return;
     lightsOffForSleep = false;
     if (!currentSettings.sleep) return;
@@ -347,7 +422,7 @@ function registerPowerEvents() {
 function unavailableDetect(error) {
   return {
     ok: false,
-    version: '1.0.0',
+    version: app.getVersion(),
     controllerPresent: false,
     probeOk: false,
     firmware: null,
@@ -358,7 +433,7 @@ function unavailableDetect(error) {
     ram: [],
     peripherals: [],
     conflict: { safeMode: false, vendorApp: null, message: null },
-    statusMessage: 'Controller not detected — backend unavailable.',
+    statusMessage: 'Controller not detected — Neuro Engine unavailable.',
     effects: [],
     backendUnavailable: true,
     error,
@@ -383,7 +458,7 @@ async function passThrough(kind, payload) {
         ok: false,
         appliedChannels: [],
         skippedChannels: [],
-        error: 'Invalid backend response',
+        error: 'Invalid Neuro Engine response',
       };
     }
     const askedChannels = Array.isArray(command.channels) ? command.channels : null;
@@ -395,7 +470,11 @@ async function passThrough(kind, payload) {
     if (Array.isArray(response.appliedChannels)) {
       result.appliedChannels = askedChannels
         ? filterChannels(response.appliedChannels, askedChannels)
-        : response.appliedChannels.filter((c) => typeof c === 'string');
+        : kind === 'peripheral-apply'
+          ? response.appliedChannels.filter(
+              (c) => c === `peripheral-${command.category}`,
+            )
+          : response.appliedChannels.filter((c) => typeof c === 'string');
     }
     if (Array.isArray(response.skippedChannels)) {
       result.skippedChannels = askedChannels
@@ -410,7 +489,9 @@ async function passThrough(kind, payload) {
     // any confirmed channel counts; custom-apply was already
     // filtered to the requested channels above.
     if (
-      (kind === 'custom-apply' || kind === 'profile-apply') &&
+      (kind === 'custom-apply' ||
+        kind === 'profile-apply' ||
+        kind === 'peripheral-apply') &&
       result.ok &&
       (!Array.isArray(result.appliedChannels) || result.appliedChannels.length === 0)
     ) {
@@ -418,7 +499,7 @@ async function passThrough(kind, payload) {
       result.appliedChannels = [];
       if (!result.error) {
         result.error =
-          'Backend reported success but did not confirm any applied channel';
+          'Neuro Engine reported success but did not confirm any applied channel';
       }
     }
     // A profile/custom apply that really lit channels becomes the
@@ -428,6 +509,8 @@ async function passThrough(kind, payload) {
     if (result.ok && Array.isArray(result.appliedChannels) && result.appliedChannels.length > 0) {
       if (kind === 'custom-apply') {
         rememberSuccessfulApply(command, result.appliedChannels);
+      } else if (kind === 'peripheral-apply') {
+        // SDK peripheral: motherboard sleep-replay mein nahi jata.
       } else if (kind === 'profile-apply' && response.profile && typeof response.profile === 'object') {
         const profile = response.profile;
         const replay = buildBackendCommand(
@@ -447,6 +530,8 @@ async function passThrough(kind, payload) {
               color: validColor(profile.color),
               brightness: clampPercent(profile.brightness) ?? 0,
               speed: clampPercent(profile.speed) ?? 0,
+              saturation: clampPercent(profile.saturation) ?? 100,
+              illumination: clampPercent(profile.illumination) ?? 50,
             },
             result.appliedChannels,
           );
@@ -503,7 +588,7 @@ function registerIpc() {
     try {
       const response = await sendCommand({ cmd: 'detect' });
       if (!response || typeof response !== 'object') {
-        return unavailableDetect('Backend returned an invalid detect response');
+        return unavailableDetect('Neuro Engine returned an invalid detect response');
       }
       return response;
     } catch (err) {
@@ -530,11 +615,29 @@ function registerIpc() {
     const brightness = clampPercent(payload.brightness);
     const speed = clampPercent(payload.speed);
     if (brightness === null || speed === null) return fail('Invalid brightness/speed');
+    const saturation =
+      payload.saturation === undefined ? 100 : clampPercent(payload.saturation);
+    const illumination =
+      payload.illumination === undefined
+        ? 50
+        : clampPercent(payload.illumination);
+    if (saturation === null || illumination === null) {
+      return fail('Invalid saturation/illumination');
+    }
 
-    const command = { cmd: 'apply', channels, effect, color, brightness, speed };
+    const command = {
+      cmd: 'apply',
+      channels,
+      effect,
+      color,
+      brightness,
+      speed,
+      saturation,
+      illumination,
+    };
     try {
       const response = await sendCommand(command);
-      if (!response || typeof response !== 'object') return fail('Invalid backend response');
+      if (!response || typeof response !== 'object') return fail('Invalid Neuro Engine response');
       const appliedChannels = filterChannels(response.appliedChannels, channels);
       // ok:true alone is not success: the backend must explicitly
       // confirm at least one requested channel, otherwise this is a
@@ -548,11 +651,14 @@ function registerIpc() {
           ? response.error || null
           : response.error ||
             (response.ok === true
-              ? 'Backend reported success but did not confirm any applied channel'
-              : 'Backend did not confirm the lighting change'),
+              ? 'Neuro Engine reported success but did not confirm any applied channel'
+              : 'Neuro Engine did not confirm the lighting change'),
         safeMode: response.safeMode === true,
         halted: response.halted === true,
       };
+      // A manual power-off (effect 'off') is remembered too, so a
+      // sleep/resume cycle keeps those lights off instead of
+      // resurrecting the effect the user switched off.
       if (result.ok) rememberSuccessfulApply(command, appliedChannels);
       return result;
     } catch (err) {
@@ -572,7 +678,7 @@ function registerIpc() {
     if (!channels) return fail('No valid channels selected');
     try {
       const response = await sendCommand({ cmd: 'restore', channels });
-      if (!response || typeof response !== 'object') return fail('Invalid backend response');
+      if (!response || typeof response !== 'object') return fail('Invalid Neuro Engine response');
       // Explicit confirmation only (either spelling): ok:true with
       // no confirmed channel never assumes the requested channels
       // were restored.
@@ -590,8 +696,8 @@ function registerIpc() {
           ? response.error || null
           : response.error ||
             (response.ok === true
-              ? 'Backend reported success but did not confirm any restored channel'
-              : 'Backend did not confirm lighting restoration'),
+              ? 'Neuro Engine reported success but did not confirm any restored channel'
+              : 'Neuro Engine did not confirm lighting restoration'),
         safeMode: response.safeMode === true,
         halted: response.halted === true,
       };
@@ -610,7 +716,10 @@ function registerIpc() {
     passThrough('profile-delete', payload),
   );
   ipcMain.handle('nrgb:custom-apply', (_event, payload) => passThrough('custom-apply', payload));
-  // Backend protocol 1.0 read-only views + ownership release.
+  ipcMain.handle('nrgb:peripheral-apply', (_event, payload) =>
+    passThrough('peripheral-apply', payload),
+  );
+  // Backend protocol 1.1 read-only views + ownership release.
   // Payload-free: passThrough/buildBackendCommand refuse extras by
   // construction (only { cmd } is ever sent for these kinds).
   ipcMain.handle('nrgb:get-capabilities', () => passThrough('getCapabilities'));
@@ -619,7 +728,19 @@ function registerIpc() {
   ipcMain.handle('nrgb:get-status', () => passThrough('getStatus'));
   ipcMain.handle('nrgb:get-conflicts', () => passThrough('getConflicts'));
   ipcMain.handle('nrgb:release-ownership', () => passThrough('releaseOwnership'));
+ipcMain.handle('nrgb:window-control', (_event, action) => {
+  if (!mainWindow || mainWindow.isDestroyed()) return { ok: false };
+  if (action === 'minimize') mainWindow.minimize();
+  else if (action === 'maximize') {
+    if (mainWindow.isMaximized()) mainWindow.unmaximize();
+    else mainWindow.maximize();
+  } else if (action === 'close') mainWindow.close();
+  else return { ok: false };
+  return { ok: true, maximized: mainWindow.isMaximized() };
+});
 }
+
+let mainWindow = null;
 
 function createWindow() {
   const startHidden = process.argv.includes('--hidden');
@@ -631,19 +752,53 @@ function createWindow() {
     backgroundColor: '#0A0F1F',
     autoHideMenuBar: true,
     title: 'N/RGB',
-    icon: path.join(__dirname, '..', 'build', 'icon.png'),
+    // Custom purple titlebar: renderer drag strip + renderer box
+    // window controls (minimise / maximise / close as neat boxes
+    // flush in the top-right corner, per Dawood's design).
+    frame: false,
+    titleBarStyle: 'hidden',
+    icon: path.join(__dirname, '..', 'build', 'icon.ico'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      ...ELECTRON_PERF.webPreferences,
     },
   });
+  mainWindow = win;
+  win.on('closed', () => {
+    if (mainWindow === win) mainWindow = null;
+  });
+  // Hidden/minimised: throttle the renderer to a trickle (the
+  // preview animation also pauses itself on visibilitychange);
+  // visible again: full rate. Design and behaviour are unchanged.
+  const throttle = () => {
+    if (!win.isDestroyed()) {
+      win.webContents.setFrameRate(ELECTRON_PERF.hiddenFrameRate);
+    }
+  };
+  const unthrottle = () => {
+    if (!win.isDestroyed()) {
+      win.webContents.setFrameRate(ELECTRON_PERF.visibleFrameRate);
+    }
+  };
+  const sendState = () => {
+    if (!win.isDestroyed()) win.webContents.send('nrgb:window-state', { maximized: win.isMaximized() });
+  };
+  win.on('maximize', sendState);
+  win.on('unmaximize', sendState);
+  win.on('minimize', throttle);
+  win.on('hide', throttle);
+  win.on('restore', unthrottle);
+  win.on('show', unthrottle);
+  win.on('focus', unthrottle);
+  win.webContents.setBackgroundThrottling(true);
   win.loadURL('app://-/index.html');
   // Launched at Windows startup: come up minimised, not in the way.
   if (startHidden) win.minimize();
   win.webContents.setWindowOpenHandler(({ url }) => {
-    shell.openExternal(url);
+    if (isSafeExternalUrl(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
   win.webContents.on('will-navigate', (event, url) => {
@@ -651,7 +806,16 @@ function createWindow() {
   });
 }
 
+app.on('second-instance', () => {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+  }
+});
+
 app.whenReady().then(() => {
+  if (!gotSingleInstanceLock) return;
   loadSettings();
   // Keep the OS login item in step with the saved setting (it may have
   // been removed outside the app). Failure is logged, not fatal.

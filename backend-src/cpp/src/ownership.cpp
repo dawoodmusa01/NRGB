@@ -1,6 +1,26 @@
 #include "urgb/ownership.hpp"
 
+#include <algorithm>
+#include <cctype>
+
 namespace urgb {
+namespace {
+// Category/connection spellings are internal today, but the RAM /
+// SMBus refusal must not depend on their casing: "RAM" from a
+// future record source is still RAM.
+bool isRamOrSmbus(const DeviceRecord& device) {
+    auto lower = [](std::string s) {
+        std::transform(s.begin(), s.end(), s.begin(),
+                       [](unsigned char c) {
+                           return (char)std::tolower(c);
+                       });
+        return s;
+    };
+    return lower(device.category) == "ram" ||
+           lower(device.category) == "memory" ||
+           lower(device.connection) == "smbus";
+}
+}  // namespace
 void OwnershipManager::registerDevice(const DeviceRecord& device) {
     if (device.id.empty()) return;
     devices_[device.id] = device;
@@ -8,11 +28,11 @@ void OwnershipManager::registerDevice(const DeviceRecord& device) {
     // Record update par status gir jaye (ya RAM ban jaye) to purani
     // selection khud khatam: mayWrite ke ilawa selected halat bhi
     // sachhi rahe, aadhi ownership nahi.
-    if (!mayReceiveCommands(device.status) || device.category == "ram" ||
-        device.connection == "smbus")
+    if (!mayReceiveCommands(device.status) || isRamOrSmbus(device))
         selected_[device.id] = false;
 }
 void OwnershipManager::setConflict(ConflictInfo conflict) {
+    if (conflict.deviceId.empty()) return;
     std::string deviceId = conflict.deviceId;
     conflicts_[deviceId] = std::move(conflict);
     selected_[deviceId] = false;  // sirf yehi device read-only, baaki chalte rahen
@@ -28,7 +48,7 @@ const ConflictInfo* OwnershipManager::conflict(const std::string& deviceId) cons
 bool OwnershipManager::select(const std::string& deviceId, std::string& reason) {
     auto it = devices_.find(deviceId);
     if (it == devices_.end()) { reason = "unknown device"; return false; }
-    if (it->second.category == "ram" || it->second.connection == "smbus") {
+    if (isRamOrSmbus(it->second)) {
         reason = "RAM select disabled hai, test baaki";
         return false;
     }

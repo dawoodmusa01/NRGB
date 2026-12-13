@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { memo, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { EFFECTS, type EffectId } from '@/lib/nrgb-data';
@@ -13,7 +13,7 @@ type EffectSelectProps = {
   available: EffectId[];
 };
 
-export function EffectSelect({ value, onChange, labelId, available }: EffectSelectProps) {
+function EffectSelectInner({ value, onChange, labelId, available }: EffectSelectProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -55,7 +55,26 @@ export function EffectSelect({ value, onChange, labelId, available }: EffectSele
         onClick={() => setOpen((o) => !o)}
         className="flex h-11 w-full items-center gap-3 rounded-lg border border-border bg-background px-3 text-sm transition-colors duration-200 ease-out hover:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <span aria-hidden className="rainbow-ring h-5 w-5 shrink-0 rounded-full" />
+        <span
+          aria-hidden
+          className={
+            value === 'cycle' || value === 'rainbow'
+              ? 'rainbow-ring h-5 w-5 shrink-0 rounded-full'
+              : 'h-5 w-5 shrink-0 rounded-full'
+          }
+          style={
+            value === 'static' || value === 'breathing' || value === 'comet'
+              ? { background: '#a020f0' }
+              : value === 'wave'
+                ? {
+                    background:
+                      'linear-gradient(135deg,#ff0000,#ffd400,#00e65c,#0057ff,#a020f0)',
+                  }
+                : value === 'custom-rainbow' || value === 'multi-colour' || value === 'gradient'
+                  ? { background: 'linear-gradient(to right,#a020f0,#ff4fa3,#00e5ff)' }
+                  : undefined
+          }
+        />
         <span className="flex-1 text-left">{current?.label}</span>
         <ChevronDown
           aria-hidden
@@ -69,6 +88,7 @@ export function EffectSelect({ value, onChange, labelId, available }: EffectSele
       <ul
         role="listbox"
         aria-labelledby={labelId}
+        aria-hidden={!open}
         className={cn(
           'absolute inset-x-0 top-full z-20 mt-2 flex flex-col gap-0.5 rounded-lg border border-border bg-popover p-1 shadow-2xl transition-all duration-200 ease-out',
           open
@@ -85,6 +105,7 @@ export function EffectSelect({ value, onChange, labelId, available }: EffectSele
               role="option"
               aria-selected={selected}
               aria-disabled={disabled}
+              title={disabled ? 'Not offered by the Neuro Engine' : undefined}
               tabIndex={open && !disabled ? 0 : -1}
               onClick={() => select(effect.id)}
               onKeyDown={(event) => {
@@ -110,3 +131,5 @@ export function EffectSelect({ value, onChange, labelId, available }: EffectSele
     </div>
   );
 }
+
+export const EffectSelect = memo(EffectSelectInner);

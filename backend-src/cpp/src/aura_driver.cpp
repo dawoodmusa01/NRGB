@@ -1,6 +1,7 @@
 #include "urgb/aura_driver.hpp"
 #include "urgb/effects.hpp"
 #include <algorithm>
+#include <chrono>
 
 namespace urgb {
 
@@ -40,25 +41,37 @@ const AuraEffect* findAuraEffect(const std::string& name) {
 
 AuraEffectCapabilities auraEffectCapabilities(const std::string& name) {
     AuraEffectCapabilities caps;
-    if (name == "custom") {
-        // Software gradient streamed as a direct per-LED frame;
-        // not a firmware mode, so no speed byte is claimed.
-        caps.known = true;
-        caps.usesColor = true;
-        caps.brightnessApplies = true;
-        caps.speedVerified = false;
-        caps.hardwareSide = false;
-        caps.perHeaderColor = false;
-        return caps;
-    }
+    const bool software = name == "custom" ||
+                          name == "custom-rainbow" ||
+                          name == "multi-colour" ||
+                          name == "comet" || name == "gradient" ||
+                          name == "color-cycle" || name == "per-led";
     const AuraEffect* effect = findAuraEffect(name);
-    if (!effect) return caps;
+    if (!effect && !software) return caps;
     caps.known = true;
-    caps.usesColor = effect->usesColor;
-    caps.brightnessApplies = effect->usesColor;
-    caps.speedVerified = false;  // no verified speed byte; never guessed
-    caps.hardwareSide = name != "direct";
-    caps.perHeaderColor = effect->usesColor && name != "direct";
+    caps.usesColor = effectUsesColour(name);
+    caps.usesGradient = effectUsesGradient(name);
+    // Brightness reaches every effect except off and music: static /
+    // colour firmware modes scale the EC36 colour, streamed effects
+    // scale every rendered frame. Music is firmware-only with no
+    // colour slot we can scale, so brightness honestly does not
+    // apply there (the UI never offers music).
+    caps.brightnessApplies = name != "off" && name != "music";
+    caps.saturationApplies = caps.brightnessApplies;
+    caps.illuminationApplies = caps.brightnessApplies;
+    // Speed is real exactly where the renderer runs: streamed
+    // multi-colour effects, software gradient effects, and
+    // colour-animated effects (which stream on speed deviation).
+    // Static/off/direct/custom/music have no speed byte and no
+    // renderer, so speed is never claimed for them.
+    caps.speedVerified = effectIsAnimated(name) && name != "music";
+    EffectSettings identity;
+    identity.effect = name;
+    caps.streamed = effectStreams(identity);
+    caps.hardwareSide = !caps.streamed && name != "direct" &&
+                        name != "custom";
+    caps.perHeaderColor = caps.usesColor && !caps.usesGradient &&
+                          name != "direct";
     return caps;
 }
 
@@ -78,6 +91,11 @@ RgbColor scaleBrightness(RgbColor color, int brightnessPercent) {
 }
 
 std::vector<uint8_t> auraModePacket(int effectChannel, uint8_t mode) {
+    // Effect channels are 0..4 (up to 4 ARGB headers plus the
+    // onboard zone). An out-of-range channel (e.g. -1 from an
+    // invalid zone key) must never wrap into a real channel byte:
+    // empty packet, which the HID layer refuses.
+    if (effectChannel < 0 || effectChannel > 4) return {};
     return auraPacket({0xEC, 0x35, (uint8_t)effectChannel, 0x00, 0x00, mode});
 }
 std::vector<uint8_t> auraEffectColorPacket(uint16_t mask, RgbColor color) {
@@ -117,6 +135,7 @@ std::vector<std::vector<uint8_t>> auraDirectFramePackets(
     if (directChannel < 0 || directChannel > 4 || frame.empty() ||
         frame.size() > 255)
         return packets;
+    packets.reserve((frame.size() + 19) / 20);
     int ledCount = (int)frame.size();
     for (int offset = 0; offset < ledCount; offset += 20) {
         int count = std::min(20, ledCount - offset);
@@ -164,32 +183,34 @@ std::vector<std::vector<uint8_t>> auraDirectPackets(int directChannel,
 }
 std::vector<RgbColor> auraCustomGradientFrame(
     const std::vector<RgbColor>& stops, int ledCount,
-    int brightnessPercent) {
+    int brightnessPercent, int saturation, int illumination) {
     std::vector<RgbColor> frame;
     if (stops.size() < 2 || stops.size() > 8 || ledCount < 1 ||
         ledCount > 255)
         return frame;
     frame.reserve((size_t)ledCount);
     for (int i = 0; i < ledCount; ++i) {
-        // Position along the stop ramp: 0 at the first LED,
-        // stops-1 at the last, linear between neighbouring stops.
+        // HSV shortest-hue interpolation (streaming.cpp): red->blue
+        // passes through magenta, not the grey-brown of RGB lerp.
         double pos = ledCount == 1
                          ? 0.0
-                         : (double)i * (double)(stops.size() - 1) /
-                               (double)(ledCount - 1);
-        size_t lo = (size_t)pos;
-        if (lo + 1 >= stops.size()) lo = stops.size() - 2;
-        double frac = pos - (double)lo;
-        auto mix = [&](uint8_t a, uint8_t b) {
-            return (uint8_t)((double)a + ((double)b - (double)a) * frac +
-                             0.5);
-        };
-        RgbColor c{mix(stops[lo].r, stops[lo + 1].r),
-                   mix(stops[lo].g, stops[lo + 1].g),
-                   mix(stops[lo].b, stops[lo + 1].b)};
+                         : (double)i / (double)(ledCount - 1);
+        RgbColor c = gradientColourAt(stops, pos, /*wrap=*/false);
+        c = adjustSaturationIllumination(c, saturation, illumination);
         frame.push_back(scaleBrightness(c, brightnessPercent));
     }
     return frame;
+}
+
+std::vector<RgbColor> auraRainbowFrame(int ledCount,
+                                       int brightnessPercent) {
+    if (ledCount < 1 || ledCount > 255) return {};
+    EffectSettings settings;
+    settings.effect = "rainbow";
+    settings.brightness = brightnessPercent;
+    StreamChannel channel;
+    channel.ledCount = ledCount;
+    return renderStreamFrame(settings, channel, 0.0);
 }
 
 std::vector<uint8_t> auraSavePacket() { return auraPacket({0xEC, 0x3F, 0x55}); }
@@ -228,6 +249,10 @@ int auraEffectChannel(const AuraProbeResult& probe, const std::string& key) {
     // The old per-type numbering (all headers = 1) sent every
     // header's effect mode to one wrong channel on AR32 boards.
     int i = argbIndex(key);
+    // At most 4 ARGB headers exist on this controller family, and a
+    // header the probe did not count has no channel: argb4 on a
+    // 3-header board would otherwise alias the onboard channel.
+    if (i > 4 || (probe.discovered && i > probe.argbChannels)) return -1;
     if (auraAr32Firmware(probe.firmware)) {
         if (key == "onboard") return probe.argbChannels;
         return i >= 1 ? i - 1 : -1;
@@ -240,7 +265,8 @@ int auraEffectChannel(const AuraProbeResult& probe, const std::string& key) {
 int auraDirectChannel(const std::string& key) {
     if (key == "onboard") return 4;
     int i = argbIndex(key);
-    return i >= 1 ? i - 1 : -1;
+    // argb5 would alias the onboard direct channel (4); refuse it.
+    return (i >= 1 && i <= 4) ? i - 1 : -1;
 }
 
 bool parseAuraFirmware(const std::vector<uint8_t>& response, std::string& firmware) {
@@ -327,6 +353,10 @@ static bool readMarker(IHidSession& session, uint8_t marker,
 
 bool AuraDriver::probeHardware(AuraProbeResult& out, std::string& error,
                                const std::vector<HidDeviceInfo>* enumerated) {
+    // Detect is an explicit re-check: streaming stops first so the
+    // probe never opens a second session beside the worker's.
+    std::lock_guard<std::mutex> writeLock(writeMutex_);
+    stopStreamingLocked();
     out = AuraProbeResult{};
     // Explicit re-check: duplicate suppression reset, taake Check
     // Again ke baad wahi apply user chahe to dobara bheja jaye.
@@ -407,12 +437,14 @@ bool AuraDriver::probeHardware(AuraProbeResult& out, std::string& error,
 
 std::vector<AuraChannel> AuraDriver::channels() const {
     std::vector<AuraChannel> out;
-    std::string onboardStatus = "pata nahi chal saka";
+    // No phantom onboard zone: the onboard channel is listed only
+    // when a discovered probe actually counted mainboard LEDs.
+    // A board with 0 onboard LEDs (or no probe yet) exposes just
+    // its probed ARGB headers, matching controllableChannelsFor().
     if (probe_.present && probe_.discovered && probe_.mainboardLeds > 0)
-        onboardStatus = "laga hua hai (" + std::to_string(probe_.mainboardLeds) + " LEDs)";
-    else if (!probe_.present)
-        onboardStatus = "pata nahi chal saka (controller nahi mila)";
-    out.push_back({"onboard", "Motherboard", "Hardware test pending", onboardStatus});
+        out.push_back({"onboard", "Motherboard", "Hardware test pending",
+                       "laga hua hai (" +
+                           std::to_string(probe_.mainboardLeds) + " LEDs)"});
     if (probe_.discovered) {
         for (int i = 1; i <= probe_.argbChannels; ++i) {
             out.push_back({"argb" + std::to_string(i),
@@ -425,18 +457,36 @@ std::vector<AuraChannel> AuraDriver::channels() const {
 
 std::string AuraDriver::wireSignature(const EffectSettings& settings,
                                       RgbColor scaledColor) const {
+    // The signature must change exactly when the wire state would:
+    // effect, streamed-vs-firmware path, colour, speed (animated
+    // effects only -- static speed is not a wire state), saturation,
+    // illumination, gradient stops, topology, selected channels,
+    // LED counts and per-header overrides. Brightness is included
+    // whenever it can change the output beyond the scaled colour
+    // byte (streamed/multi-colour effects render from brightness
+    // directly, so a black picked colour must not hide a brightness
+    // change); for static black it is the same wire state and stays
+    // suppressed.
     std::string sig = settings.effect;
+    sig += effectStreams(settings) ? "|stream" : "|firmware";
     sig += '|' + std::to_string(scaledColor.r) + ',' +
            std::to_string(scaledColor.g) + ',' +
            std::to_string(scaledColor.b);
-    // Custom gradient: har stop (brightness-scaled) signature mein,
-    // warna alag gradient wahi purana samajh kar rok diya jata.
-    if (settings.effect == "custom") {
+    if (effectIsAnimated(settings.effect) &&
+        settings.effect != "music")
+        sig += "|sp" + std::to_string(settings.speed);
+    sig += "|sat" + std::to_string(settings.saturation) + "|ill" +
+           std::to_string(settings.illumination);
+    const bool brightnessMatters =
+        effectStreams(settings) || effectUsesGradient(settings.effect) ||
+        (scaledColor.r | scaledColor.g | scaledColor.b) != 0;
+    if (brightnessMatters)
+        sig += "|br" + std::to_string(settings.brightness);
+    if (effectUsesGradient(settings.effect)) {
         for (const auto& stop : settings.customStops) {
-            RgbColor scaled = scaleBrightness(stop, settings.brightness);
-            sig += "|stop" + std::to_string(scaled.r) + ',' +
-                   std::to_string(scaled.g) + ',' +
-                   std::to_string(scaled.b);
+            sig += "|stop" + std::to_string(stop.r) + ',' +
+                   std::to_string(stop.g) + ',' +
+                   std::to_string(stop.b);
         }
     }
     sig += "|topo" + std::to_string(probe_.argbChannels) + '/' +
@@ -445,42 +495,70 @@ std::string AuraDriver::wireSignature(const EffectSettings& settings,
         sig += '|' + key;
         if (key != "onboard") {
             sig += ':' + std::to_string(headerLedCount(key));
-            RgbColor overrideColor;
-            if (headerColor(key, overrideColor))
-                sig += ":ov" + std::to_string(overrideColor.r) + ',' +
-                       std::to_string(overrideColor.g) + ',' +
-                       std::to_string(overrideColor.b);
+            int i = argbIndex(key);
+            if (i >= 1 && i - 1 < (int)headerColorSet_.size() &&
+                headerColorSet_[i - 1]) {
+                const RgbColor& raw = headerColors_[i - 1];
+                sig += ":ov" + std::to_string(raw.r) + ',' +
+                       std::to_string(raw.g) + ',' +
+                       std::to_string(raw.b) + '@' +
+                       std::to_string(headerColorBrightness_[i - 1]);
+            }
         }
     }
     return sig;
 }
 
-bool AuraDriver::writeSelected(const EffectSettings& settings, std::string& error,
-                               bool force) {
-    const bool isCustom = settings.effect == "custom";
+bool AuraDriver::writeSelected(const EffectSettings& settings,
+                               std::string& error, bool force,
+                               bool firmwareOnly) {
+    std::lock_guard<std::mutex> writeLock(writeMutex_);
+    // An unacknowledged streaming HID failure blocks every further
+    // lighting write at the driver level, not only in the caller's
+    // safety layer: a new apply racing the failure callback must
+    // never start a fresh stream (or firmware mode) on a controller
+    // that just failed a write. The safety layer acknowledges the
+    // failure with clearStreamError() after halting control; until
+    // then nothing is sent. Read-only probeHardware stays allowed
+    // so detection can still diagnose the controller.
+    if (!streamError().empty()) {
+        error = "streaming write failed earlier (" + streamError() +
+                "); command nahi bheja gaya";
+        return false;
+    }
+    const bool isGradient = effectUsesGradient(settings.effect);
+    const bool isSoftware = isSoftwareAnimatedEffect(settings.effect);
     const AuraEffect* effect = findAuraEffect(settings.effect);
-    if (!effect && !isCustom) { error = "effect '" + settings.effect + "' AURA par verified nahi"; return false; }
-    // Custom stops ki jaanch sab se pehle: ghalat stops par device
-    // khulta hi nahi, koi packet nahi jata.
-    if (isCustom && (settings.customStops.size() < 2 ||
-                     settings.customStops.size() > 8)) {
+    if (!effect && !isGradient && !isSoftware) {
+        error = "effect '" + settings.effect +
+                "' AURA par verified nahi";
+        return false;
+    }
+    // Gradient stops ki jaanch sab se pehle: ghalat stops par device
+    // khulta hi nahi, koi packet nahi jata, chalti stream bhi nahi
+    // rukti (validation fail = kuch nahi badla).
+    if (isGradient && (settings.customStops.size() < 2 ||
+                       settings.customStops.size() > 8)) {
         error = "custom effect needs 2 to 8 colour stops; "
                 "command nahi bheja gaya";
         return false;
     }
     if (selected_.empty()) {
-        error = "koi channel select nahi hai; motherboard ko command nahi bheja gaya";
+        error = "koi channel select nahi hai; motherboard ko command "
+                "nahi bheja gaya";
         return false;
     }
     // Adopt ki hui probe values hadood mein hon; warna mask shift
     // (1u << mainboardLeds) UB ho sakta tha.
     if (probe_.argbChannels < 0 || probe_.argbChannels > 4 ||
         probe_.mainboardLeds < 0 || probe_.mainboardLeds > 16) {
-        error = "motherboard topology durust nahi; command nahi bheja gaya";
+        error = "motherboard topology durust nahi; command nahi "
+                "bheja gaya";
         return false;
     }
     if (selected_.count("onboard") && !probe_.discovered) {
-        error = "motherboard channel detect nahi hua; command nahi bheja gaya";
+        error = "motherboard channel detect nahi hua; command nahi "
+                "bheja gaya";
         return false;
     }
     for (const auto& key : selected_) {
@@ -511,37 +589,151 @@ bool AuraDriver::writeSelected(const EffectSettings& settings, std::string& erro
     }
     if (settings.effect == "direct" && selected_.count("onboard") &&
         probe_.mainboardLeds < 1) {
-        error = "motherboard par fixed LEDs detect nahi hue; command nahi bheja gaya";
+        error = "motherboard par fixed LEDs detect nahi hue; command "
+                "nahi bheja gaya";
         return false;
     }
     // Sirf onboard select ho, fixed LEDs hon hi na, aur effect rang
-    // wala ho: ye pehle EC35 bhej kar phir error deta tha. Ab
-    // validation packet se pehle hai, kuch nahi jata.
-    if (!isCustom && effect->usesColor && settings.effect != "direct" &&
-        selected_.size() == 1 && selected_.count("onboard") &&
-        probe_.mainboardLeds == 0) {
-        error = "motherboard par fixed LEDs detect nahi hue; command nahi bheja gaya";
+    // wala ho: validation packet se pehle hai, kuch nahi jata.
+    if (!isGradient && effect && effect->usesColor &&
+        settings.effect != "direct" && selected_.size() == 1 &&
+        selected_.count("onboard") && probe_.mainboardLeds == 0) {
+        error = "motherboard par fixed LEDs detect nahi hue; command "
+                "nahi bheja gaya";
         return false;
     }
-    if (!transport_) { error = "no HID transport on this platform"; return false; }
-    RgbColor color = scaleBrightness(settings.color, settings.brightness);
-    // Duplicate write band: bilkul wahi wire halat dobara bhejna
-    // HID traffic ke siwa kuch nahi. Validation upar ho chuki hai,
-    // is liye ghalat selection yahan success nahi banti. Restore
-    // force=true se aata hai: deselect par packet lazmi jata hai.
+
+    // Saturation/illumination are applied to the picked colour here
+    // for the firmware EC36 path; the streaming renderer applies
+    // them per frame from the same settings, so both paths show the
+    // same colour. Identity: saturation 100, illumination 50.
+    RgbColor adjusted = adjustSaturationIllumination(
+        settings.color, settings.saturation, settings.illumination);
+    RgbColor color = scaleBrightness(adjusted, settings.brightness);
+
+    const bool streamed = !firmwareOnly && effectStreams(settings);
+    const bool directOneShot =
+        settings.effect == "direct" || settings.effect == "custom";
+
+    // Pre-build and validate everything before opening the device
+    // (and before stopping a running stream), so a validation
+    // failure sends nothing and changes nothing.
+    std::vector<StreamChannel> streamChannels;
+    std::vector<std::vector<std::vector<uint8_t>>> directFrames;
+    for (const auto& key : ordered) {
+        if (auraModePacket(auraEffectChannel(probe_, key), 0x00)
+                .empty()) {
+            error = "channel pehchan pakki nahi ('" + key +
+                    "'); motherboard ko command nahi bheja gaya";
+            return false;
+        }
+        if (streamed || directOneShot) {
+            int leds = key == "onboard" ? probe_.mainboardLeds
+                                        : headerLedCount(key);
+            if (leds < 1 || leds > 255) {
+                error = "channel par LED count detect nahi hua; "
+                        "command nahi bheja gaya";
+                return false;
+            }
+            if (streamed) {
+                StreamChannel channel;
+                channel.key = key;
+                channel.effectChannel =
+                    auraEffectChannel(probe_, key);
+                channel.directChannel = auraDirectChannel(key);
+                channel.ledCount = leds;
+                channel.colour = settings.color;
+                int i = argbIndex(key);
+                if (i >= 1 && i - 1 < (int)headerColorSet_.size() &&
+                    headerColorSet_[i - 1]) {
+                    channel.hasColourOverride = true;
+                    channel.colourOverride = headerColors_[i - 1];
+                    channel.overrideBrightness =
+                        headerColorBrightness_[i - 1];
+                }
+                // Renderer must produce a frame for this effect;
+                // an empty frame means no renderer, refuse here
+                // rather than streaming nothing.
+                if (renderStreamFrame(settings, channel, 0.0).empty()) {
+                    error = "effect '" + settings.effect +
+                            "' ka renderer nahi hai; command nahi "
+                            "bheja gaya";
+                    return false;
+                }
+                streamChannels.push_back(channel);
+            } else {
+                std::vector<std::vector<uint8_t>> packets =
+                    settings.effect == "custom"
+                        ? auraDirectFramePackets(
+                              auraDirectChannel(key),
+                              auraCustomGradientFrame(
+                                  settings.customStops, leds,
+                                  settings.brightness,
+                                  settings.saturation,
+                                  settings.illumination))
+                        : auraDirectPackets(auraDirectChannel(key),
+                                            leds, color);
+                if (packets.empty()) {
+                    error = "direct frame nahi bana; command nahi "
+                            "bheja gaya";
+                    return false;
+                }
+                directFrames.push_back(std::move(packets));
+            }
+        } else if (key != "onboard") {
+            int bit = probe_.mainboardLeds + (argbIndex(key) - 1);
+            if (bit >= 16) {
+                error = "header colour slot EC36 mask se bahar hai; "
+                        "command nahi bheja gaya";
+                return false;
+            }
+        }
+    }
+    if (!transport_) {
+        error = "no HID transport on this platform";
+        return false;
+    }
+    // Duplicate write band: bilkul wahi wire halat dobara bhejna HID
+    // traffic ke siwa kuch nahi. Streamed duplicate apply chalti
+    // stream ko restart nahi karta. Restore force=true se aata hai:
+    // deselect par packet lazmi jata hai. Firmware restore ka
+    // signature streamed rainbow se alag hai, is liye restore ke
+    // baad wahi rainbow apply stream shuru karega, suppress nahi
+    // hoga -- dono asal mein alag wire halat hain.
     std::string signature = wireSignature(settings, color);
+    if (firmwareOnly) signature += "|restore";
     if (!force && !lastSentSignature_.empty() &&
-        signature == lastSentSignature_) {
+        signature == lastSentSignature_ &&
+        // A streamed signature with no worker running (stream-stop
+        // for sleep, detect, release) is not the same wire state:
+        // the effect is frozen on its last frame, so re-applying
+        // must restart the stream instead of being suppressed.
+        !(streamed && !streaming_.load())) {
         ++suppressedApplies_;
         return true;
     }
+
+    // Naya asal command hai: purani stream pehle band, taake do
+    // session ek saath kabhi na likhein. Off/static/firmware/
+    // restore sab yahin se stream rokte hain.
+    stopStreamingLocked();
+
+    if (streamed) {
+        return startStreamingLocked(settings, streamChannels,
+                                    signature, error);
+    }
+
     // Probe wala device path cache se; cache na ho to ek dafa
     // enumerate karke yaad kar lo. Open fail par cache saaf aur
-    // error wapas — usi call mein retry kabhi nahi.
+    // error wapas -- usi call mein retry kabhi nahi.
     if (!cachedInfo_) {
         const HidDeviceInfo* info =
             transport_->findUsage(kVid, kPid, kUsagePage, kUsage);
-        if (!info) { error = "AURA controller nahi mila"; return false; }
+        if (!info) {
+            error = "AURA controller nahi mila";
+            lastSentSignature_.clear();
+            return false;
+        }
         cachedInfo_ = *info;
     }
     auto session = transport_->open(*cachedInfo_, error);
@@ -552,14 +744,8 @@ bool AuraDriver::writeSelected(const EffectSettings& settings, std::string& erro
     }
     // Har packet ginati ke saath; koi bhi fail signature saaf kar
     // deta hai taake agli koshish aadhi halat par bharosa na kare.
-    // Our sessions are short-lived (open per apply), so the Gen1
-    // select the reference driver sends once per device open goes
-    // at the start of every session, before any mode packet.
-    if (!session->writeReport(auraGen1Packet(), error)) {
-        lastSentSignature_.clear();
-        return false;
-    }
-    ++sentPackets_;
+    // Sessions are short-lived (open per apply) except streaming,
+    // so the Gen1 select goes at the start of every session.
     auto writeCounted = [&](const std::vector<uint8_t>& packet) {
         if (!session->writeReport(packet, error)) {
             lastSentSignature_.clear();
@@ -568,60 +754,29 @@ bool AuraDriver::writeSelected(const EffectSettings& settings, std::string& erro
         ++sentPackets_;
         return true;
     };
-    // Only selected channels are written; unselected headers untouched.
-    // Firmware effects (static included), following the public
-    // OpenRGB Aura mainboard method: per selected zone, EC35 mode
-    // on that zone's own effect channel, then EC36 colour with
-    // the zone's mask bits -- always, colourless modes included
-    // (their colour bytes are zero). EC36 slots are global: the
-    // onboard zone occupies the first mainboardLeds slots, header
-    // i sits at slot mainboardLeds + (i-1). EC3F 0x55 is never
-    // sent here: it preserves state in board memory across
-    // power-off (flash wear), it is not an apply/commit step --
-    // saveToBoard() is the explicit API for it. Brightness is
-    // applied by scaling the colour; speed/direction have no
-    // verified byte on this controller and are not sent. Direct
-    // streaming is separate: EC35 0xFF, then EC40 per-LED frames
-    // at the user resize count.
-    bool direct = settings.effect == "direct" || isCustom;
-    if (direct) {
+    if (!writeCounted(auraGen1Packet())) return false;
+    if (directOneShot) {
         for (const auto& key : ordered)
             if (!writeCounted(auraModePacket(
                     auraEffectChannel(probe_, key), 0xFF)))
                 return false;
-        for (const auto& key : ordered) {
-            int leds = key == "onboard" ? probe_.mainboardLeds
-                                        : headerLedCount(key);
-            if (leds < 1) {
-                error = "channel par LED count detect nahi hua; command nahi bheja gaya";
-                return false;
-            }
-            // Custom: per-LED gradient frame (brightness stops par
-            // scale hoti hai). Direct: solid colour frame.
-            std::vector<std::vector<uint8_t>> packets =
-                isCustom
-                    ? auraDirectFramePackets(
-                          auraDirectChannel(key),
-                          auraCustomGradientFrame(settings.customStops,
-                                                  leds,
-                                                  settings.brightness))
-                    : auraDirectPackets(auraDirectChannel(key), leds,
-                                        color);
-            if (packets.empty()) {
-                error = "direct frame nahi bana; command nahi bheja gaya";
-                lastSentSignature_.clear();
-                return false;
-            }
+        for (const auto& packets : directFrames)
             for (const auto& packet : packets)
                 if (!writeCounted(packet)) return false;
-        }
         lastSentSignature_ = signature;
         return true;
     }
-    RgbColor effectColor = effect->usesColor ? color : RgbColor{0, 0, 0};
+    // Firmware effects: per selected zone, EC35 mode on that zone's
+    // own effect channel, then EC36 colour with the zone's mask
+    // bits -- always, colourless modes included (their colour bytes
+    // are zero). EC36 slots are global: onboard occupies the first
+    // mainboardLeds slots, header i sits at mainboardLeds + (i-1).
+    // EC3F is never sent here (board-memory save, flash wear).
+    RgbColor effectColor =
+        effect && effect->usesColor ? color : RgbColor{0, 0, 0};
     for (const auto& key : ordered) {
-        if (!writeCounted(auraModePacket(auraEffectChannel(probe_, key),
-                                         effect->mode)))
+        if (!writeCounted(auraModePacket(
+                auraEffectChannel(probe_, key), effect->mode)))
             return false;
         if (key == "onboard") {
             if (probe_.mainboardLeds > 0) {
@@ -636,10 +791,20 @@ bool AuraDriver::writeSelected(const EffectSettings& settings, std::string& erro
             int bit = probe_.mainboardLeds + (i - 1);
             if (bit < 16) {
                 RgbColor zoneColor = effectColor;
-                RgbColor overrideColor;
-                if (effect->usesColor && headerColor(key, overrideColor))
-                    zoneColor = overrideColor;
-                std::vector<RgbColor> byBit(16, zoneColor);
+                if (effect->usesColor && i - 1 >= 0 &&
+                    i - 1 < (int)headerColorSet_.size() &&
+                    headerColorSet_[i - 1]) {
+                    RgbColor rawAdjusted =
+                        adjustSaturationIllumination(
+                            headerColors_[i - 1],
+                            settings.saturation,
+                            settings.illumination);
+                    zoneColor = scaleBrightness(
+                        rawAdjusted, headerColorBrightness_[i - 1]);
+                }
+                // Sirf mask wale slot mein rang; baqi slots zero.
+                std::vector<RgbColor> byBit(16, RgbColor{0, 0, 0});
+                byBit[bit] = zoneColor;
                 if (!writeCounted(auraEffectColorPacketMulti(
                         (uint16_t)(1u << bit), byBit)))
                     return false;
@@ -648,6 +813,210 @@ bool AuraDriver::writeSelected(const EffectSettings& settings, std::string& erro
     }
     lastSentSignature_ = signature;
     return true;
+}
+
+// --- streaming worker -------------------------------------------------------
+
+void AuraDriver::recordStreamError(const std::string& error) {
+    std::function<void(const std::string&)> callback;
+    {
+        std::lock_guard<std::mutex> lock(streamStateMutex_);
+        streamError_ = error;
+        callback = streamErrorCallback_;
+    }
+    streaming_.store(false);
+    // Callback fires on the worker thread: it must only record the
+    // failure (backend sets an atomic flag); the safety halt itself
+    // is applied by the protocol thread, never from here. A
+    // throwing callback must never terminate the process from the
+    // worker thread.
+    if (callback) {
+        try {
+            callback(error);
+        } catch (...) {
+        }
+    }
+}
+
+std::string AuraDriver::streamError() const {
+    std::lock_guard<std::mutex> lock(streamStateMutex_);
+    return streamError_;
+}
+
+void AuraDriver::clearStreamError() {
+    std::lock_guard<std::mutex> lock(streamStateMutex_);
+    streamError_.clear();
+}
+
+std::string AuraDriver::streamingEffect() const {
+    std::lock_guard<std::mutex> lock(streamStateMutex_);
+    return streaming_.load() ? streamingEffect_ : std::string();
+}
+
+void AuraDriver::stopStreamingLocked() {
+    if (!streamThread_.joinable()) {
+        streaming_.store(false);
+        return;
+    }
+    streamStop_.store(true);
+    ++streamGeneration_;  // invalidate the worker's generation
+    streamWake_.notify_all();
+    streamThread_.join();
+    streaming_.store(false);
+    std::lock_guard<std::mutex> lock(streamStateMutex_);
+    streamingEffect_.clear();
+}
+
+void AuraDriver::stopStreaming() {
+    std::lock_guard<std::mutex> lock(writeMutex_);
+    stopStreamingLocked();
+}
+
+bool AuraDriver::startStreamingLocked(
+    const EffectSettings& settings,
+    const std::vector<StreamChannel>& channels,
+    const std::string& signature, std::string& error) {
+    // Session once, Gen1 once, EC35 0xFF once per channel, first
+    // frame synchronously -- apply() success means a real frame
+    // reached the controller. The worker then owns the session and
+    // writes EC40 frames only (never EC36/EC3F while streaming).
+    if (!cachedInfo_) {
+        const HidDeviceInfo* info =
+            transport_->findUsage(kVid, kPid, kUsagePage, kUsage);
+        if (!info) {
+            error = "AURA controller nahi mila";
+            lastSentSignature_.clear();
+            return false;
+        }
+        cachedInfo_ = *info;
+    }
+    auto session = transport_->open(*cachedInfo_, error);
+    if (!session) {
+        cachedInfo_.reset();
+        lastSentSignature_.clear();
+        return false;
+    }
+    auto writeCounted = [&](const std::vector<uint8_t>& packet) {
+        if (!session->writeReport(packet, error)) {
+            lastSentSignature_.clear();
+            return false;
+        }
+        ++sentPackets_;
+        return true;
+    };
+    if (!writeCounted(auraGen1Packet())) return false;
+    for (const auto& channel : channels)
+        if (!writeCounted(
+                auraModePacket(channel.effectChannel, 0xFF)))
+            return false;
+    for (const auto& channel : channels) {
+        auto frame = renderStreamFrame(settings, channel, 0.0);
+        for (const auto& packet :
+             auraDirectFramePackets(channel.directChannel, frame))
+            if (!writeCounted(packet)) return false;
+    }
+    {
+        std::lock_guard<std::mutex> lock(streamStateMutex_);
+        streamError_.clear();
+        streamingEffect_ = settings.effect;
+    }
+    streamStop_.store(false);
+    uint64_t generation = ++streamGeneration_;
+    streaming_.store(true);
+    lastSentSignature_ = signature;
+    try {
+        streamThread_ = std::thread(
+            [this, session = std::move(session), settings, channels,
+             generation]() mutable {
+                streamWorker(std::move(session), settings, channels,
+                             generation);
+            });
+    } catch (const std::exception& e) {
+        // First frame reached the controller but no worker exists:
+        // report failure honestly and clear the signature so a
+        // later apply is not duplicate-suppressed into a frozen
+        // frame that looks like a running stream.
+        streaming_.store(false);
+        lastSentSignature_.clear();
+        error = std::string("streaming worker start nahi hua: ") +
+                e.what();
+        return false;
+    }
+    return true;
+}
+
+void AuraDriver::streamWorker(std::unique_ptr<IHidSession> session,
+                              EffectSettings settings,
+                              std::vector<StreamChannel> channels,
+                              uint64_t generation) {
+    // ~20 fps. Phase is computed from elapsed time, so if a frame
+    // is late the next one jumps to the current phase instead of
+    // replaying stale frames (latest frame wins / coalescing).
+    const auto start = std::chrono::steady_clock::now();
+    const double rate = speedPhaseRate(settings.speed);
+    auto nextFrame = start + std::chrono::milliseconds(50);
+    std::mutex wakeMutex;
+    auto stopRequested = [&] {
+        return streamStop_.load() ||
+               streamGeneration_.load() != generation;
+    };
+    try {
+        while (!stopRequested()) {
+            {
+                std::unique_lock<std::mutex> lock(wakeMutex);
+                streamWake_.wait_until(lock, nextFrame, stopRequested);
+            }
+            if (stopRequested()) break;
+            auto now = std::chrono::steady_clock::now();
+            double elapsed =
+                std::chrono::duration<double>(now - start).count();
+            double phase = elapsed * rate;
+            std::string error;
+            bool ok = true;
+            for (const auto& channel : channels) {
+                auto frame =
+                    renderStreamFrame(settings, channel, phase);
+                for (const auto& packet : auraDirectFramePackets(
+                         channel.directChannel, frame)) {
+                    // Stop is honoured between packets, not only
+                    // between frames: with a slow HID write (up to
+                    // the 2 s transport timeout per packet) a
+                    // frame-level check could keep sending for
+                    // seconds after off/restore/detect asked to
+                    // stop, and block the joining thread with it.
+                    if (stopRequested()) break;
+                    if (!session->writeReport(packet, error)) {
+                        ok = false;
+                        break;
+                    }
+                    ++sentPackets_;
+                }
+                if (!ok || stopRequested()) break;
+            }
+            if (!ok) {
+                // HID error while streaming: stop immediately, no
+                // retry, no further packets. The safety layer
+                // halts control from the recorded error.
+                recordStreamError(
+                    error.empty() ? "streaming write failed" : error);
+                return;
+            }
+            nextFrame += std::chrono::milliseconds(50);
+            if (nextFrame < now)
+                nextFrame = now + std::chrono::milliseconds(50);
+        }
+    } catch (const std::exception& e) {
+        // Allocation/render failure on the worker thread must stop
+        // the stream through the same safety path as a HID error,
+        // never terminate the process.
+        recordStreamError(std::string("streaming worker failed: ") +
+                          e.what());
+        return;
+    } catch (...) {
+        recordStreamError("streaming worker failed: unknown error");
+        return;
+    }
+    streaming_.store(false);
 }
 
 bool AuraDriver::apply(const DeviceRecord& device, const EffectSettings& settings,
@@ -661,6 +1030,7 @@ bool AuraDriver::apply(const DeviceRecord& device, const EffectSettings& setting
 }
 
 bool AuraDriver::setHeaderLedCount(const std::string& key, int count) {
+    std::lock_guard<std::mutex> lock(writeMutex_);
     int i = argbIndex(key);
     if (i < 1 || i > probe_.argbChannels) return false;
     int ceiling = (i - 1 < (int)probe_.headerMaxLeds.size() &&
@@ -669,7 +1039,13 @@ bool AuraDriver::setHeaderLedCount(const std::string& key, int count) {
     if (count < 1 || count > ceiling) return false;
     if ((int)headerLedCounts_.size() < probe_.argbChannels)
         headerLedCounts_.resize(probe_.argbChannels, 0);
-    if (headerLedCounts_[i - 1] != count) lastSentSignature_.clear();
+    if (headerLedCounts_[i - 1] != count) {
+        // Frame length is snapshotted in the worker; a resize stops
+        // the stream so the next apply restarts at the new count
+        // instead of silently streaming the old length.
+        stopStreamingLocked();
+        lastSentSignature_.clear();
+    }
     headerLedCounts_[i - 1] = count;
     return true;
 }
@@ -692,23 +1068,32 @@ int AuraDriver::headerLedCount(const std::string& key) const {
 
 bool AuraDriver::setHeaderColor(const std::string& key, RgbColor color,
                                 int brightnessPercent) {
+    std::lock_guard<std::mutex> lock(writeMutex_);
     int i = argbIndex(key);
     if (i < 1 || i > probe_.argbChannels) return false;
     if ((int)headerColors_.size() < probe_.argbChannels) {
         headerColors_.resize(probe_.argbChannels, RgbColor{});
+        headerColorBrightness_.resize(probe_.argbChannels, 100);
         headerColorSet_.resize(probe_.argbChannels, false);
     }
-    headerColors_[i - 1] = scaleBrightness(color, brightnessPercent);
+    // Stored raw with its own brightness: firmware and streamed
+    // paths each apply saturation/illumination/brightness once.
+    headerColors_[i - 1] = color;
+    headerColorBrightness_[i - 1] =
+        std::clamp(brightnessPercent, 0, 100);
     headerColorSet_[i - 1] = true;
+    stopStreamingLocked();
     lastSentSignature_.clear();
     return true;
 }
 
 void AuraDriver::clearHeaderColor(const std::string& key) {
+    std::lock_guard<std::mutex> lock(writeMutex_);
     int i = argbIndex(key);
     if (i >= 1 && i - 1 < (int)headerColorSet_.size() &&
         headerColorSet_[i - 1]) {
         headerColorSet_[i - 1] = false;
+        stopStreamingLocked();
         lastSentSignature_.clear();
     }
 }
@@ -718,7 +1103,9 @@ bool AuraDriver::headerColor(const std::string& key, RgbColor& out) const {
     if (i < 1 || i - 1 >= (int)headerColorSet_.size() ||
         !headerColorSet_[i - 1])
         return false;
-    out = headerColors_[i - 1];
+    // Public view stays the brightness-scaled colour, as before.
+    out = scaleBrightness(headerColors_[i - 1],
+                          headerColorBrightness_[i - 1]);
     return true;
 }
 
@@ -735,13 +1122,28 @@ bool AuraDriver::restore(const DeviceRecord& device, std::string& error) {
     }
     EffectSettings rainbow;
     rainbow.effect = "rainbow";
+    rainbow.brightness = 100;
+    rainbow.speed = 50;
+    rainbow.saturation = 100;
+    rainbow.illumination = 50;
     // Restore hamesha asal packet bhejta hai, duplicate
-    // suppression is par nahi lagti.
-    return writeSelected(rainbow, error, /*force=*/true);
+    // suppression is par nahi lagti, aur ye firmware rainbow hai
+    // (streamed nahi): chalti stream pehle band hoti hai.
+    return writeSelected(rainbow, error, /*force=*/true,
+                         /*firmwareOnly=*/true);
 }
 
 bool AuraDriver::saveToBoard(const DeviceRecord& device, std::string& error) {
     if (!probe(device, error)) return false;
+    // EC3F is never sent while streaming: stop first, then save
+    // the (now static) last frame state explicitly.
+    std::lock_guard<std::mutex> writeLock(writeMutex_);
+    stopStreamingLocked();
+    if (!streamError().empty()) {
+        error = "streaming write failed earlier (" + streamError() +
+                "); nothing was saved";
+        return false;
+    }
     if (!probe_.discovered) {
         error = "Motherboard controller was not identified; nothing was saved";
         return false;

@@ -8,7 +8,7 @@ const mono = JetBrains_Mono({ subsets: ['latin'], variable: '--font-mono' });
 export const metadata: Metadata = {
   title: 'N/RGB — Unified RGB Lighting Control',
   description:
-    'Control motherboard, ARGB headers, RAM and peripheral lighting from one clean dashboard.',
+    'ASUS motherboard and ARGB header lighting control from one clean dashboard. RAM and peripherals are detected and shown read-only.',
   themeColor: '#0A0F1F',
 };
 

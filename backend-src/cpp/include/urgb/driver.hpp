@@ -44,6 +44,12 @@ public:
     void addDriver(std::shared_ptr<IDriver> driver);
     bool apply(const DeviceRecord& device, const EffectSettings& settings, std::string& error);
     bool restore(const DeviceRecord& device, std::string& error);
+    // Streaming worker HID failure (v1.1.0): the worker has already
+    // stopped itself with no retry. Record it through the same
+    // safety path as a failed apply -- motherboard-critical means
+    // the whole control halts until the user's explicit reset.
+    void reportStreamFailure(const DeviceRecord& device,
+                             const std::string& error);
     void setMaxRetries(int retries) { retryPolicy_.maxRetries = retries; }
 
     // Safety supervisor: halt/trip/issue log yahan se dekho.

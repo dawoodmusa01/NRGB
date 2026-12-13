@@ -373,10 +373,11 @@ int main() {
                                         LightingInterface::Argb5V3Pin,
                                         LightingInterface::Argb5V3Pin, err),
               "5V device on probed 5V header allowed");
-        CHECK(validateAsusHeaderCommand(verified, caps,
-                                        LightingInterface::Rgb12V4Pin,
-                                        LightingInterface::Rgb12V4Pin, err),
-              "12V device on probed 12V header allowed");
+        CHECK(!validateAsusHeaderCommand(verified, caps,
+                                         LightingInterface::Rgb12V4Pin,
+                                         LightingInterface::Rgb12V4Pin, err) &&
+                  err.find("detected-only") != std::string::npos,
+              "12V header detected-only: command refused even when counted");
         CHECK(!validateAsusHeaderCommand(verified, caps,
                                          LightingInterface::Argb5V3Pin,
                                          LightingInterface::Rgb12V4Pin,

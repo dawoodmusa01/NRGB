@@ -376,6 +376,11 @@ namespace {
 
 std::string honestNoteFor(CompatibilityStatus status) {
     switch (status) {
+        case CompatibilityStatus::Verified:
+            return "Lighting control verified hai.";
+        case CompatibilityStatus::Compatible:
+            return "Profile compatible hai, physical test verified nahi — "
+                   "command nahi jayega.";
         case CompatibilityStatus::FullySupported:
             return "Lighting control verified hai.";
         case CompatibilityStatus::PartiallySupported:
@@ -385,6 +390,8 @@ std::string honestNoteFor(CompatibilityStatus status) {
                    "command nahi jayega.";
         case CompatibilityStatus::Unsupported:
             return "Abhi support nahi hai — command kabhi nahi jayega.";
+        case CompatibilityStatus::NotVerified:
+            return "Physical test verified nahi — command nahi jayega.";
         case CompatibilityStatus::ConflictDetected:
             return "Doosri lighting software se takrao hai — control chhoda "
                    "hua hai, command nahi jayega.";
@@ -416,6 +423,9 @@ CompatibilitySummary buildCompatibilitySummary(
         summary.rows.push_back(row);
 
         switch (device.status) {
+            case CompatibilityStatus::Verified: ++summary.fullySupported; break;
+            case CompatibilityStatus::Compatible: ++summary.partiallySupported; break;
+            case CompatibilityStatus::NotVerified: ++summary.unknownHardware; break;
             case CompatibilityStatus::FullySupported: ++summary.fullySupported; break;
             case CompatibilityStatus::PartiallySupported: ++summary.partiallySupported; break;
             case CompatibilityStatus::DetectedOnly: ++summary.detectedOnly; break;

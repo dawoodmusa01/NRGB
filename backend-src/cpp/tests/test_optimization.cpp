@@ -157,12 +157,14 @@ int main() {
                   transport->session->writes.size() == 5 &&
                   driver.suppressedApplyCount() == 1,
               "identical apply suppressed, no duplicate packet");
-        // Speed has no verified byte: changing only speed is the
-        // same wire state and must not resend.
+        // Static has no speed byte and no renderer: changing only
+        // speed is the same wire state and must not resend. (For
+        // animated effects speed is real via streaming and does
+        // restart -- covered in nrgb_streaming_tests.)
         s.speed = 90;
         CHECK(driver.apply(auraRecord(), s, err) &&
                   transport->session->writes.size() == 5,
-              "speed-only change sends nothing (no speed byte)");
+              "static speed-only change sends nothing");
         s.color = {0, 0, 255};
         CHECK(driver.apply(auraRecord(), s, err) &&
                   transport->session->writes.size() == 10,
@@ -186,16 +188,29 @@ int main() {
         CHECK(driver.restore(auraRecord(), err) &&
                   transport->session->writes.size() == beforeRestore + 3,
               "restore forces packets");
-        // After restore, the same rainbow apply is the wire state.
+        // v1.1.0: restore is firmware rainbow, but a rainbow apply
+        // streams -- different wire states, so the apply is NOT
+        // suppressed after restore (the old assertion locked in the
+        // frozen-frame behaviour).
         EffectSettings rainbow;
         rainbow.effect = "rainbow";
-        CHECK(driver.apply(auraRecord(), rainbow, err) &&
-                  transport->session->writes.size() == beforeRestore + 3,
-              "apply matching restored state suppressed");
-        // Explicit re-probe (Check Again) clears suppression.
+        bool rainbowStreamed = driver.apply(auraRecord(), rainbow, err) &&
+                               driver.streaming() &&
+                               transport->session->writes.size() >
+                                   beforeRestore + 3;
+        driver.stopStreaming();
+        CHECK(rainbowStreamed,
+              "rainbow apply after restore streams, not suppressed");
+        // Explicit re-probe (Check Again) clears suppression and
+        // stops the stream; the same apply sends again.
+        size_t beforeReprobe = transport->session->writes.size();
         driver.adoptProbeResult(fakeProbe());
-        CHECK(driver.apply(auraRecord(), rainbow, err) &&
-                  transport->session->writes.size() == beforeRestore + 6,
+        bool reprobeSent = driver.apply(auraRecord(), rainbow, err) &&
+                           driver.streaming() &&
+                           transport->session->writes.size() >
+                               beforeReprobe;
+        driver.stopStreaming();
+        CHECK(reprobeSent,
               "re-probe clears suppression, apply sends again");
         // Header colour override change sends.
         s.effect = "static";

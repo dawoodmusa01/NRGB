@@ -4,6 +4,128 @@ Every version states the truth: what has been verified, and what is
 still pending. Mock/unit tests are not proof of hardware
 compatibility.
 
+## [1.3.0] - 2026-12-13
+- Razer Chroma keyboard/mouse/headset/mousepad: COMPATIBLE via the
+  official Chroma SDK REST driver (Synapse + Chroma Connect must be
+  running; static colour + off; BGR colour order; loopback-only
+  hardened HTTP client). Physical test pending, never VERIFIED yet.
+- Corsair Vengeance RGB Pro RAM: CMW part-number classification
+  fixed; COMPATIBLE via official iCUE SDK path (iCUE + SDK enabled +
+  Corsair DLL required, not bundled). Apply refuses cleanly until
+  SDK headers/licence are verified and a physical test passes.
+- HP OMEN keyboard: DETECTED ONLY. HP publishes no OMEN RGB SDK;
+  identification family + OMEN Gaming Hub / Light Studio conflict
+  detection added, no command sent, no PID guessed.
+- ASUS PRIME X570 family stays COMPATIBLE (profiles from ASUS
+  specs, control disabled until physical test).
+- Peripheral hub: Keyboard, Mouse and Headphones in one card with
+  Active state; click expands the list inside the card (sync state,
+  status, Apply colour). No fake per-device toggle.
+- Storage optimization: final ZIP carries the installer + source
+  once (no portable duplicate of the same payload).
+- Tests: backend ctest 20/20 (sdk driver checks included),
+  frontend npm tests pass, typecheck passes. Windows hardware
+  tests for Razer/Corsair/X570/OMEN still pending on owner PCs.
+
+## [1.1.0] - 2026-12-13
+- Streaming lighting engine: animated effects render in software
+  and stream EC40 direct frames at ~20 fps (worker thread, latest
+  frame wins, stop on off/static/firmware/restore/detect/release/
+  sleep/EOF/conflict/halt, HID error = stop + safety halt, no
+  EC3F while streaming). Fixes the frozen/identical multi-colour
+  effects and fake speed slider; brightness/saturation/
+  illumination reach the wire on every effect except music.
+  Distinct Wave/Comet/Gradient/Color Cycle/Custom Rainbow/
+  Multi-colour/per-LED renderers, rainbow tiled per fan,
+  calibrated swatches (purple #a020f0), HSV shortest-hue gradients.
+- Universal engine: independent ASUS/MSI/Gigabyte/ASRock/Colorful
+  adapters (only ASUS 0B05:19AF VERIFIED/controllable), PRIME
+  X570-P, X570-P/CSM, X570-PRO, X570-PRO/CSM board profiles
+  COMPATIBLE (physical test NOT VERIFIED), automatic protocol
+  engine (HID > verified SMBus > licensed SDK > detection only,
+  no blind SMBus writes), safety manager (unknown = READ-ONLY /
+  SAFE MODE, vendor apps never terminated), roadmap P1-P10.
+  Compatibility statuses are exactly five everywhere: VERIFIED /
+  COMPATIBLE / DETECTED ONLY / UNSUPPORTED / NOT VERIFIED.
+- GPU: real read-only detection (SetupAPI); EVGA GeForce GTX 960
+  shows in dynamic compatibility as DETECTED ONLY — most GTX 960
+  models have no addressable RGB and no safe/official lighting
+  protocol is verified, so no GPU command is sent.
+- Frontend: effect controls matrix, animated sidebar preview with
+  truthful caption, applied-snapshot deselect-restore union,
+  custom titlebar with native buttons/snap, bolder icon, memo +
+  lazy secondary pages, dead deps pruned, stdout cap, maximum
+  compression. WebView2 host NOT BUILT / NOT MEASURED (no SDK in
+  this environment); Electron ~226 MB of 227.7 MB total on the
+  owner's PC, 100 MB not claimed. Windows RAM/CPU/startup/apply
+  NOT MEASURED. Streamed effects NOT VERIFIED on hardware yet.
+
+## [1.0.1] - 2026-12-13
+- Owner hardware-verified on the TUF B850M-E WIFI (0B05:19AF,
+  3 ARGB headers x 60 LED, onboard 0): lights, colours, Static,
+  Breathing, brightness and speed work, except two bugs, both
+  fixed backend-side here. (1) Brightness did nothing on
+  multi-colour effects (Rainbow, Spectrum Cycle, Wave, ...):
+  EC35 carries no brightness byte and firmware-colour modes ignore
+  the EC36 colour slot, so brightness never reached the wire
+  (single-colour effects dimmed because their EC36 colour is
+  scaled). Now every multi-colour mode at brightness 100 stays the
+  animated firmware mode, and below 100 renders as a
+  brightness-scaled direct frame (per-LED rainbow gradient;
+  red-pulse as static scaled red) on exactly the selected
+  channels. Honest limitation: the dimmed frame is static -- it
+  does not animate and speed does not apply below 100, because
+  this backend applies once and never streams.
+  getEffects brightnessApplies is now true for every effect
+  except off. (2) Master lighting toggle off did not turn lights
+  off: backend apply effect "off" already sends the real off
+  command (EC35 mode 0x00 + zero EC36 colour, selected channels
+  only, exits direct streaming too), but the toggle was calling
+  restore, which is firmware-default rainbow by design and is not
+  off. Backend bookkeeping now also treats off like restore for
+  status (channels no longer report applied/synced or
+  controlActive while off; the response still lists the channels
+  that received the off command). Frontend must send apply
+  {"effect":"off"} on toggle-off, never restore; deselect-restore
+  is unchanged. Tests: new checks in nrgb_backend_tests (87/87;
+  rainbow frame scaling, every multi-colour mode dimmed at 40%,
+  firmware mode kept at 100, off packet shape after rainbow and
+  after direct) and one capability assertion updated in
+  nrgb_simulation_tests; ctest 17/17. Dimmed-frame look and the
+  toggle-off path still need the owner's retest on the PC.
+  (3) Red looked pink: backend colour order was checked packet by
+  packet and is R,G,B in both EC36 and EC40, brightness scaling is
+  uniform per channel (0 stays 0), and there is no gamma or
+  blending in the colour path -- pure red #FF0000 now has a test
+  proving exactly one non-zero colour byte in the EC36 packet
+  (and R-only LEDs in a direct frame, 128,0,0 at 50%). The EC36
+  packet also no longer fills every colour slot with the zone
+  colour; only the masked slot carries colour, the rest are zero.
+  The pink itself matches the UI "Red" swatch value #ff3b5c
+  (green 59 and blue 92 already mixed in before the backend sees
+  it), so the swatch value is a frontend fix to a true red; the
+  backend channel order was deliberately not swapped, which would
+  have broken the colours the owner already verified.
+- Backend audit fixes, design/protocol unchanged (protocol 1.0):
+  no phantom onboard zone — AuraDriver::channels() lists onboard
+  only when a discovered probe counted mainboard LEDs (0 onboard
+  LEDs = ARGB headers only, matching controllableChannels), and
+  the driver default selection is empty instead of "onboard".
+  12V RGB is detected-only in the ASUS header-command gate too:
+  a counted 12V header no longer authorizes a 12V command.
+  Packet safety: EC35 mode channel range-checked (no -1 wrap),
+  argb5 cannot alias the onboard direct channel, an unprobed
+  header has no effect channel, and every packet is built and
+  validated before the device opens — a direct frame failure or
+  an EC36 colour slot beyond the 16-bit mask now refuses with
+  nothing sent instead of a partial write or silent skip
+  reported as success. Implausible probe topology lists no
+  controllable channels. Tests: backend ctest 17/17 (new audit
+  checks in nrgb_backend_tests; two older assertions tightened
+  to the stricter truth). Physical fan colour still NOT
+  VERIFIED — no PC test and no colour command were done for
+  this build; owner Apply test pending.
+
 ## [1.0.0] - 2026-12-13
 - Final packaged build, design unchanged. Version synchronized to
   1.0.0 (VERSION file, Electron package/lockfile, backend, resource

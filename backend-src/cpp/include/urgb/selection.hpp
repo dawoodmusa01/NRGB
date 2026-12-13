@@ -142,6 +142,13 @@ public:
     // aayega. Motherboard galti par poora control halt ho jata hai.
     bool applyEffect(const std::string& deviceId, const EffectSettings& settings,
                      std::string& error);
+    // Streaming HID failure reported by the driver worker: halt via
+    // the safety supervisor and enter error safe mode with NO
+    // restore attempt (the transport just failed; sending more
+    // commands would be a retry). Called on the protocol thread,
+    // never from the worker itself.
+    void noteStreamFailure(const std::string& deviceId,
+                           const std::string& error);
     // Galti ke baad control sirf user ke pakke reset par wapas milta
     // hai, aur ownership pakki free ho tab hi. Device deselected hi
     // rehta hai; user khud dobara select karega.

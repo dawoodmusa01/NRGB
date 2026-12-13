@@ -4,6 +4,8 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
+#include <limits>
 using namespace urgb;
 static int checks = 0, fails = 0;
 #define CHECK(c) do { ++checks; if(!(c)) { ++fails; std::printf("FAIL %d: %s\n", __LINE__, #c); } } while(0)
@@ -26,14 +28,20 @@ int main() {
         CHECK(findEcoEffect(n) != nullptr);
     CHECK(findEcoEffect("Nope") == nullptr);
 
-    auto mobo = dev("mobo","motherboard",EcoStatus::Compatible);
-    auto argb = dev("argb1","argb",EcoStatus::Compatible);
+    auto mobo = dev("mobo","motherboard",EcoStatus::Verified);
+    auto argb = dev("argb1","argb",EcoStatus::Verified);
     auto ram = dev("ram1","ram",EcoStatus::DetectedOnly);
     ram.manufacturer = "G.SKILL";
     auto corsair = dev("ram2","ram",EcoStatus::Compatible);
     corsair.manufacturer = "CORSAIR"; corsair.dependency = "CORSAIR iCUE";
     auto kb = dev("kb","peripheral",EcoStatus::Unsupported);
     CHECK(ecoMayWrite(mobo)); CHECK(!ecoMayWrite(ram)); CHECK(!ecoMayWrite(kb));
+    // COMPATIBLE is identified-not-verified: never planned a write,
+    // matching mayReceiveCommands(). The verified controller's
+    // legacy PartiallySupported spelling maps to VERIFIED.
+    CHECK(!ecoMayWrite(corsair));
+    CHECK(ecoStatusFrom(CompatibilityStatus::PartiallySupported, true, false) == EcoStatus::Verified);
+    CHECK(ecoStatusFrom(CompatibilityStatus::Compatible, true, false) == EcoStatus::Compatible);
     auto vendorOwned = mobo; vendorOwned.owner = "vendor"; CHECK(!ecoMayWrite(vendorOwned));
 
     CHECK(mapEffectForDevice(mobo, "Rainbow") == "Rainbow");
@@ -52,7 +60,7 @@ int main() {
 
     SyncSettings s; s.effect = "Rainbow";
     auto plan = sync.plan("All Supported Devices", s);
-    CHECK(plan.entries.size() == 3);
+    CHECK(plan.entries.size() == 2);  // COMPATIBLE corsair excluded
     for (auto& e : plan.entries) CHECK(e.willWrite);
     // Global sync: unsupported/detected isolated, never written, never "synchronized".
     sync.setGlobalSync(true);
@@ -138,6 +146,45 @@ int main() {
     bool asusLine = false;
     for (auto& l : sections[3].lines) if (l.find("ASUS motherboards only") != std::string::npos) asusLine = true;
     CHECK(asusLine);
+
+    // Numeric robustness + duplicate handling (professional pass).
+    {
+        const double nan = std::numeric_limits<double>::quiet_NaN();
+        SyncSettings ns; ns.phase = nan;
+        CHECK(SyncEngine::devicePhase(ns, mobo, 1000) >= 0.0);
+        CHECK(SyncEngine::ledIndexAt(nan, 60) == -1);
+        auto nanStop = ce; nanStop.stops[0].position = nan;
+        CHECK(!validateCustomEffect(nanStop, err));
+        CHECK(gradientAt(nanStop, nan).r == 255);
+        CHECK(customPreview(ce, 100000).empty());
+        CHECK(customPreview(ce, 60, nan).size() == 60);
+        // Duplicate ids plan once.
+        s.effect = "Rainbow";
+        auto dup = sync.plan("", s, {"mobo", "mobo", "argb1"});
+        CHECK(dup.entries.size() == 2);
+        CHECK(dup.summary.find("2 of 2") == 0);
+        // Corrupt custom-effect file: huge percent is a clean
+        // error (no UB cast), duplicates refused.
+        auto dir2 = std::filesystem::temp_directory_path() / "nrgb-eco-test2";
+        std::filesystem::remove_all(dir2);
+        std::filesystem::create_directories(dir2);
+        {
+            std::ofstream out(dir2 / "custom.json");
+            out << R"({"customEffects":[{"name":"X","speed":1e20,"brightness":50,)"
+                   R"("stops":[{"position":0,"color":"#FF0000"},)"
+                   R"({"position":1,"color":"#0000FF"}]}]})";
+        }
+        CustomEffectStore badStore(dir2 / "custom.json");
+        CHECK(!badStore.load(err));
+        {
+            std::ofstream out(dir2 / "custom.json");
+            out << R"({"customEffects":[)"
+                   R"({"name":"X","stops":[{"position":0,"color":"#FF0000"},{"position":1,"color":"#0000FF"}]},)"
+                   R"({"name":"X","stops":[{"position":0,"color":"#FF0000"},{"position":1,"color":"#0000FF"}]}]})";
+        }
+        CHECK(!badStore.load(err));
+        std::filesystem::remove_all(dir2);
+    }
 
     std::printf("ecosystem: %d checks, %d fails\n", checks, fails);
     return fails ? 1 : 0;

@@ -52,14 +52,16 @@ int main() {
           "no backend claims hardware-verified colour control");
     CHECK(c.sdkBundled == 0, "no vendor SDK DLL is bundled");
     CHECK(c.unknown >= 2, "Colorful/Biostar stay UNKNOWN");
-    CHECK(std::string(toString(SupportLabel::Supported)) == "SUPPORTED",
-          "label text SUPPORTED");
+    // v1.1.0: compatibility labels are exactly five canonical
+    // statuses; legacy enum values map onto them.
+    CHECK(std::string(toString(SupportLabel::Supported)) == "VERIFIED",
+          "label text VERIFIED");
     CHECK(std::string(toString(SupportLabel::CompatibleIdentificationOnly)) ==
-              "COMPATIBLE (identification only)",
-          "label text COMPATIBLE (identification only)");
+              "COMPATIBLE",
+          "label text COMPATIBLE");
     CHECK(supportLabelFor(CompatibilityStatus::UnknownHardware) ==
-              SupportLabel::Unknown,
-          "unknown hardware maps to UNKNOWN");
+              SupportLabel::NotVerified,
+          "unknown hardware maps to NOT VERIFIED");
     CHECK(supportLabelFor(CompatibilityStatus::DetectedOnly) ==
               SupportLabel::DetectedOnly,
           "detected only never upgrades");

@@ -163,7 +163,7 @@ RamBrand brandFromStrings(const std::string& makerUpper,
         return false;
     };
     if (any({"G.SKILL", "GSKILL", "F4-", "F5-"})) return RamBrand::GSkill;
-    if (any({"CORSAIR", "CMH", "CMT", "CMP", "CMK"})) return RamBrand::Corsair;
+    if (any({"CORSAIR", "CMW", "CMH", "CMT", "CMP", "CMK"})) return RamBrand::Corsair;
     if (any({"KINGSTON", "KF5", "KF4", "HX4", "FURY"})) return RamBrand::Kingston;
     if (any({"ADATA", "XPG", "AX4", "AX5"})) return RamBrand::Adata;
     if (any({"TEAMGROUP", "TEAM GROUP", "TF3", "TF4", "FF3", "FF4"}))
@@ -190,8 +190,11 @@ bool rgbEvidence(RamBrand brand, const std::string& partUpper,
             // TZRC-style markers; plain Ripjaws/Sniper do not.
             return contains(p, "TZ") || contains(makerUpper, "TRIDENT");
         case RamBrand::Corsair:
-            return contains(p, "CMH") || contains(p, "CMT") ||
-                   contains(p, "CMP") || contains(makerUpper, "VENGEANCE") ||
+            // CMW = Vengeance RGB Pro (DDR4), CMH = Vengeance RGB
+            // Pro SL / DDR5 RGB. Plain Vengeance LPX (CMK) RGB nahi.
+            return contains(p, "CMW") || contains(p, "CMH") ||
+                   contains(p, "CMT") || contains(p, "CMP") ||
+                   contains(makerUpper, "VENGEANCE") ||
                    contains(makerUpper, "DOMINATOR");
         case RamBrand::Kingston:
             return contains(p, "KF") && contains(p, "RGB");

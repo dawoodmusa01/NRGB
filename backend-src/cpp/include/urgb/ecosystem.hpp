@@ -28,7 +28,7 @@ struct EcoDevice {
     std::string controlMethod, dependency, owner; // owner: us/vendor/unknown/none
     int latencyMs = 0;                 // known latency only; 0 = unknown/none
 };
-bool ecoMayWrite(const EcoDevice& d);  // Verified/Compatible+present only; Compatible still gated by caller SDK check
+bool ecoMayWrite(const EcoDevice& d);  // VERIFIED + present + owner not vendor/unknown; COMPATIBLE never writes
 std::string ecoStatusLine(const EcoDevice& d);
 
 // --- Advanced effects catalogue (capability-mapped, no fake claims) ---

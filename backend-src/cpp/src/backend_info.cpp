@@ -32,12 +32,12 @@ bool isPlaceholder(const std::string& upperTrimmed) {
 
 const char* ramStatusWord(RamStatus s) {
     switch (s) {
-        case RamStatus::Compatible: return "compatible";
-        case RamStatus::Verified: return "compatible";  // none exist yet
-        case RamStatus::DetectedOnly: return "detected-only";
-        case RamStatus::Unsupported: return "unsupported";
+        case RamStatus::Compatible: return "COMPATIBLE";
+        case RamStatus::Verified: return "VERIFIED";
+        case RamStatus::DetectedOnly: return "DETECTED ONLY";
+        case RamStatus::Unsupported: return "UNSUPPORTED";
     }
-    return "unsupported";
+    return "UNSUPPORTED";
 }
 
 }  // namespace
@@ -77,24 +77,26 @@ std::string classifyMotherboardVendor(const std::string& manufacturer,
 
 std::vector<VendorSupportInfo> motherboardVendorSupport() {
     return {
-        {"ASUS", "partially-supported",
+        {"ASUS", "VERIFIED",
          "Only the verified ASUS AURA LED controller (USB HID "
-         "0B05:19AF) is supported, and only partially: effects stay "
-         "unverified until each one is visually confirmed on real "
-         "hardware. Other ASUS controllers receive no command."},
-        {"MSI", "detected-only",
+         "0B05:19AF) is supported, and only partially: static and "
+         "breathing are hardware-verified on the owner's TUF "
+         "B850M-E WIFI (both ARGB headers); streamed effects are "
+         "not hardware-verified yet. Other ASUS controllers "
+         "receive no command."},
+        {"MSI", "DETECTED ONLY",
          "MSI boards can be identified from firmware strings, but "
          "no verified control path exists yet, so no command is "
          "sent."},
-        {"Gigabyte", "detected-only",
+        {"Gigabyte", "DETECTED ONLY",
          "Gigabyte boards can be identified from firmware strings, "
          "but no verified control path exists yet, so no command "
          "is sent."},
-        {"ASRock", "detected-only",
+        {"ASRock", "DETECTED ONLY",
          "ASRock boards can be identified from firmware strings, "
          "but no verified control path exists yet, so no command "
          "is sent."},
-        {"Colorful", "unknown",
+        {"Colorful", "NOT VERIFIED",
          "No verified identification or control path for Colorful "
          "boards yet; nothing is sent."},
     };
@@ -124,7 +126,7 @@ std::vector<RamBrandSupportInfo> ramBrandSupport() {
     return rows;
 }
 
-const char* rgb12vStatusText() { return "detected-only"; }
+const char* rgb12vStatusText() { return "DETECTED ONLY"; }
 
 std::vector<std::string> controllableChannelsFor(bool probeOk,
                                                  bool safeMode,
@@ -133,13 +135,19 @@ std::vector<std::string> controllableChannelsFor(bool probeOk,
                                                  int argbChannels) {
     std::vector<std::string> channels;
     if (!probeOk || safeMode || halted) return channels;
+    // Implausible topology is unknown topology, not a channel
+    // list: the config table bounds are 1..4 ARGB headers and
+    // 0..16 mainboard LEDs (parseAuraConfigTable enforces them).
+    if (argbChannels < 1 || argbChannels > 4 || mainboardLeds < 0 ||
+        mainboardLeds > 16)
+        return channels;
     if (mainboardLeds > 0) channels.push_back("onboard");
     for (int i = 1; i <= argbChannels; ++i)
         channels.push_back("argb" + std::to_string(i));
     return channels;
 }
 
-const char* backendProtocolVersion() { return "1.0"; }
+const char* backendProtocolVersion() { return "1.1"; }
 
 std::vector<std::string> backendOperations() {
     return {"ping",           "detect",       "getCapabilities",
@@ -147,7 +155,8 @@ std::vector<std::string> backendOperations() {
             "restore",        "custom-apply", "getStatus",
             "getConflicts",   "releaseOwnership",
             "profile-save",   "profile-list", "profile-load",
-            "profile-apply",  "profile-delete"};
+            "profile-apply",  "profile-delete", "stream-stop",
+            "getDiagnostics", "peripheral-apply"};
 }
 
 bool isBackendOperation(const std::string& name) {
@@ -157,7 +166,8 @@ bool isBackendOperation(const std::string& name) {
 
 bool backendOperationWritesLighting(const std::string& name) {
     return name == "apply" || name == "restore" ||
-           name == "custom-apply" || name == "profile-apply";
+           name == "custom-apply" || name == "profile-apply" ||
+           name == "peripheral-apply";
 }
 
 }  // namespace urgb

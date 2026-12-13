@@ -21,8 +21,11 @@
 //  - Names are 1..40 characters with no path separators or "..":
 //    a name can never escape the data directory (it is a key inside
 //    the JSON file, not a file name, and is validated anyway).
-//  - Effect must be a known AURA effect or "custom"; a custom
-//    profile carries its 2..8 gradient stops in `colors`.
+//  - Effect must be a known AURA effect or a software gradient
+//    effect ("custom", "custom-rainbow", "multi-colour"); gradient
+//    profiles carry their 2..8 stops in `colors`. Saturation and
+//    illumination round-trip with identity defaults (100/50) so
+//    profiles saved before v1.1.0 load unchanged.
 // ---------------------------------------------------------------------------
 
 namespace urgb {
@@ -35,6 +38,8 @@ struct BackendProfile {
     std::vector<RgbColor> colors;       // custom stops (2..8) or empty
     int brightness = 100;               // 0..100
     int speed = 50;                     // 0..100
+    int saturation = 100;               // 0..100, 100 = unchanged
+    int illumination = 50;              // 0..100, 50 = unchanged
 };
 
 // Validate a profile name on its own (1..40 chars, no path

@@ -27,7 +27,7 @@
 ; (the single source of truth that CMake and the NSIS script read).
 
 #define MyAppName "N/RGB"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.2.0"
 #define MyAppPublisher "Musa01"
 #define MyAppExeName "NRGB.exe"
 #define MyAppCoreExeName "NRGB-core.exe"

@@ -16,11 +16,11 @@ Linux par electron-builder se win-unpacked portable folder ban sakta
 hai, lekin NSIS installer target ko wine32 chahiye — installer is
 liye Windows par banta hai (blocker final report mein documented hai).
 
-## Backend integration
-UI asal backend se juda hai: Electron main process `backend/nrgb-backend.exe`
+## Neuro Engine integration
+UI asal Neuro Engine (backend) se juda hai: Electron main process `backend/nrgb-backend.exe`
 ko spawn karta hai (packaged app mein `resources/backend/` se, dev mein
 `project/backend/` se) aur stdin/stdout par line-JSON mein baat karta hai.
-Backend protocol 1.0: `ping` / `detect` / `getCapabilities` /
+Neuro Engine protocol 1.0: `ping` / `detect` / `getCapabilities` /
 `getDevices` / `getEffects` / `apply` / `restore` / `custom-apply` /
 `getStatus` / `getConflicts` / `releaseOwnership` / profile operations.
 `ping` version + protocolVersion + operations list report karta hai.
@@ -28,7 +28,7 @@ Read-only operations koi lighting command nahi bhejte;
 `releaseOwnership` sirf local selection/ownership chhodta hai, lighting
 waisi hi rehti hai, halt/safe-mode clear nahi hota.
 Renderer ko sirf `window.nrgb` API milti hai (preload + contextBridge,
-sandbox/contextIsolation on). Backend na mile ya crash ho jaye to app
+sandbox/contextIsolation on). Neuro Engine na mile ya crash ho jaye to app
 "Controller not detected" state dikhata hai, crash nahi hota.
 Test ke liye `NRGB_BACKEND_PATH` env se koi aur backend executable diya ja
 sakta hai. Windows build mein `backend/` folder electron-builder

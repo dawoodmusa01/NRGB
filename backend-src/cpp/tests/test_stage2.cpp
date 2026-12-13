@@ -162,8 +162,8 @@ int main(int argc, char** argv) {
     CHECK(aura.probe(auraRecord(), err), "aura accepts verified record");
     DeviceRecord stranger = auraRecord(); stranger.vid = 0x1234; stranger.pid = 0x5678;
     CHECK(!aura.probe(stranger, err), "aura refuses unknown hardware");
-    CHECK(aura.channels().size() == 1,
-          "probe se pehle koi header nahi dikhta, fixed ginati nahi");
+    CHECK(aura.channels().empty(),
+          "probe se pehle koi channel nahi, phantom onboard bhi nahi");
     probe.firmware = "AULA3-AR32-0309";
     aura.adoptProbeResult(probe);  // config table se 3 headers detect hue
     // AULA3-AR32 numbering: headers are effect channels 0,1,2 and
@@ -228,20 +228,27 @@ int main(int argc, char** argv) {
               "direct mode select then resized frames, apply 0x80 last");
     }
 
-    // Rainbow on Header 1: Gen1, EC35 channel 0 mode 0x05, then the
-    // EC36 mask packet the reference method always sends (colour
-    // bytes zero for colourless modes). No EC40, no EC3F save.
+    // Rainbow on Header 1 (v1.1.0): streamed software renderer --
+    // Gen1, EC35 channel 0 direct 0xFF, then EC40 frames. No EC36,
+    // no firmware mode 0x05 (it cannot take speed/brightness), no
+    // EC3F save. Restore remains the firmware-rainbow path.
     aura.setSelectedChannels({"argb1"});
     settings.effect = "rainbow";
     transport->session->writes.clear();
-    CHECK(aura.apply(auraRecord(), settings, err),
+    CHECK(aura.apply(auraRecord(), settings, err) && aura.streaming(),
           "aura rainbow effect applies to Header 1");
+    aura.stopStreaming();
     {
         auto& w = transport->session->writes;
-        CHECK(w.size() == 3 && w[0][1] == 0x52 && w[1][1] == 0x35 &&
-              w[1][2] == 0 && w[1][5] == 0x05 && w[2][1] == 0x36 &&
-              w[2][3] == 0x01 && w[2][5] == 0,
-              "rainbow sends EC35 + zero-colour EC36, no EC3F");
+        bool clean = w.size() >= 4 && w[0][1] == 0x52 &&
+                     w[1][1] == 0x35 && w[1][2] == 0 &&
+                     w[1][5] == 0xFF && w[2][1] == 0x40;
+        for (auto& pkt : w)
+            if (pkt[1] == 0x36 || pkt[1] == 0x3F ||
+                (pkt[1] == 0x35 && pkt[5] == 0x05))
+                clean = false;
+        CHECK(clean,
+              "rainbow streams EC35 direct + EC40, no EC36/EC3F");
     }
 
     // Restore with onboard (0 LEDs) + argb1 selected: onboard zone
@@ -271,8 +278,9 @@ int main(int argc, char** argv) {
     settings.effect = "meteor";
     CHECK(!aura.apply(auraRecord(), settings, err), "unverified effect refused");
     auto channels = aura.channels();
-    CHECK(channels.size() == 4 && channels[1].detectStatus == "Connected fan or strip can't be detected",
-          "headers listed, occupancy honestly undetectable");
+    CHECK(channels.size() == 3 && channels[0].key == "argb1" &&
+          channels[0].detectStatus == "Connected fan or strip can't be detected",
+          "0 onboard LEDs: sirf 3 headers, phantom onboard zone nahi");
 
     // Mouse: read parse, write refused (EEPROM ehtiyaat)
     std::vector<uint8_t> mouseCfg(520, 0);
@@ -305,7 +313,7 @@ int main(int argc, char** argv) {
     CHECK(db.load(dbPath, err), "stage2 database loads");
     CHECK(db.devices().size() == 4, "verified database stays at 4 records");
     const DeviceRecord* auraDb = db.findById("asus-aura-0b05-19af");
-    CHECK(auraDb && auraDb->zones.size() == 4 && auraDb->effects.size() == 15,
+    CHECK(auraDb && auraDb->zones.size() == 4 && auraDb->effects.size() == 27 /* v1.1.0 universal effects added */,
           "aura zones and effects in database");
     DetectionEngine detection(db, transport);
     auto result = detection.scan();

@@ -10,6 +10,13 @@ std::string normalize(std::string s) {
     size_t b = s.find_first_not_of(" \t\r\n");
     size_t e = s.find_last_not_of(" \t\r\n");
     s = b == std::string::npos ? "" : s.substr(b, e - b + 1);
+    // A full path ("C:\\...\\ArmouryCrate.exe") identifies the same
+    // process as its basename; diagnostics from other tools often
+    // carry paths, and missing the match would hide a conflict.
+    size_t slash = s.find_last_of("/\\");
+    if (slash != std::string::npos && slash + 1 < s.size() &&
+        s[slash + 1] != ' ' && (slash == 0 || s[slash - 1] != ' '))
+        s = s.substr(slash + 1);
     std::transform(s.begin(), s.end(), s.begin(),
                    [](unsigned char c) { return (char)std::tolower(c); });
     if (s.size() > 4 && s.substr(s.size() - 4) == ".exe") s.resize(s.size() - 4);
@@ -41,7 +48,16 @@ const std::vector<VendorAppInfo>& vendorAppCatalogue() {
         {"G HUB", "Logitech", {"lghub", "lghub_agent", "LGHUBUpdaterService"},
          {"LGHUBUpdaterService"}, {"keyboard", "mouse"}},
         {"Synapse", "Razer", {"Razer Synapse", "RazerAppEngine", "RazerCentralService"},
-         {"RazerCentralService"}, {"keyboard", "mouse"}},
+         {"RazerCentralService"}, {"keyboard", "mouse", "headset"}},
+        // HP OMEN: public SDK nahi, OMEN Gaming Hub / Light Studio
+        // hi lighting chalata hai. Process naam sirf pakka wala
+        // ("OMEN Gaming Hub") rakha hai; baaki andaza nahi.
+        {"OMEN Gaming Hub", "HP", {"OMEN Gaming Hub"},
+         {}, {"keyboard"}, true,
+         "proprietary, koi public SDK nahi; identification only"},
+        {"OMEN Light Studio", "HP", {"OMEN Light Studio"},
+         {}, {"keyboard"}, true,
+         "proprietary, koi public SDK nahi; process naam hardware-verified nahi, identification only"},
         {"SteelSeries GG", "SteelSeries", {"SteelSeriesGG", "SteelSeriesEngine"},
          {"SteelSeriesGGUpdateService"}, {"keyboard", "mouse"}},
         {"MasterPlus+", "Cooler Master", {"MasterPlus", "MasterPlusPlus"},
@@ -166,9 +182,15 @@ OwnershipEvidence evidenceFromFacts(const OwnershipProbeFacts& facts) {
 std::vector<VendorProcessMatch> matchVendorProcesses(
     const std::vector<std::string>& processNames) {
     std::vector<VendorProcessMatch> out;
+    std::vector<std::string> seen;
     for (const auto& name : processNames) {
         std::string want = normalize(name);
         if (want.empty()) continue;
+        // Same process listed repeatedly (multi-instance apps,
+        // merged scans) is one match, not N diagnostics rows.
+        if (std::find(seen.begin(), seen.end(), want) != seen.end())
+            continue;
+        seen.push_back(want);
         auto it = vendorIndex().byProcess.find(want);
         if (it == vendorIndex().byProcess.end()) continue;
         const VendorAppInfo* app = it->second.app;
@@ -193,9 +215,13 @@ bool isExclusiveAccessErrorText(const std::string& errorText) {
     size_t pos = e.find("win32 error");
     if (pos == std::string::npos) return false;
     long code = -1;
+    int digits = 0;
     for (size_t i = pos + 11; i < e.size(); ++i) {
         if (std::isdigit((unsigned char)e[i])) {
             if (code < 0) code = 0;
+            // Win32 codes are short; a huge digit run is not a
+            // code and must not overflow the accumulator.
+            if (++digits > 6) return false;
             code = code * 10 + (e[i] - '0');
         } else if (code >= 0) break;
     }

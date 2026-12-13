@@ -107,6 +107,9 @@
   animation: hue-flow var(--led-duration, 4s) linear infinite;
   filter: brightness(var(--led-brightness, 1));
   transition: filter 0.25s ease-out;
+  /* No will-change here: measured, promoting this strip to its own
+     layer cost ~45 MB of renderer PSS for no CPU gain once the
+     transition fix below landed. */
 }
 
 .led-stage[data-enabled='false'] {
@@ -114,10 +117,55 @@
   filter: none;
 }
 
+/* --hue-shift is only read by the rainbow/cycle LEDs; running the
+   hue animation under Static/Breathing would repaint for nothing. */
+.led-stage[data-effect='static'],
+.led-stage[data-effect='breathing'],
+.led-stage[data-effect='custom'],
+.led-stage[data-effect='multi-colour'] {
+  animation: none;
+}
+
+/* Custom Rainbow / Gradient: one hue-rotate filter on the whole
+   strip instead of 72 per-LED filter animations. Same rotation,
+   same brightness (var carried into the keyframes), same
+   steps() timing from the stage's inline style. */
+@keyframes led-stage-hue-rotate {
+  from {
+    filter: brightness(var(--led-brightness, 1)) hue-rotate(0deg);
+  }
+  to {
+    filter: brightness(var(--led-brightness, 1)) hue-rotate(360deg);
+  }
+}
+
+.led-stage[data-enabled='true'][data-effect='custom-rainbow'],
+.led-stage[data-enabled='true'][data-effect='gradient'] {
+  animation: led-stage-hue-rotate var(--led-duration, 4s) linear infinite;
+}
+
+/* Hidden/minimised window: freeze every preview animation so the
+   renderer does no paint work until the window is visible again. */
+.led-stage[data-paused='true'],
+.led-stage[data-paused='true'] .led {
+  animation-play-state: paused !important;
+}
+
 .led {
   transition:
     background-color 0.25s ease-out,
     box-shadow 0.25s ease-out;
+}
+
+/* Rainbow/Cycle/Wave colours move continuously with --hue-shift.
+   A transition on them never finishes: every steps() tick started
+   144 fresh 0.25s transitions (72 LEDs + reflection) that chased
+   the moving colour at full frame rate and defeated the steps()
+   cap. No transition = the exact stepped colour, no lag. */
+.led-rainbow,
+.led-cycle,
+.led-wave {
+  transition: none;
 }
 
 .led-rainbow {
@@ -148,12 +196,171 @@
 .led-reflection {
   transform: scaleY(-1);
   opacity: 0.3;
-  filter: blur(2px);
   mask-image: linear-gradient(to top, black, transparent 90%);
 }
 
 .rainbow-ring {
-  background: conic-gradient(#ff4d4d, #ffd84d, #4dff88, #4dd8ff, #6b4dff, #ff4dd2, #ff4d4d);
+  background: conic-gradient(#ff0000, #ffd400, #00e65c, #00e5ff, #0057ff, #a020f0, #ff4fa3, #ff0000);
+}
+
+/* Wave: travelling hue with a brightness swell, distinct from the
+   Rainbow spatial gradient and the Spectrum uniform cycle. */
+@keyframes led-wave-swell {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.led-wave {
+  background: hsl(calc(var(--i) * 10 + var(--hue-shift)) 95% 62%);
+  box-shadow: 0 0 12px hsl(calc(var(--i) * 10 + var(--hue-shift)) 95% 62% / 0.7);
+  animation: led-wave-swell var(--led-duration, 4s) ease-in-out infinite;
+  animation-delay: calc(var(--i) * -0.12s);
+}
+
+/* Custom Rainbow: gradient slices flow via a hue rotation; the
+   stops themselves stay the user's colours. */
+@keyframes led-hue-rotate {
+  from {
+    filter: hue-rotate(0deg);
+  }
+  to {
+    filter: hue-rotate(360deg);
+  }
+}
+
+/* Hue rotation lives on .led-stage (see led-stage-hue-rotate);
+   per-LED filter animations would repaint every LED each tick. */
+.led-custom-rainbow {
+  animation: none;
+}
+
+/* Multi-colour: solid blocks step with a travelling pulse. */
+.led-multi-colour {
+  animation: led-wave-swell var(--led-duration, 4s) ease-in-out infinite;
+  animation-delay: calc(var(--i) * -0.12s);
+}
+
+/* Sidebar animated preview (same footprint as the old static box) */
+@keyframes preview-slide {
+  from {
+    background-position: 0% 50%;
+  }
+  to {
+    background-position: 200% 50%;
+  }
+}
+
+@keyframes preview-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes preview-blocks-slide {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.preview-stage[data-paused='true'] *,
+.preview-stage[data-paused='true'] {
+  animation-play-state: paused !important;
+}
+
+.preview-rainbow {
+  background: linear-gradient(
+    to right,
+    #ff0000,
+    #ff7a00,
+    #ffd400,
+    #00e65c,
+    #00e5ff,
+    #0057ff,
+    #a020f0,
+    #ff4fa3,
+    #ff0000
+  );
+  background-size: 200% 100%;
+  animation: preview-slide var(--led-duration, 4s) linear infinite;
+}
+
+.preview-wave {
+  background: linear-gradient(
+    115deg,
+    #ff0000,
+    #ffd400,
+    #00e65c,
+    #00e5ff,
+    #0057ff,
+    #a020f0,
+    #ff0000
+  );
+  background-size: 200% 200%;
+  animation: preview-slide var(--led-duration, 4s) linear infinite;
+}
+
+.preview-wave-stripes {
+  background: repeating-linear-gradient(
+    115deg,
+    rgb(255 255 255 / 0.22) 0 10px,
+    transparent 10px 26px
+  );
+  background-size: 200% 100%;
+  animation: preview-slide var(--led-duration, 4s) linear infinite reverse;
+}
+
+.preview-ring {
+  -webkit-mask-image: radial-gradient(circle, transparent 58%, black 60%);
+  mask-image: radial-gradient(circle, transparent 58%, black 60%);
+  animation: preview-spin var(--led-duration, 4s) linear infinite;
+}
+
+.preview-breathing {
+  animation: led-breathe var(--led-duration, 4s) ease-in-out infinite;
+}
+
+.preview-gradient-flow {
+  animation: preview-slide var(--led-duration, 4s) linear infinite;
+}
+
+.preview-blocks {
+  animation: preview-blocks-slide var(--led-duration, 4s) linear infinite;
+}
+
+/* No visible scrollbar anywhere (loading or dashboard): the
+   page still scrolls with the mouse wheel / trackpad / keys,
+   the bar itself is simply never drawn. */
+html, body, * {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+html::-webkit-scrollbar, body::-webkit-scrollbar, *::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+}
+
+/* Custom titlebar: the strip drags the window; the box window
+   controls opt out with .titlebar-no-drag. */
+.titlebar-drag {
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+
+.titlebar-no-drag {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
 }
 
 /* Range slider */
@@ -235,9 +442,75 @@
 
 @media (prefers-reduced-motion: reduce) {
   .led-stage,
+  .led-stage[data-enabled='true'][data-effect='custom-rainbow'],
+  .led-stage[data-enabled='true'][data-effect='gradient'],
   .led-breathing,
+  .led-wave,
+  .led-custom-rainbow,
+  .led-multi-colour,
+  .preview-rainbow,
+  .preview-wave,
+  .preview-wave-stripes,
+  .preview-ring,
+  .preview-breathing,
+  .preview-gradient-flow,
+  .preview-blocks,
   .animate-soft-pulse,
   .animate-fade-up {
+    animation: none;
+  }
+}
+
+
+/* Comet: picked-colour head with a fading tail (LED strip + sidebar). */
+@keyframes led-comet {
+  0%,
+  100% {
+    opacity: 0.15;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.led-comet {
+  background: var(--led-color);
+  box-shadow: 0 0 12px color-mix(in oklab, var(--led-color) 70%, transparent);
+  animation: led-comet var(--led-duration, 4s) ease-in-out infinite;
+  animation-delay: calc(var(--i) * -0.09s);
+}
+
+/* Hue rotation lives on .led-stage (see led-stage-hue-rotate). */
+.led-gradient {
+  animation: none;
+}
+
+@keyframes preview-comet-slide {
+  from {
+    background-position: -60% 50%;
+  }
+  to {
+    background-position: 160% 50%;
+  }
+}
+
+.preview-comet {
+  background: linear-gradient(
+    to right,
+    transparent 0%,
+    color-mix(in oklab, var(--led-color) 25%, transparent) 35%,
+    var(--led-color) 55%,
+    #ffffff 62%,
+    transparent 75%
+  );
+  background-size: 220% 100%;
+  animation: preview-comet-slide var(--led-duration, 4s) linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .led-comet,
+  .led-gradient,
+  .preview-comet {
     animation: none;
   }
 }

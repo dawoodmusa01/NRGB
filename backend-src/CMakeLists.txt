@@ -68,7 +68,11 @@ add_library(urgb_core
     cpp/src/effects.cpp
     cpp/src/hid_transport_win.cpp
     cpp/src/aura_driver.cpp
+    cpp/src/streaming.cpp
+    cpp/src/universal_engine.cpp
+    cpp/src/gpu_backend.cpp
     cpp/src/peripheral_drivers.cpp
+    cpp/src/sdk_drivers.cpp
     cpp/src/detection.cpp
     cpp/src/selection.cpp
     cpp/src/ui_model.cpp
@@ -114,7 +118,7 @@ set_target_properties(nrgb_backend PROPERTIES OUTPUT_NAME "nrgb-backend")
 nrgb_apply_warnings(nrgb_backend)
 
 if(WIN32)
-    target_link_libraries(urgb_core PUBLIC setupapi hid advapi32)
+    target_link_libraries(urgb_core PUBLIC setupapi hid advapi32 ws2_32)
 
     # Shipped Windows app: Win32 custom-drawn UI wired to urgb_core.
     # It is standalone - no Qt and no third-party DLLs. Output goes to
@@ -239,6 +243,9 @@ if(NRGB_BUILD_TESTS)
     nrgb_add_test(nrgb_ram_tests cpp/tests/test_ram.cpp)
     nrgb_add_test(nrgb_ecosystem_tests cpp/tests/test_ecosystem.cpp)
     nrgb_add_test(nrgb_backend_tests cpp/tests/test_backend.cpp)
+    nrgb_add_test(nrgb_streaming_tests cpp/tests/test_streaming.cpp)
+    nrgb_add_test(nrgb_universal_tests cpp/tests/test_universal.cpp)
+    nrgb_add_test(nrgb_sdk_tests cpp/tests/test_sdk_drivers.cpp)
 endif()
 
 # ---------------------------------------------------------------------------

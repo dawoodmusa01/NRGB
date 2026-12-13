@@ -31,12 +31,15 @@ namespace urgb {
 //     its licence has been read and redistribution is verified
 //     (sdkMayBeBundled); no backend passes that gate today.
 enum class SupportLabel {
-    Supported,                      // "SUPPORTED"
-    PartiallySupported,             // "PARTIALLY SUPPORTED"
+    Verified,                       // "VERIFIED"
+    Compatible,                     // "COMPATIBLE"
+    Supported,                      // legacy, label "VERIFIED"
+    PartiallySupported,             // legacy, label "VERIFIED"
     DetectedOnly,                   // "DETECTED ONLY"
     Unsupported,                    // "UNSUPPORTED"
-    CompatibleIdentificationOnly,   // "COMPATIBLE (identification only)"
-    Unknown                         // "UNKNOWN"
+    CompatibleIdentificationOnly,   // legacy, label "COMPATIBLE"
+    NotVerified,                    // "NOT VERIFIED"
+    Unknown                         // legacy, label "NOT VERIFIED"
 };
 const char* toString(SupportLabel l);
 // Existing device-record status -> Phase 3 label. FULLY SUPPORTED maps

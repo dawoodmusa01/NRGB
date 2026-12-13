@@ -1,6 +1,8 @@
+import { memo } from 'react';
 import { cn } from '@/lib/utils';
-import { NAV_ITEMS, type NavId } from '@/lib/nrgb-data';
+import { NAV_ITEMS, type LightingState, type NavId } from '@/lib/nrgb-data';
 import { Logo } from './primitives';
+import { SidebarPreview } from './led-preview';
 
 type NavProps = {
   page: NavId;
@@ -8,11 +10,27 @@ type NavProps = {
   syncedCount: number;
   supportedCount: number;
   version: string;
+  /** Draft lighting for the animated preview above Sync Status. */
+  lighting: LightingState;
+  selectedCount: number;
+  /** Draft matches the applied snapshot on every selected channel. */
+  previewSynced: boolean;
+  lowCpu: boolean;
 };
 
-export function Sidebar({ page, onNavigate, syncedCount, supportedCount, version }: NavProps) {
+function SidebarInner({
+  page,
+  onNavigate,
+  syncedCount,
+  supportedCount,
+  version,
+  lighting,
+  selectedCount,
+  previewSynced,
+  lowCpu,
+}: NavProps) {
   return (
-    <aside className="sticky top-0 hidden h-screen w-[220px] shrink-0 flex-col gap-8 border-r border-border bg-sidebar p-5 lg:flex">
+    <aside className="sticky top-10 hidden h-[calc(100vh-2.5rem)] w-[220px] shrink-0 flex-col gap-8 border-r border-border bg-sidebar p-5 lg:flex">
       <div className="flex flex-col gap-1 px-2 pt-2">
         <Logo className="text-4xl" />
         <p className="text-xs text-muted-foreground">Unified lighting control</p>
@@ -45,7 +63,12 @@ export function Sidebar({ page, onNavigate, syncedCount, supportedCount, version
       </nav>
 
       <div className="mt-auto flex flex-col gap-3">
-        <div className="rainbow-ring h-24 rounded-xl opacity-60" aria-hidden />
+        <SidebarPreview
+          lighting={lighting}
+          lowCpu={lowCpu}
+          selectedCount={selectedCount}
+          synced={previewSynced}
+        />
         <div className="flex flex-col gap-1 rounded-xl border border-border bg-card p-3">
           <p className="text-xs text-muted-foreground">Sync status</p>
           <p className="text-sm font-medium">
@@ -58,9 +81,9 @@ export function Sidebar({ page, onNavigate, syncedCount, supportedCount, version
   );
 }
 
-export function MobileNav({ page, onNavigate }: Pick<NavProps, 'page' | 'onNavigate'>) {
+function MobileNavInner({ page, onNavigate }: Pick<NavProps, 'page' | 'onNavigate'>) {
   return (
-    <div className="sticky top-0 z-30 flex flex-col gap-3 border-b border-border bg-sidebar/95 px-4 pt-4 pb-3 backdrop-blur lg:hidden">
+    <div className="sticky top-10 z-30 flex flex-col gap-3 border-b border-border bg-sidebar/95 px-4 pt-4 pb-3 backdrop-blur lg:hidden">
       <Logo className="text-2xl" />
       <nav aria-label="Main" className="-mx-4 overflow-x-auto px-4">
         <ul className="flex w-max gap-2">
@@ -90,3 +113,6 @@ export function MobileNav({ page, onNavigate }: Pick<NavProps, 'page' | 'onNavig
     </div>
   );
 }
+
+export const Sidebar = memo(SidebarInner);
+export const MobileNav = memo(MobileNavInner);

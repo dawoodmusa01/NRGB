@@ -5,7 +5,7 @@
  * "backend unavailable" result instead of throwing or faking hardware.
  */
 
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '1.3.0';
 
 export type HeaderInfo = {
   key: string;
@@ -25,6 +25,8 @@ export type RamInfo = {
   brand: string;
   status: string;
   rgbCapable: boolean;
+  /** Honest backend wording, e.g. why Corsair is COMPATIBLE only. */
+  statusNote?: string | null;
 };
 
 export type PeripheralInfo = {
@@ -32,6 +34,8 @@ export type PeripheralInfo = {
   category: string;
   present: boolean;
   status: string;
+  // Official SDK apply raasta hai (Razer Chroma, Synapse chahiye).
+  sdkApply?: boolean;
 };
 
 export type MotherboardInfo = {
@@ -57,6 +61,44 @@ export type RamBrandInfo = {
   status: string;
 };
 
+export type BoardProfileInfo = {
+  id: string;
+  manufacturer: string;
+  model: string;
+  controllerType: string;
+  argbHeaders: number | null;
+  rgb12vHeaders: number | null;
+  onboardZones: number | null;
+  protocol: string;
+  status: string;
+  controllable: boolean;
+  physicalTestVerified: boolean;
+  note: string;
+};
+
+export type AdapterInfo = {
+  id: string;
+  vendor: string;
+  ecosystem: string;
+  status: string;
+  detection: boolean;
+  controllable: boolean;
+  protocol: string;
+  note: string;
+};
+
+export type GpuInfo = {
+  name: string;
+  vendor: string;
+  model: string;
+  hardwareId: string;
+  status: string;
+  present: boolean;
+  controllable: boolean;
+  rgbVerified: boolean;
+  note: string;
+};
+
 export type DetectResult = {
   ok: boolean;
   version: string;
@@ -77,6 +119,9 @@ export type DetectResult = {
   conflict: { safeMode: boolean; vendorApp: string | null; message: string | null };
   statusMessage: string | null;
   effects: string[];
+  boardProfiles: BoardProfileInfo[];
+  gpus: GpuInfo[];
+  adapters: AdapterInfo[];
   backendUnavailable?: boolean;
   error?: string | null;
 };
@@ -110,6 +155,8 @@ export type ProfilePayload = {
   colors?: string[];
   brightness: number;
   speed?: number;
+  saturation?: number;
+  illumination?: number;
 };
 
 export type SavedProfile = {
@@ -120,6 +167,8 @@ export type SavedProfile = {
   colors: string[];
   brightness: number | null;
   speed: number | null;
+  saturation: number | null;
+  illumination: number | null;
 };
 
 export type ProfileResult = {
@@ -138,12 +187,28 @@ export type ProfileApplyResult = ProfileResult & {
 
 export type CustomApplyPayload = {
   channels: string[];
+  /** custom | custom-rainbow | multi-colour; omitted = custom. */
+  effect?: string;
   colors: string[];
   brightness: number;
   speed?: number;
+  saturation?: number;
+  illumination?: number;
 };
 
 export type CustomApplyResult = ProfileResult & {
+  appliedChannels: string[];
+  skippedChannels: string[];
+};
+
+export type PeripheralApplyPayload = {
+  category: 'keyboard' | 'mouse' | 'headset' | 'mousepad';
+  effect: 'static' | 'off';
+  color: string;
+  brightness: number;
+};
+
+export type PeripheralApplyResult = ProfileResult & {
   appliedChannels: string[];
   skippedChannels: string[];
 };
@@ -154,6 +219,8 @@ export type ApplyPayload = {
   color: string;
   brightness: number;
   speed: number;
+  saturation?: number;
+  illumination?: number;
 };
 
 export type ApplyResult = {
@@ -188,6 +255,15 @@ type NrgbBridge = {
   profileApply?: (payload: { name: string }) => Promise<unknown>;
   profileDelete?: (payload: { name: string }) => Promise<unknown>;
   customApply?: (payload: CustomApplyPayload) => Promise<unknown>;
+  peripheralApply?: (payload: PeripheralApplyPayload) => Promise<unknown>;
+  getCapabilities?: () => Promise<unknown>;
+  getDevices?: () => Promise<unknown>;
+  getEffects?: () => Promise<unknown>;
+  getStatus?: () => Promise<unknown>;
+  getConflicts?: () => Promise<unknown>;
+  releaseOwnership?: () => Promise<unknown>;
+  windowControl?: (action: 'minimize' | 'maximize' | 'close') => Promise<unknown>;
+  onWindowState?: (cb: (state: { maximized?: boolean }) => void) => unknown;
 };
 
 declare global {
@@ -226,8 +302,11 @@ export function unavailableDetect(error: string): DetectResult {
     vendors: [],
     ramBrands: [],
     conflict: { safeMode: false, vendorApp: null, message: null },
-    statusMessage: 'Controller not detected — backend unavailable.',
+    statusMessage: 'Controller not detected — Neuro Engine unavailable.',
     effects: [],
+    boardProfiles: [],
+    gpus: [],
+    adapters: [],
     backendUnavailable: true,
     error,
   };
@@ -264,13 +343,13 @@ function normalizeNamedStatuses(
   const entries: { name: string; status: string }[] = [];
   for (const entry of value) {
     if (typeof entry === 'string') {
-      if (entry.trim() !== '') entries.push({ name: entry, status: 'detected-only' });
+      if (entry.trim() !== '') entries.push({ name: entry, status: 'DETECTED ONLY' });
       continue;
     }
     const record = asRecord(entry);
     const name = nameKeys.map((key) => asString(record[key])).find(Boolean) ?? null;
     if (!name) continue;
-    entries.push({ name, status: asString(record.status) ?? 'detected-only' });
+    entries.push({ name, status: asString(record.status) ?? 'DETECTED ONLY' });
   }
   return entries;
 }
@@ -296,6 +375,8 @@ function normalizeProfile(raw: unknown, fallbackName: string): SavedProfile | nu
     colors: asStringArray(data.colors),
     brightness: asNumber(data.brightness),
     speed: asNumber(data.speed),
+    saturation: asNumber(data.saturation),
+    illumination: asNumber(data.illumination),
   };
 }
 
@@ -316,7 +397,7 @@ export function normalizeDetect(raw: unknown): DetectResult {
             configuredLeds: asNumber(header.configuredLeds),
             maxLeds: asNumber(header.maxLeds),
             controllable: header.controllable === true,
-            status: asString(header.status) ?? 'unknown',
+            status: asString(header.status) ?? 'NOT VERIFIED',
           } satisfies HeaderInfo;
         })
         .filter((header): header is HeaderInfo => header !== null)
@@ -330,8 +411,9 @@ export function normalizeDetect(raw: unknown): DetectResult {
           partNumber: asString(module.partNumber) ?? '',
           capacityMb: asNumber(module.capacityMb),
           brand: asString(module.brand) ?? '',
-          status: asString(module.status) ?? 'unknown',
+          status: asString(module.status) ?? 'NOT VERIFIED',
           rgbCapable: module.rgbCapable === true,
+          statusNote: asString(module.statusNote),
         } satisfies RamInfo;
       })
     : [];
@@ -342,9 +424,74 @@ export function normalizeDetect(raw: unknown): DetectResult {
           name: asString(peripheral.name) ?? 'Peripheral',
           category: asString(peripheral.category) ?? '',
           present: peripheral.present === true,
-          status: asString(peripheral.status) ?? 'unknown',
+          status: asString(peripheral.status) ?? 'NOT VERIFIED',
+          sdkApply: peripheral.sdkApply === true,
         } satisfies PeripheralInfo;
       })
+    : [];
+
+  const gpus = Array.isArray(data.gpus)
+    ? data.gpus
+        .map((entry) => {
+          const gpu = asRecord(entry);
+          const name = asString(gpu.name);
+          if (!name) return null;
+          return {
+            name,
+            vendor: asString(gpu.vendor) ?? 'Unknown',
+            model: asString(gpu.model) ?? name,
+            hardwareId: asString(gpu.hardwareId) ?? '',
+            status: asString(gpu.status) ?? 'DETECTED ONLY',
+            present: gpu.present !== false,
+            controllable: gpu.controllable === true,
+            rgbVerified: gpu.rgbVerified === true,
+            note: asString(gpu.note) ?? '',
+          } satisfies GpuInfo;
+        })
+        .filter((gpu): gpu is GpuInfo => gpu !== null)
+    : [];
+  const universal = asRecord(data.universal);
+  const boardProfiles = Array.isArray(universal.boardProfiles)
+    ? universal.boardProfiles
+        .map((entry) => {
+          const profile = asRecord(entry);
+          const model = asString(profile.model);
+          if (!model) return null;
+          return {
+            id: asString(profile.id) ?? model,
+            manufacturer: asString(profile.manufacturer) ?? '',
+            model,
+            controllerType: asString(profile.controllerType) ?? '',
+            argbHeaders: asNumber(profile.argbHeaders),
+            rgb12vHeaders: asNumber(profile.rgb12vHeaders),
+            onboardZones: asNumber(profile.onboardZones),
+            protocol: asString(profile.protocol) ?? '',
+            status: asString(profile.status) ?? 'NOT VERIFIED',
+            controllable: profile.controllable === true,
+            physicalTestVerified: profile.physicalTestVerified === true,
+            note: asString(profile.note) ?? '',
+          } satisfies BoardProfileInfo;
+        })
+        .filter((profile): profile is BoardProfileInfo => profile !== null)
+    : [];
+  const adapters = Array.isArray(universal.adapters)
+    ? universal.adapters
+        .map((entry) => {
+          const adapter = asRecord(entry);
+          const vendor = asString(adapter.vendor);
+          if (!vendor) return null;
+          return {
+            id: asString(adapter.id) ?? vendor,
+            vendor,
+            ecosystem: asString(adapter.ecosystem) ?? '',
+            status: asString(adapter.status) ?? 'NOT VERIFIED',
+            detection: adapter.detection === true,
+            controllable: adapter.controllable === true,
+            protocol: asString(adapter.protocol) ?? '',
+            note: asString(adapter.note) ?? '',
+          } satisfies AdapterInfo;
+        })
+        .filter((adapter): adapter is AdapterInfo => adapter !== null)
     : [];
 
   return {
@@ -359,7 +506,7 @@ export function normalizeDetect(raw: unknown): DetectResult {
     motherboard: {
       present: motherboard.present === true,
       model: asString(motherboard.model),
-      status: asString(motherboard.status) ?? 'unknown',
+      status: asString(motherboard.status) ?? 'NOT VERIFIED',
       onboardLeds: asNumber(motherboard.onboardLeds) ?? 0,
       manufacturer: asString(motherboard.manufacturer),
       vendor: asString(motherboard.vendor) ?? asString(motherboard.manufacturer),
@@ -381,6 +528,9 @@ export function normalizeDetect(raw: unknown): DetectResult {
     effects: Array.isArray(data.effects)
       ? data.effects.filter((effect): effect is string => typeof effect === 'string')
       : [],
+    boardProfiles,
+    gpus,
+    adapters,
     backendUnavailable: data.backendUnavailable === true,
     error: asString(data.error),
   };
@@ -388,11 +538,11 @@ export function normalizeDetect(raw: unknown): DetectResult {
 
 export async function detectBackend(): Promise<DetectResult> {
   const api = bridge();
-  if (!api) return unavailableDetect('Backend unavailable outside the desktop app');
+  if (!api) return unavailableDetect('Neuro Engine unavailable outside the desktop app');
   try {
     return normalizeDetect(await api.detect());
   } catch (err) {
-    return unavailableDetect(err instanceof Error ? err.message : 'Backend unavailable');
+    return unavailableDetect(err instanceof Error ? err.message : 'Neuro Engine unavailable');
   }
 }
 
@@ -403,7 +553,7 @@ export async function applyBackend(payload: ApplyPayload): Promise<ApplyResult> 
       ok: false,
       appliedChannels: [],
       skippedChannels: [],
-      error: 'Backend unavailable outside the desktop app',
+      error: 'Neuro Engine unavailable outside the desktop app',
       safeMode: false,
       halted: false,
       backendUnavailable: true,
@@ -428,8 +578,8 @@ export async function applyBackend(payload: ApplyPayload): Promise<ApplyResult> 
         (confirmed
           ? null
           : data.ok === true
-            ? 'Backend reported success but did not confirm any applied channel'
-            : 'Backend did not confirm the lighting change'),
+            ? 'Neuro Engine reported success but did not confirm any applied channel'
+            : 'Neuro Engine did not confirm the lighting change'),
       safeMode: data.safeMode === true,
       halted: data.halted === true,
       backendUnavailable: data.backendUnavailable === true,
@@ -454,7 +604,7 @@ export async function restoreBackend(channels: string[]): Promise<RestoreResult>
       ok: false,
       restoredChannels: [],
       skippedChannels: [],
-      error: 'Backend unavailable outside the desktop app',
+      error: 'Neuro Engine unavailable outside the desktop app',
       backendUnavailable: true,
     };
   }
@@ -482,8 +632,8 @@ export async function restoreBackend(channels: string[]): Promise<RestoreResult>
         (confirmed
           ? null
           : data.ok === true
-            ? 'Backend reported success but did not confirm any restored channel'
-            : 'Backend did not confirm lighting restoration'),
+            ? 'Neuro Engine reported success but did not confirm any restored channel'
+            : 'Neuro Engine did not confirm lighting restoration'),
       safeMode: data.safeMode === true,
       halted: data.halted === true,
       backendUnavailable: data.backendUnavailable === true,
@@ -499,7 +649,7 @@ export async function restoreBackend(channels: string[]): Promise<RestoreResult>
   }
 }
 
-const UNAVAILABLE = 'Backend unavailable outside the desktop app';
+const UNAVAILABLE = 'Neuro Engine unavailable outside the desktop app';
 
 export async function getSettingsBackend(): Promise<SettingsResult> {
   const api = bridge();
@@ -623,7 +773,7 @@ export async function profileApplyBackend(name: string): Promise<ProfileApplyRes
     error:
       base.error ??
       (base.ok && appliedChannels.length === 0
-        ? 'Backend reported success but did not confirm any applied channel'
+        ? 'Neuro Engine reported success but did not confirm any applied channel'
         : null),
     appliedChannels,
     skippedChannels: asStringArray(data.skippedChannels),
@@ -650,9 +800,137 @@ export async function customApplyBackend(
     error:
       base.error ??
       (base.ok && appliedChannels.length === 0
-        ? 'Backend reported success but did not confirm any applied channel'
+        ? 'Neuro Engine reported success but did not confirm any applied channel'
         : null),
     appliedChannels,
     skippedChannels: asStringArray(data.skippedChannels),
   };
+}
+
+export async function peripheralApplyBackend(
+  payload: PeripheralApplyPayload,
+): Promise<PeripheralApplyResult> {
+  const data = await profileCall(
+    bridge()?.peripheralApply,
+    payload,
+    'Peripheral apply failed',
+  );
+  const wanted = `peripheral-${payload.category}`;
+  const appliedChannels = Array.from(
+    new Set(asStringArray(data.appliedChannels).filter((c) => c === wanted)),
+  );
+  const base = profileResult(data, 'Peripheral apply failed');
+  return {
+    ...base,
+    ok: base.ok && appliedChannels.length > 0,
+    error:
+      base.error ??
+      (base.ok && appliedChannels.length === 0
+        ? 'Neuro Engine reported success but did not confirm the peripheral channel'
+        : null),
+    appliedChannels,
+    skippedChannels: asStringArray(data.skippedChannels),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Diagnostics (backend protocol 1.1 read-only views + ownership
+// release). Main/preload already expose these; until now no renderer
+// code called them, so conflict/status state was invisible in the UI.
+// Rows are built only from fields the backend actually sent — scalar
+// fields verbatim, lists as counts/names, nested objects flattened
+// one level. Nothing is invented when a field is absent.
+// ---------------------------------------------------------------------------
+
+export type DiagnosticRow = { label: string; value: string };
+
+export type DiagnosticResult = {
+  ok: boolean;
+  error: string | null;
+  rows: DiagnosticRow[];
+  backendUnavailable?: boolean;
+};
+
+function diagnosticValue(value: unknown): string | null {
+  if (typeof value === 'string') return value.trim() === '' ? null : value;
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (Array.isArray(value)) {
+    const names = value
+      .map((entry) =>
+        typeof entry === 'string'
+          ? entry
+          : asString(asRecord(entry).name) ??
+            asString(asRecord(entry).id) ??
+            asString(asRecord(entry).label),
+      )
+      .filter((name): name is string => Boolean(name));
+    if (names.length > 0) return names.join(', ');
+    return value.length === 0 ? 'None' : `${value.length} item(s)`;
+  }
+  return null;
+}
+
+export function diagnosticRows(raw: unknown): DiagnosticRow[] {
+  const data = asRecord(raw);
+  const rows: DiagnosticRow[] = [];
+  for (const [key, value] of Object.entries(data)) {
+    if (key === 'ok' || key === 'error' || key === 'backendUnavailable') continue;
+    const scalar = diagnosticValue(value);
+    if (scalar !== null) {
+      rows.push({ label: key, value: scalar });
+      continue;
+    }
+    // One level of nesting (e.g. conflict: { safeMode, vendorApp }).
+    for (const [subKey, subValue] of Object.entries(asRecord(value))) {
+      const subScalar = diagnosticValue(subValue);
+      if (subScalar !== null) rows.push({ label: `${key}.${subKey}`, value: subScalar });
+    }
+  }
+  return rows;
+}
+
+async function diagnosticCall(
+  call: (() => Promise<unknown>) | undefined,
+  failure: string,
+): Promise<DiagnosticResult> {
+  if (!call) {
+    return { ok: false, error: UNAVAILABLE, rows: [], backendUnavailable: true };
+  }
+  try {
+    const data = asRecord(await call());
+    const ok = data.ok === true;
+    return {
+      ok,
+      error: asString(data.error) ?? (ok ? null : failure),
+      rows: diagnosticRows(data),
+      backendUnavailable: data.backendUnavailable === true,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : failure,
+      rows: [],
+      backendUnavailable: true,
+    };
+  }
+}
+
+export function getStatusBackend(): Promise<DiagnosticResult> {
+  return diagnosticCall(bridge()?.getStatus, 'Could not read Neuro Engine status');
+}
+
+export function getConflictsBackend(): Promise<DiagnosticResult> {
+  return diagnosticCall(bridge()?.getConflicts, 'Could not read conflict state');
+}
+
+export function getCapabilitiesBackend(): Promise<DiagnosticResult> {
+  return diagnosticCall(bridge()?.getCapabilities, 'Could not read capabilities');
+}
+
+export function releaseOwnershipBackend(): Promise<DiagnosticResult> {
+  return diagnosticCall(
+    bridge()?.releaseOwnership,
+    'Could not release lighting ownership',
+  );
 }

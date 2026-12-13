@@ -171,11 +171,12 @@ function validProfileName(value) {
  * ({ name, channels, effect, color, brightness, speed }) and, for
  * profile-save, a nested { name, profile: { ... } } variant.
  */
-// Read-only / release operations (backend protocol 1.0): no payload
+// Read-only / release / stream-stop operations (protocol 1.1): no payload
 // is accepted, so nothing unvalidated can ride along to the backend.
 // releaseOwnership only drops local backend selection state; it
 // sends no lighting command.
 const PAYLOAD_FREE_KINDS = Object.freeze([
+  'stream-stop',
   'profile-list',
   'getCapabilities',
   'getDevices',
@@ -229,6 +230,16 @@ function buildBackendCommand(kind, payload) {
       if (speed === null) return { ok: false, error: 'Invalid speed' };
       command.speed = speed;
     }
+    if (body.saturation !== undefined) {
+      const saturation = clampPercent(body.saturation);
+      if (saturation === null) return { ok: false, error: 'Invalid saturation' };
+      command.saturation = saturation;
+    }
+    if (body.illumination !== undefined) {
+      const illumination = clampPercent(body.illumination);
+      if (illumination === null) return { ok: false, error: 'Invalid illumination' };
+      command.illumination = illumination;
+    }
     return { ok: true, command };
   }
 
@@ -240,15 +251,72 @@ function buildBackendCommand(kind, payload) {
     const brightness = clampPercent(payload.brightness);
     if (brightness === null) return { ok: false, error: 'Invalid brightness' };
     const command = { cmd: 'custom-apply', channels, colors, brightness };
+    if (payload.effect !== undefined) {
+      const effect = validEffect(payload.effect);
+      if (
+        !effect ||
+        !['custom', 'custom-rainbow', 'multi-colour', 'multi-color', 'gradient', 'per-led'].includes(effect)
+      ) {
+        return { ok: false, error: 'Invalid gradient effect' };
+      }
+      command.effect = effect;
+    }
     if (payload.speed !== undefined) {
       const speed = clampPercent(payload.speed);
       if (speed === null) return { ok: false, error: 'Invalid speed' };
       command.speed = speed;
     }
+    if (payload.saturation !== undefined) {
+      const saturation = clampPercent(payload.saturation);
+      if (saturation === null) return { ok: false, error: 'Invalid saturation' };
+      command.saturation = saturation;
+    }
+    if (payload.illumination !== undefined) {
+      const illumination = clampPercent(payload.illumination);
+      if (illumination === null) return { ok: false, error: 'Invalid illumination' };
+      command.illumination = illumination;
+    }
     return { ok: true, command };
   }
 
+  if (kind === 'peripheral-apply') {
+    // Razer Chroma SDK apply: category + static/off hi. Backend
+    // present Razer device ki jaanch phir bhi karta hai.
+    const category = payload.category;
+    if (!['keyboard', 'mouse', 'headset', 'mousepad'].includes(category)) {
+      return { ok: false, error: 'Invalid peripheral category' };
+    }
+    if (!['static', 'off'].includes(payload.effect)) {
+      return { ok: false, error: 'Peripheral SDK apply supports static/off only' };
+    }
+    const color = validColor(payload.color);
+    if (!color) return { ok: false, error: 'Invalid colour' };
+    const brightness = clampPercent(payload.brightness);
+    if (brightness === null) return { ok: false, error: 'Invalid brightness' };
+    return {
+      ok: true,
+      command: {
+        cmd: 'peripheral-apply',
+        category,
+        effect: payload.effect,
+        color,
+        brightness,
+      },
+    };
+  }
+
   return { ok: false, error: `Unknown command: ${kind}` };
+}
+
+/** Only web links may leave the app; file:/app:/custom schemes never do. */
+function isSafeExternalUrl(value) {
+  if (typeof value !== 'string') return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'http:' || url.protocol === 'https:';
+  } catch {
+    return false;
+  }
 }
 
 /** Keep only channel names the caller actually asked about. */
@@ -259,7 +327,48 @@ function filterChannels(value, allowed) {
   return [...new Set(value.filter((channel) => allowed.includes(channel)))];
 }
 
+// ---------------------------------------------------------------------------
+// Performance profile (owner-measured 227.7 MB total, CPU 0%, Neuro
+// Engine 1.6 MB — the memory is Electron's, not the engine's). The UI
+// is one small static page, so: software paint of a steps()-quantized
+// preview, no extensions/component updates/background networking,
+// tiny caches, one renderer, and a capped renderer heap.
+// enable-low-end-device-mode shrinks Chromium's raster/cache budgets
+// for this fixed-size UI: measured on Linux/Electron with the real
+// dashboard up, total PSS 364 MB -> 299 MB (renderer 174 -> 108 MB)
+// and the rendered frame was pixel-identical. Windows numbers will
+// differ; re-measure there before quoting a saving. Applied in
+// main.js before app ready; unit-tested here so it cannot regress.
+// ---------------------------------------------------------------------------
+const ELECTRON_PERF = Object.freeze({
+  disableHardwareAcceleration: true,
+  switches: Object.freeze([
+    [
+      'disable-features',
+      'Translate,MediaRouter,OptimizationHints,AutofillServerCommunication,' +
+        'CertificateTransparencyComponentUpdater,InterestFeedContentSuggestions',
+    ],
+    ['enable-low-end-device-mode'],
+    ['disable-extensions'],
+    ['disable-component-update'],
+    ['disable-background-networking'],
+    ['no-first-run'],
+    ['disk-cache-size', '1048576'],
+    ['media-cache-size', '1048576'],
+    ['renderer-process-limit', '1'],
+    ['js-flags', '--max-old-space-size=128'],
+  ]),
+  webPreferences: Object.freeze({
+    backgroundThrottling: true,
+    spellcheck: false,
+  }),
+  // Renderer frame rate while the window is hidden/minimised vs visible.
+  hiddenFrameRate: 1,
+  visibleFrameRate: 60,
+});
+
 module.exports = {
+  ELECTRON_PERF,
   PAYLOAD_FREE_KINDS,
   SETTING_KEYS,
   DEFAULT_SETTINGS,
@@ -277,4 +386,5 @@ module.exports = {
   validProfileName,
   buildBackendCommand,
   filterChannels,
+  isSafeExternalUrl,
 };

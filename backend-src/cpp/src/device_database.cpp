@@ -93,7 +93,9 @@ MotherboardCompat assessMotherboard(const DeviceRecord& record) {
     if (supportedClaimIsCredible(record, whyNot))
         return MotherboardCompat::VerifiedSupported;
     switch (record.status) {
+        case CompatibilityStatus::Compatible:
         case CompatibilityStatus::DetectedOnly:
+        case CompatibilityStatus::Verified:
         case CompatibilityStatus::FullySupported:
         case CompatibilityStatus::PartiallySupported:
             // Supported claim credible na ho to bhi had yehi hai:
@@ -101,6 +103,7 @@ MotherboardCompat assessMotherboard(const DeviceRecord& record) {
             return MotherboardCompat::DetectedOnlyNoCommands;
         case CompatibilityStatus::Unsupported:
             return MotherboardCompat::UnsupportedNoCommands;
+        case CompatibilityStatus::NotVerified:
         case CompatibilityStatus::ConflictDetected:
         case CompatibilityStatus::UnknownHardware:
             return MotherboardCompat::UnknownNoCommands;

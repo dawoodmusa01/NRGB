@@ -10,14 +10,15 @@
 //
 // Commands:
 //   {"cmd":"ping"}
-//     -> {"ok":true,"version":"1.0.0","protocolVersion":"1.0",
+//     -> {"ok":true,"version":"1.1.0","protocolVersion":"1.1",
 //         "operations":[...]}
 //   {"cmd":"detect"}
 //     -> read-only detection pass (database scan + read-only
 //        controller probe + vendor-process scan + SMBIOS RAM /
 //        baseboard read). No lighting command is ever sent.
 //   {"cmd":"apply","channels":["onboard","argb1"],
-//    "effect":"static","color":"#FF0000","brightness":80,"speed":55}
+//    "effect":"static","color":"#FF0000","brightness":80,"speed":55,
+//    "saturation":100,"illumination":50}
 //     -> through the same safety/conflict/selection gate as the
 //        Win32 app's applyCurrent(). Only the listed channels are
 //        written; a channel that is not listed receives no
@@ -26,15 +27,32 @@
 //     -> firmware-default rainbow on exactly those channels,
 //        through the same gate (the Win32 restoreChannels path,
 //        never AuraDriver::restore, which would touch every
-//        header).
+//        header). Restore is NOT lights-off: a master lighting
+//        toggle turning off must send apply with effect "off"
+//        (EC35 mode 0x00 on exactly the listed channels), never
+//        restore. Animated effects (rainbow, spectrum-cycle, wave,
+//        chase, custom-rainbow, multi-colour, and breathing/chase
+//        on any speed/saturation/illumination deviation) are
+//        rendered in software and streamed as EC40 direct frames
+//        at ~20 fps, because EC35/EC36 carry no brightness, speed,
+//        saturation or illumination byte. Static/off/restore/music
+//        and identity breathing stay firmware modes. Saturation
+//        100 and illumination 50 are the identity.
 //   {"cmd":"custom-apply","channels":[...],
-//    "colors":["#FF0000","#0000FF"],"brightness":80}
-//     -> custom gradient (2..8 stops) as a direct per-LED frame
-//        on exactly those channels, through the same gate.
+//    "colors":["#FF0000","#0000FF"],"brightness":80,"speed":50,
+//    "saturation":100,"illumination":50,"effect":"custom"}
+//     -> gradient (2..8 stops) on exactly those channels, through
+//        the same gate. Effect is "custom" (static gradient,
+//        default), "custom-rainbow" (scrolling gradient, streamed)
+//        or "multi-colour" (stepping colour blocks, streamed).
 //        Malformed stops/channels are refused before the gate.
+//   {"cmd":"stream-stop"}
+//     -> stops the streaming worker (sleep/conflict path). Sends no
+//        lighting command; the last frame stays lit.
 //   {"cmd":"profile-save","name":"...","channels":[...],
 //    "effect":"static","color":"#FF0000","brightness":80,
-//    "speed":50}   (effect "custom" also takes "colors":[...])
+//    "speed":50,"saturation":100,"illumination":50}
+//     (gradient effects also take "colors":[...])
 //   {"cmd":"profile-list"} / {"cmd":"profile-load","name":"..."}
 //   {"cmd":"profile-apply","name":"..."}  (through the same gate)
 //   {"cmd":"getCapabilities"} / {"cmd":"getDevices"} /
@@ -89,10 +107,17 @@
 #include "urgb/logger.hpp"
 #include "urgb/ownership.hpp"
 #include "urgb/ram_backend.hpp"
+#include "urgb/sdk_drivers.hpp"
 #include "urgb/selection.hpp"
+#include "urgb/streaming.hpp"
+#include "urgb/universal_engine.hpp"
+#include "urgb/gpu_backend.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
+#include <chrono>
+#include <condition_variable>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -101,8 +126,10 @@
 #include <fstream>
 #include <iostream>
 #include <memory>
+#include <mutex>
 #include <set>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -115,7 +142,7 @@ using namespace urgb;
 namespace fs = std::filesystem;
 
 #ifndef NRGB_VERSION
-#define NRGB_VERSION "1.0.0"
+#define NRGB_VERSION "1.3.0"
 #endif
 
 namespace {
@@ -151,6 +178,25 @@ bool g_controlActive = false;
 std::string g_status = "Not checked yet.";
 std::vector<DeviceRecord> g_lastDevices;   // last detection result
 bool g_detectedOnce = false;               // a detection pass has run
+// Streaming worker HID failure, set from the worker thread through
+// the AuraDriver callback (atomic flag + message only). The
+// protocol thread turns it into a safety halt on the next request:
+// unsolicited stdout would desync the FIFO protocol, and the safety
+// managers are single-threaded by design. The worker itself has
+// already stopped with no retry when this is set.
+std::atomic<bool> g_streamFailed{false};
+std::mutex g_streamFailMutex;
+std::string g_streamFailMessage;
+// Diagnostics counters (getDiagnostics): measured, never estimated.
+// Queue depth is written by the reader/executor threads, the rest
+// by the executor; all atomic so the handler can read them safely.
+std::atomic<uint64_t> g_commandsReceived{0};
+std::atomic<uint64_t> g_commandsAnswered{0};
+std::atomic<uint64_t> g_commandsSuperseded{0};
+std::atomic<uint64_t> g_commandsCancelled{0};
+std::atomic<uint64_t> g_commandsTimedOut{0};
+std::atomic<size_t> g_queueDepth{0};
+const auto g_processStart = std::chrono::steady_clock::now();
 
 bool halted() { return g_core && core().selection.controlHalted(); }
 bool safeMode() {
@@ -278,12 +324,18 @@ DeviceRecord embeddedMotherboard() {
     d.pid = AuraDriver::kPid;
     for (const auto& e : auraEffects()) d.effects.push_back(e.name);
     d.effects.push_back("custom");  // gradient via direct frames
+    d.effects.push_back("custom-rainbow");  // streamed gradient
+    d.effects.push_back("multi-colour");    // streamed blocks
+    d.effects.push_back("comet");
+    d.effects.push_back("gradient");
+    d.effects.push_back("color-cycle");
+    d.effects.push_back("per-led");
     d.zoneCount = 4;
     d.brightnessSupport = true;
     d.speedSupport = true;
     d.saveRestoreSupport = true;
     d.driverVersion = "stage2-1";
-    d.status = CompatibilityStatus::PartiallySupported;
+    d.status = CompatibilityStatus::Verified;
     return d;
 }
 DeviceRecord embeddedMouse() {
@@ -348,9 +400,12 @@ void loadDatabase() {
             if (std::find(d.effects.begin(), d.effects.end(), e.name) ==
                 d.effects.end())
                 missing.push_back(e.name);
-        if (std::find(d.effects.begin(), d.effects.end(), "custom") ==
-            d.effects.end())
-            missing.push_back("custom");
+        for (const char* software :
+             {"custom", "custom-rainbow", "multi-colour", "comet",
+              "gradient", "color-cycle", "per-led"})
+            if (std::find(d.effects.begin(), d.effects.end(),
+                          software) == d.effects.end())
+                missing.push_back(software);
         if (!missing.empty()) {
             DeviceRecord amended = d;
             for (const auto& name : missing) amended.effects.push_back(name);
@@ -601,31 +656,109 @@ std::vector<RamModuleInfo> detectRam() {
 #endif
 }
 
+// Canonical five compatibility labels only, everywhere.
 const char* ramStatusText(RamStatus s) {
     switch (s) {
-        case RamStatus::Compatible: return "compatible";
-        case RamStatus::Verified: return "compatible";  // none exist yet
-        case RamStatus::DetectedOnly: return "detected-only";
-        case RamStatus::Unsupported: return "unsupported";
+        case RamStatus::Compatible: return "COMPATIBLE";
+        case RamStatus::Verified: return "VERIFIED";
+        case RamStatus::DetectedOnly: return "DETECTED ONLY";
+        case RamStatus::Unsupported: return "UNSUPPORTED";
     }
-    return "unsupported";
+    return "UNSUPPORTED";
 }
 const char* peripheralStatusText(CompatibilityStatus s) {
-    switch (s) {
-        case CompatibilityStatus::DetectedOnly: return "detected-only";
-        case CompatibilityStatus::Unsupported: return "unsupported";
-        case CompatibilityStatus::PartiallySupported:
-        case CompatibilityStatus::FullySupported:
-            return "partially-supported";
-        case CompatibilityStatus::ConflictDetected:
-            return "conflict-detected";
-        case CompatibilityStatus::UnknownHardware: return "unknown";
+    return toString(s);
+}
+
+// Universal engine truth, in-band: independent adapters, board
+// profiles (PRIME X570 family COMPATIBLE, never VERIFIED without
+// a physical test), protocol selection order, safety contract and
+// the P1-P10 roadmap. Detection and controllability stay separate.
+Json universalJson() {
+    Json::Object universal;
+    Json::Array adapters;
+    for (const auto& a : universalAdapters()) {
+        Json::Object row;
+        row["id"] = Json(a.id);
+        row["vendor"] = Json(a.vendor);
+        row["ecosystem"] = Json(a.ecosystem);
+        row["status"] = Json(toString(a.status));
+        row["detection"] = Json(a.detection);
+        row["controllable"] = Json(a.controllable);
+        row["protocol"] = Json(a.protocol);
+        row["note"] = Json(a.note);
+        adapters.push_back(Json(row));
     }
-    return "unknown";
+    universal["adapters"] = Json(adapters);
+    Json::Array profiles;
+    for (const auto& profile : boardProfiles()) {
+        Json::Object row;
+        row["id"] = Json(profile.id);
+        row["manufacturer"] = Json(profile.manufacturer);
+        row["model"] = Json(profile.model);
+        row["controllerType"] = Json(profile.controllerType);
+        row["argbHeaders"] = Json(profile.argbHeaders);
+        row["rgb12vHeaders"] = Json(profile.rgb12vHeaders);
+        row["onboardZones"] = Json(profile.onboardZones);
+        row["protocol"] = Json(profile.protocol);
+        row["status"] = Json(toString(profile.status));
+        row["controllable"] = Json(profile.controllable);
+        row["physicalTestVerified"] =
+            Json(profile.physicalTestVerified);
+        row["note"] = Json(profile.note);
+        profiles.push_back(Json(row));
+    }
+    universal["boardProfiles"] = Json(profiles);
+    Json::Object protocol;
+    protocol["preference"] = Json(
+        "USB HID > verified SMBus > licensed SDK > DETECTED ONLY");
+    protocol["blindSmbusWrites"] = Json(false);
+    universal["protocolEngine"] = Json(protocol);
+    Json::Object safety;
+    safety["unknownHardware"] = Json("READ-ONLY / SAFE MODE");
+    safety["vendorAppsNeverTerminated"] = Json(true);
+    safety["simultaneousWritesPrevented"] = Json(true);
+    safety["rollback"] = Json(
+        "restore previous confirmed lighting where verified");
+    universal["safetyManager"] = Json(safety);
+    Json::Array roadmap;
+    for (const auto& phase : universalRoadmap()) {
+        Json::Object row;
+        row["id"] = Json(phase.id);
+        row["title"] = Json(phase.title);
+        row["status"] = Json(toString(phase.status));
+        row["note"] = Json(phase.note);
+        roadmap.push_back(Json(row));
+    }
+    universal["roadmap"] = Json(roadmap);
+    return Json(universal);
+}
+
+Json gpusJson() {
+    Json::Array gpus;
+    for (const auto& gpu : detectGpus()) {
+        Json::Object row;
+        row["name"] = Json(gpu.name);
+        row["vendor"] = Json(gpu.vendor);
+        row["model"] = Json(gpu.model);
+        row["hardwareId"] = Json(gpu.hardwareId);
+        row["status"] = Json(gpu.status);
+        row["present"] = Json(gpu.present);
+        row["controllable"] = Json(gpu.controllable);
+        row["rgbVerified"] = Json(gpu.rgbVerified);
+        row["note"] = Json(gpu.note);
+        gpus.push_back(Json(row));
+    }
+    return Json(gpus);
 }
 
 Json detectResponse() {
+    const bool wasStreaming = core().aura->streaming();
+    core().aura->stopStreaming();
     scanAndProbe();
+    if (wasStreaming)
+        g_status += " Streaming was stopped for detection; apply "
+                    "again to restart it.";
     g_detectedOnce = true;
     // Detection is the protocol's explicit re-check, so it carries
     // the Win32 Check Again semantics: an ownership safe mode
@@ -688,8 +821,8 @@ Json detectResponse() {
                 i - 1 < (int)g_probe.headerMaxLeds.size()
                     ? g_probe.headerMaxLeds[i - 1] : 0);
             h["controllable"] = Json(capability);
-            h["status"] = Json(capability ? "supported"
-                                          : "detected-only");
+            h["status"] = Json(capability ? "VERIFIED"
+                                          : "DETECTED ONLY");
             headers.push_back(Json(h));
         }
     }
@@ -711,10 +844,10 @@ Json detectResponse() {
     motherboard["rgb12vHeaders"] =
         Json(g_probeOk ? g_probe.rgbHeaders : 0);
     motherboard["rgb12vStatus"] = Json(rgb12vStatusText());
-    motherboard["status"] = Json(g_probeOk ? "partially-supported"
+    motherboard["status"] = Json(g_probeOk ? "VERIFIED"
                                  : g_controllerPresent
-                                     ? "detected-unverified"
-                                     : "not-detected");
+                                     ? "DETECTED ONLY"
+                                     : "NOT VERIFIED");
     root["motherboard"] = Json(motherboard);
 
     Json::Array vendors;
@@ -748,6 +881,7 @@ Json detectResponse() {
         r["brand"] = Json(toString(m.brand));
         r["status"] = Json(ramStatusText(m.status));
         r["rgbCapable"] = Json(m.rgbCapable);
+        r["statusNote"] = Json(m.statusNote);
         ram.push_back(Json(r));
     }
     root["ram"] = Json(ram);
@@ -759,14 +893,22 @@ Json detectResponse() {
     Json::Array peripherals;
     std::set<std::pair<int, int>> seenPeripheral;
     for (const auto& d : g_lastDevices) {
-        if (d.category != "mouse" && d.category != "keyboard") continue;
+        if (d.category != "mouse" && d.category != "keyboard" &&
+            d.category != "headset" && d.category != "mousepad")
+            continue;
         if (!seenPeripheral.insert({d.vid, d.pid}).second) continue;
         Json::Object p;
         std::string name = trim(d.manufacturer + " " + d.model);
         p["name"] = Json(name.empty() ? d.model : name);
         p["category"] = Json(d.category);
         p["present"] = Json(d.present);
-        p["status"] = Json(peripheralStatusText(d.status));
+        // Razer present ho to official Chroma SDK raasta hai:
+        // COMPATIBLE (physical test baaki), kabhi VERIFIED nahi.
+        const bool razerSdk =
+            d.present && d.vid == RazerChromaRestDriver::kVid;
+        p["status"] = Json(razerSdk ? "COMPATIBLE"
+                                    : peripheralStatusText(d.status));
+        p["sdkApply"] = Json(razerSdk);
         peripherals.push_back(Json(p));
     }
     root["peripherals"] = Json(peripherals);
@@ -788,7 +930,15 @@ Json detectResponse() {
     Json::Array effects;
     for (const auto& e : auraEffects()) effects.push_back(Json(e.name));
     effects.push_back(Json("custom"));  // via custom-apply / profiles
+    effects.push_back(Json("custom-rainbow"));
+    effects.push_back(Json("multi-colour"));
+    effects.push_back(Json("comet"));
+    effects.push_back(Json("gradient"));
+    effects.push_back(Json("color-cycle"));
+    effects.push_back(Json("per-led"));
     root["effects"] = Json(effects);
+    root["gpus"] = gpusJson();
+    root["universal"] = universalJson();
     return Json(root);
 }
 
@@ -864,22 +1014,37 @@ Json effectsJson() {
         Json::Object row;
         row["name"] = Json(e.name);
         row["usesColor"] = Json(caps.usesColor);
+        row["usesGradient"] = Json(caps.usesGradient);
         row["brightnessApplies"] = Json(caps.brightnessApplies);
-        // Speed has no verified byte on this controller; say so.
+        // Speed is real where the software renderer runs; static /
+        // off / music have no speed byte and none is claimed.
         row["speedVerified"] = Json(caps.speedVerified);
+        row["saturationApplies"] = Json(caps.saturationApplies);
+        row["illuminationApplies"] = Json(caps.illuminationApplies);
+        row["streamed"] = Json(caps.streamed);
         row["hardwareSide"] = Json(caps.hardwareSide);
         // True only after visual confirmation on real hardware.
         row["visuallyVerified"] = Json(e.tested);
         effects.push_back(Json(row));
     }
-    Json::Object custom;
-    custom["name"] = Json("custom");
-    custom["usesColor"] = Json(true);
-    custom["brightnessApplies"] = Json(true);
-    custom["speedVerified"] = Json(false);
-    custom["hardwareSide"] = Json(false);
-    custom["visuallyVerified"] = Json(false);
-    effects.push_back(Json(custom));  // via custom-apply / profiles
+    for (const char* software :
+         {"custom", "custom-rainbow", "multi-colour", "comet",
+          "gradient", "color-cycle", "per-led"}) {
+        const AuraEffectCapabilities caps =
+            auraEffectCapabilities(software);
+        Json::Object row;
+        row["name"] = Json(software);
+        row["usesColor"] = Json(caps.usesColor);
+        row["usesGradient"] = Json(caps.usesGradient);
+        row["brightnessApplies"] = Json(caps.brightnessApplies);
+        row["speedVerified"] = Json(caps.speedVerified);
+        row["saturationApplies"] = Json(caps.saturationApplies);
+        row["illuminationApplies"] = Json(caps.illuminationApplies);
+        row["streamed"] = Json(caps.streamed);
+        row["hardwareSide"] = Json(caps.hardwareSide);
+        row["visuallyVerified"] = Json(false);
+        effects.push_back(Json(row));
+    }
     return Json(effects);
 }
 
@@ -920,6 +1085,7 @@ Json handleGetCapabilities() {
     safety["kernelDriver"] = Json(false);
     safety["vendorAppsNeverClosed"] = Json(true);
     root["safety"] = Json(safety);
+    root["universal"] = universalJson();
     return Json(root);
 }
 
@@ -945,12 +1111,13 @@ Json handleGetDevices() {
                 i - 1 < (int)g_probe.headerMaxLeds.size()
                     ? g_probe.headerMaxLeds[i - 1] : 0);
             h["controllable"] = Json(capability);
-            h["status"] = Json(capability ? "supported"
-                                          : "detected-only");
+            h["status"] = Json(capability ? "VERIFIED"
+                                          : "DETECTED ONLY");
             headers.push_back(Json(h));
         }
     }
     root["headers"] = Json(headers);
+    root["gpus"] = gpusJson();
     Json::Object motherboard;
     motherboard["present"] = Json(g_controllerPresent);
     const BaseboardInfo baseboard = motherboardBaseboard();
@@ -963,10 +1130,10 @@ Json handleGetDevices() {
     motherboard["rgb12vHeaders"] =
         Json(g_probeOk ? g_probe.rgbHeaders : 0);
     motherboard["rgb12vStatus"] = Json(rgb12vStatusText());
-    motherboard["status"] = Json(g_probeOk ? "partially-supported"
+    motherboard["status"] = Json(g_probeOk ? "VERIFIED"
                                  : g_controllerPresent
-                                     ? "detected-unverified"
-                                     : "not-detected");
+                                     ? "DETECTED ONLY"
+                                     : "NOT VERIFIED");
     root["motherboard"] = Json(motherboard);
     Json::Array ram;
     for (const auto& m : detectRam()) {
@@ -978,20 +1145,27 @@ Json handleGetDevices() {
         r["brand"] = Json(toString(m.brand));
         r["status"] = Json(ramStatusText(m.status));
         r["rgbCapable"] = Json(m.rgbCapable);
+        r["statusNote"] = Json(m.statusNote);
         ram.push_back(Json(r));
     }
     root["ram"] = Json(ram);
     Json::Array peripherals;
     std::set<std::pair<int, int>> seenPeripheral;
     for (const auto& d : g_lastDevices) {
-        if (d.category != "mouse" && d.category != "keyboard") continue;
+        if (d.category != "mouse" && d.category != "keyboard" &&
+            d.category != "headset" && d.category != "mousepad")
+            continue;
         if (!seenPeripheral.insert({d.vid, d.pid}).second) continue;
         Json::Object per;
         std::string name = trim(d.manufacturer + " " + d.model);
         per["name"] = Json(name.empty() ? d.model : name);
         per["category"] = Json(d.category);
         per["present"] = Json(d.present);
-        per["status"] = Json(peripheralStatusText(d.status));
+        const bool razerSdk =
+            d.present && d.vid == RazerChromaRestDriver::kVid;
+        per["status"] = Json(razerSdk ? "COMPATIBLE"
+                                      : peripheralStatusText(d.status));
+        per["sdkApply"] = Json(razerSdk);
         peripherals.push_back(Json(per));
     }
     root["peripherals"] = Json(peripherals);
@@ -1018,8 +1192,64 @@ Json handleGetStatus() {
     for (const auto& c : g_appliedChannels) applied.push_back(Json(c));
     root["selectedChannels"] = Json(selected);
     root["appliedChannels"] = Json(applied);
+    root["streaming"] = Json(core().aura->streaming());
+    root["streamingEffect"] = Json(core().aura->streamingEffect());
+    root["streamGeneration"] =
+        Json((int)core().aura->streamGeneration());
     root["controllableChannels"] = controllableJson();
     root["statusMessage"] = Json(g_status);
+    return Json(root);
+}
+
+// Read-only diagnostics snapshot for support: measured counters
+// and state only. Sends no lighting command, opens no device, and
+// never clears a halt/safe mode. Log lines are the local memory
+// ring (already control-character sanitised by the logger).
+Json handleGetDiagnostics() {
+    Json::Object root = protocolRoot();
+    root["uptimeSeconds"] = Json((double)std::chrono::duration_cast<
+                                  std::chrono::seconds>(
+                                  std::chrono::steady_clock::now() -
+                                  g_processStart)
+                                  .count());
+    root["detectedOnce"] = Json(g_detectedOnce);
+    root["controllerPresent"] = Json(g_controllerPresent);
+    root["probeOk"] = Json(g_probeOk);
+    root["firmware"] = Json(g_probe.firmware);
+    root["argbChannels"] = Json(g_probe.argbChannels);
+    root["mainboardLeds"] = Json(g_probe.mainboardLeds);
+    root["halted"] = Json(halted());
+    root["safeMode"] = Json(safeMode());
+    root["vendorAppRunning"] = Json(g_vendorAppRunning);
+    root["streaming"] = Json(core().aura->streaming());
+    root["streamingEffect"] = Json(core().aura->streamingEffect());
+    root["streamGeneration"] =
+        Json((double)core().aura->streamGeneration());
+    root["streamError"] = Json(core().aura->streamError());
+    root["sentPackets"] =
+        Json((double)core().aura->sentPacketCount());
+    root["suppressedApplies"] =
+        Json((double)core().aura->suppressedApplyCount());
+    root["commandsReceived"] =
+        Json((double)g_commandsReceived.load());
+    root["commandsAnswered"] =
+        Json((double)g_commandsAnswered.load());
+    root["commandsSuperseded"] =
+        Json((double)g_commandsSuperseded.load());
+    root["commandsCancelled"] =
+        Json((double)g_commandsCancelled.load());
+    root["commandsTimedOut"] =
+        Json((double)g_commandsTimedOut.load());
+    root["queueDepth"] = Json((double)g_queueDepth.load());
+    root["logDropped"] = Json((double)core().logger.droppedCount());
+    root["logCancelled"] =
+        Json((double)core().logger.cancelledCount());
+    root["logQueued"] = Json((double)core().logger.queuedLines());
+    Json::Array recent;
+    for (const auto& line : core().logger.recentEntries(20))
+        recent.push_back(Json(line));
+    root["recentLog"] = Json(recent);
+    root["hardwareCommandSent"] = Json(false);
     return Json(root);
 }
 
@@ -1036,6 +1266,7 @@ Json handleReleaseOwnership() {
     // is sent (the lights stay exactly as they are - release is
     // not restore and never RGB off), no vendor app is touched,
     // and a motherboard halt / safe mode is NOT cleared here.
+    core().aura->stopStreaming();
     const int cancelled = core().drivers.cancelQueued(g_moboId);
     std::string warning;
     core().ownership.deselect(g_moboId, warning);
@@ -1137,8 +1368,15 @@ Json applyResponse(bool ok, const std::vector<std::string>& applied,
     root["error"] = Json(error);
     root["safeMode"] = Json(safeMode());
     root["halted"] = Json(halted());
+    root["streaming"] = Json(core().aura->streaming());
+    root["streamingEffect"] = Json(core().aura->streamingEffect());
     return Json(root);
 }
+
+// Defined below; gatedApply re-checks it at the gate so a stream
+// failure that lands while a request is being parsed still halts
+// control before that request can write.
+void processStreamFailure();
 
 // Shared gate for apply and restore, mirroring the Win32 app's
 // applyCurrent() / restoreChannels(): halt and safe mode refuse
@@ -1148,6 +1386,7 @@ Json applyResponse(bool ok, const std::vector<std::string>& applied,
 // selection/ownership/safety gate in the core see the command.
 Json gatedApply(const std::vector<std::string>& channels,
                 const EffectSettings& settings, bool isRestore) {
+    processStreamFailure();
     if (!g_detectedOnce) {
         // Apply before any detection: run the same read-only pass
         // first, so the gate judges real presence/ownership facts
@@ -1156,6 +1395,7 @@ Json gatedApply(const std::vector<std::string>& channels,
         g_detectedOnce = true;
     }
     if (halted()) {
+        core().aura->stopStreaming();
         return applyResponse(
             false, {},
             "Control has stopped for motherboard safety. Nothing will "
@@ -1163,6 +1403,7 @@ Json gatedApply(const std::vector<std::string>& channels,
             "restarted.");
     }
     if (safeMode()) {
+        core().aura->stopStreaming();
         return applyResponse(
             false, {},
             "Safe mode: controller ownership could not be verified, "
@@ -1221,6 +1462,7 @@ Json gatedApply(const std::vector<std::string>& channels,
                 g_selectedChannels.clear();
                 g_appliedChannels.clear();
                 g_controlActive = false;
+                core().aura->stopStreaming();
                 core().aura->setSelectedChannels({});
                 return applyResponse(
                     false, {},
@@ -1260,7 +1502,13 @@ Json gatedApply(const std::vector<std::string>& channels,
         }
         return applyResponse(false, {}, message, skippedChannels);
     }
-    if (isRestore) {
+    // "off" is a real lighting command (EC35 mode 0x00 on exactly
+    // the listed channels), but afterwards those channels are not
+    // "applied/synced" and control is not active on them -- same
+    // bookkeeping as restore, so getStatus never reports synced
+    // lighting while the lights are off. The response still lists
+    // the channels that received the off command.
+    if (isRestore || settings.effect == "off") {
         for (const auto& key : effectiveChannels) {
             g_appliedChannels.erase(key);
             g_selectedChannels.erase(key);
@@ -1275,6 +1523,9 @@ Json gatedApply(const std::vector<std::string>& channels,
                          skippedChannels);
 }
 
+bool parseStops(const Json& req, bool required,
+                std::vector<RgbColor>& stops, std::string& error);
+
 Json handleApply(const Json& req) {
     ChannelRequest parsed = parseChannels(req);
     if (!parsed.error.empty())
@@ -1284,7 +1535,9 @@ Json handleApply(const Json& req) {
     const Json* effect = req.find("effect");
     if (effect) {
         if (effect->type() != Json::Type::String ||
-            !findAuraEffect(effect->asString()))
+            (!findAuraEffect(effect->asString()) &&
+             !effectUsesGradient(effect->asString()) &&
+             !isSoftwareAnimatedEffect(effect->asString())))
             return applyResponse(
                 false, {},
                 "That effect is not verified for this controller, so "
@@ -1300,14 +1553,81 @@ Json handleApply(const Json& req) {
                 "Colour must be in #RRGGBB form, so nothing was sent.");
     }
     std::string error;
-    if (!parsePercent(req, "brightness", 100, settings.brightness, error) ||
-        !parsePercent(req, "speed", 50, settings.speed, error))
+    if (effectUsesGradient(settings.effect) &&
+        !parseStops(req, true, settings.customStops, error))
+        return applyResponse(false, {}, error);
+    if (!parsePercent(req, "brightness", 100, settings.brightness,
+                      error) ||
+        !parsePercent(req, "speed", 50, settings.speed, error) ||
+        !parsePercent(req, "saturation", 100, settings.saturation,
+                      error) ||
+        !parsePercent(req, "illumination", 50,
+                      settings.illumination, error))
         return applyResponse(false, {}, error);
     settings.direction = "forward";
-    // Note: speed has no verified byte on this controller, so the
-    // driver never sends it; firmware effects run at controller
-    // speed (same behaviour as the Win32 app).
+    // Speed/saturation/illumination reach the hardware through the
+    // streaming renderer for animated effects and through the EC36
+    // colour for firmware effects; no unverified byte is sent.
     return gatedApply(parsed.channels, settings, false);
+}
+
+// Peripheral SDK apply (Razer Chroma REST): sirf present Razer
+// device, sirf static/off, sirf official SDK session se. Synapse
+// band ho to saaf error, fake success kabhi nahi. Motherboard
+// gate se alag hai kyun ke ye us controller ko chhoota hi nahi.
+Json handlePeripheralApply(const Json& req) {
+    const Json* category = req.find("category");
+    const Json* effect = req.find("effect");
+    if (!category || category->type() != Json::Type::String ||
+        !effect || effect->type() != Json::Type::String)
+        return applyResponse(false, {},
+                             "Peripheral category/effect missing hai, "
+                             "so nothing was sent.");
+    RazerDeviceClass cls;
+    if (!razerClassFromCategory(category->asString(), cls) ||
+        cls == RazerDeviceClass::Chromalink)
+        return applyResponse(false, {},
+                             "Ye peripheral category SDK apply ke liye "
+                             "supported nahi hai, so nothing was sent.");
+    EffectSettings settings;
+    settings.effect = effect->asString();
+    if (settings.effect != "static" && settings.effect != "off" &&
+        settings.effect != "none")
+        return applyResponse(false, {},
+                             "Razer Chroma par sirf static/off "
+                             "implement hai, so nothing was sent.");
+    const Json* color = req.find("color");
+    if (color) {
+        if (color->type() != Json::Type::String ||
+            !parseColor(color->asString(), settings.color))
+            return applyResponse(
+                false, {},
+                "Colour must be in #RRGGBB form, so nothing was sent.");
+    }
+    std::string error;
+    if (!parsePercent(req, "brightness", 100, settings.brightness, error))
+        return applyResponse(false, {}, error);
+    if (!g_detectedOnce) {
+        scanAndProbe();
+        g_detectedOnce = true;
+    }
+    const DeviceRecord* found = nullptr;
+    for (const auto& d : g_lastDevices) {
+        if (d.present && d.vid == RazerChromaRestDriver::kVid &&
+            d.category == category->asString()) {
+            found = &d;
+            break;
+        }
+    }
+    if (!found)
+        return applyResponse(false, {},
+                             "Is category ka Razer device detect nahi "
+                             "hua, so nothing was sent.");
+    static RazerChromaRestDriver razerDriver;
+    if (!razerDriver.apply(*found, settings, error))
+        return applyResponse(false, {}, englishReason(error));
+    return applyResponse(
+        true, {"peripheral-" + category->asString()}, "");
 }
 
 Json handleRestore(const Json& req) {
@@ -1320,6 +1640,8 @@ Json handleRestore(const Json& req) {
     rainbow.color = {255, 255, 255};
     rainbow.brightness = 100;
     rainbow.speed = 50;
+    rainbow.saturation = 100;
+    rainbow.illumination = 50;
     rainbow.direction = "forward";
     return gatedApply(parsed.channels, rainbow, true);
 }
@@ -1363,14 +1685,28 @@ Json handleCustomApply(const Json& req) {
         return applyResponse(false, {}, parsed.error);
     EffectSettings settings;
     settings.effect = "custom";
+    const Json* effect = req.find("effect");
+    if (effect) {
+        if (effect->type() != Json::Type::String ||
+            !effectUsesGradient(effect->asString()))
+            return applyResponse(
+                false, {},
+                "That gradient effect is not verified for this "
+                "controller, so nothing was sent.");
+        settings.effect = effect->asString();
+    }
     std::string error;
     if (!parseStops(req, true, settings.customStops, error))
         return applyResponse(false, {}, error);
     settings.color = settings.customStops.front();
     if (!parsePercent(req, "brightness", 100, settings.brightness,
-                      error))
+                      error) ||
+        !parsePercent(req, "speed", 50, settings.speed, error) ||
+        !parsePercent(req, "saturation", 100, settings.saturation,
+                      error) ||
+        !parsePercent(req, "illumination", 50,
+                      settings.illumination, error))
         return applyResponse(false, {}, error);
-    settings.speed = 50;  // no verified speed byte; never sent
     settings.direction = "forward";
     return gatedApply(parsed.channels, settings, false);
 }
@@ -1402,6 +1738,8 @@ Json profileJson(const BackendProfile& p) {
     obj["colors"] = Json(colors);
     obj["brightness"] = Json(p.brightness);
     obj["speed"] = Json(p.speed);
+    obj["saturation"] = Json(p.saturation);
+    obj["illumination"] = Json(p.illumination);
     return Json(obj);
 }
 
@@ -1444,12 +1782,16 @@ Json handleProfileSave(const Json& req) {
          !parseColor(color->asString(), profile.color)))
         return profileError(
             "Colour must be in #RRGGBB form; profile was not saved.");
-    if (!parseStops(req, profile.effect == "custom", profile.colors,
-                    error))
+    if (!parseStops(req, effectUsesGradient(profile.effect),
+                    profile.colors, error))
         return profileError(error + " Profile was not saved.");
     if (!parsePercent(req, "brightness", 100, profile.brightness,
                       error) ||
-        !parsePercent(req, "speed", 50, profile.speed, error))
+        !parsePercent(req, "speed", 50, profile.speed, error) ||
+        !parsePercent(req, "saturation", 100, profile.saturation,
+                      error) ||
+        !parsePercent(req, "illumination", 50,
+                      profile.illumination, error))
         return profileError(error + " Profile was not saved.");
     BackendProfileStore store(profileDataDir());
     if (!store.save(profile, error)) return profileError(error);
@@ -1502,6 +1844,8 @@ Json handleProfileApply(const Json& req) {
     settings.customStops = profile.colors;
     settings.brightness = profile.brightness;
     settings.speed = profile.speed;
+    settings.saturation = profile.saturation;
+    settings.illumination = profile.illumination;
     settings.direction = "forward";
     // Same gate as apply/custom-apply: halt, safe mode, verified
     // controller, vendor-app re-check. A profile never bypasses it.
@@ -1524,6 +1868,50 @@ Json handleProfileDelete(const Json& req) {
     return Json(root);
 }
 
+Json handleStreamStop() {
+    const bool wasStreaming = core().aura->streaming();
+    core().aura->stopStreaming();
+    Json::Object root = protocolRoot();
+    root["streaming"] = Json(false);
+    root["wasStreaming"] = Json(wasStreaming);
+    root["hardwareCommandSent"] = Json(false);
+    root["message"] = Json(
+        wasStreaming
+            ? "Streaming stopped; the last frame stays lit and no "
+              "lighting command was sent."
+            : "Nothing was streaming; no lighting command was sent.");
+    return Json(root);
+}
+
+// Turn a recorded streaming HID failure into the safety halt.
+// Runs on the protocol thread at the start of every request; the
+// worker already stopped itself with no retry.
+void processStreamFailure() {
+    if (!g_streamFailed.exchange(false)) return;
+    std::string message;
+    {
+        std::lock_guard<std::mutex> lock(g_streamFailMutex);
+        message = g_streamFailMessage;
+        g_streamFailMessage.clear();
+    }
+    // Stop any stream that started in the race window between the
+    // worker's failure and this request: the halt below promises
+    // nothing will be sent again, so a live worker must not keep
+    // streaming EC40 frames underneath it.
+    core().aura->stopStreaming();
+    core().aura->clearStreamError();
+    core().selection.noteStreamFailure(g_moboId, message);
+    g_selectedChannels.clear();
+    g_appliedChannels.clear();
+    g_controlActive = false;
+    g_status =
+        "Control has stopped for motherboard safety: a streaming "
+        "write failed (" +
+        message +
+        "). Nothing will be sent again until the backend is "
+        "restarted.";
+}
+
 Json errorResponse(const std::string& error) {
     Json::Object root;
     root["ok"] = Json(false);
@@ -1541,6 +1929,7 @@ Json handleRequest(const std::string& line) {
     if (!cmd || cmd->type() != Json::Type::String)
         return errorResponse("Request has no \"cmd\"; nothing was done.");
     const std::string& name = cmd->asString();
+    processStreamFailure();
     if (name == "ping") {
         Json::Object root;
         root["ok"] = Json(true);
@@ -1553,10 +1942,13 @@ Json handleRequest(const std::string& line) {
     if (name == "getDevices") return handleGetDevices();
     if (name == "getEffects") return handleGetEffects();
     if (name == "getStatus") return handleGetStatus();
+    if (name == "getDiagnostics") return handleGetDiagnostics();
     if (name == "getConflicts") return handleGetConflicts();
     if (name == "releaseOwnership") return handleReleaseOwnership();
+    if (name == "stream-stop") return handleStreamStop();
     if (name == "detect") return detectResponse();
     if (name == "apply") return handleApply(req);
+    if (name == "peripheral-apply") return handlePeripheralApply(req);
     if (name == "restore") return handleRestore(req);
     if (name == "custom-apply") return handleCustomApply(req);
     if (name == "profile-save") return handleProfileSave(req);
@@ -1581,24 +1973,206 @@ int main(int argc, char** argv) {
     }
     loadDatabase();
     core().aura->setSelectedChannels({});
+    // Streaming worker failure -> atomic flag only (see
+    // processStreamFailure). No stdout from the worker thread.
+    core().aura->setStreamErrorCallback(
+        [](const std::string& message) {
+            {
+                std::lock_guard<std::mutex> lock(g_streamFailMutex);
+                g_streamFailMessage = message;
+            }
+            g_streamFailed.store(true);
+        });
 
-    std::string line;
-    while (std::getline(std::cin, line)) {
-        if (trim(line).empty()) continue;  // blank lines carry no request
+    // Command queue: a reader thread enqueues request lines, this
+    // thread executes them one at a time in FIFO order and is the
+    // only writer to stdout, so responses always match requests in
+    // order. Important commands (detect, restore, releaseOwnership,
+    // stream-stop, profile-apply, apply effect "off") are never
+    // dropped, coalesced or expired; a burst of apply/custom-apply
+    // coalesces to the latest (older ones answer "superseded"
+    // without touching hardware), identical queued requests dedupe,
+    // and a non-important command that waited over 15 s answers a
+    // timeout instead of executing stale settings. EOF stops
+    // streaming and cancels queued non-important commands; queued
+    // important commands still run before exit.
+    CommandQueue queue(32);
+    std::mutex queueMutex;
+    std::condition_variable queueCv;
+    bool eof = false;
+    uint64_t nextId = 1;
+    auto nowMs = [] {
+        return (int64_t)std::chrono::duration_cast<
+                   std::chrono::milliseconds>(
+                   std::chrono::steady_clock::now()
+                       .time_since_epoch())
+            .count();
+    };
+
+    std::thread reader([&] {
+        std::string line;
+        while (std::getline(std::cin, line)) {
+            if (trim(line).empty()) continue;
+            QueuedCommand command;
+            command.payload = line;
+            command.enqueuedMs = nowMs();
+            Json req;
+            std::string parseError;
+            std::string cmd;
+            if (Json::parse(line, req, parseError) && req.isObject()) {
+                const Json* c = req.find("cmd");
+                if (c && c->type() == Json::Type::String)
+                    cmd = c->asString();
+            }
+            command.kind = cmd;
+            const bool oversized =
+                line.size() > kMaxQueuedPayloadBytes;
+            const Json* effect = req.find("effect");
+            const bool isOff =
+                cmd == "apply" && effect &&
+                effect->type() == Json::Type::String &&
+                effect->asString() == "off";
+            command.important =
+                cmd == "detect" || cmd == "restore" ||
+                cmd == "releaseOwnership" || cmd == "stream-stop" ||
+                cmd == "profile-apply" || isOff ||
+                cmd == "peripheral-apply";
+            command.coalescible =
+                (cmd == "apply" || cmd == "custom-apply") &&
+                !command.important;
+            if (!command.important)
+                command.dedupeKey = cmd + "\n" + line;
+            ++g_commandsReceived;
+            std::unique_lock<std::mutex> lock(queueMutex);
+            command.id = nextId++;
+            // Oversized lines never enter the queue (the queue
+            // refuses them too); answer in FIFO order with the
+            // real reason instead of a misleading "queue full".
+            QueuePushResult result =
+                oversized ? QueuePushResult::Full
+                          : queue.push(command);
+            if (result == QueuePushResult::Deduped ||
+                result == QueuePushResult::Full) {
+                // Answer in order through a response-only entry so
+                // FIFO matching never desyncs. Block for room: an
+                // answer must never be silently dropped.
+                QueuedCommand answer;
+                answer.id = nextId++;
+                answer.kind = "__response";
+                answer.important = true;
+                answer.enqueuedMs = nowMs();
+                Json::Object root;
+                root["ok"] = Json(false);
+                root["appliedChannels"] = Json(Json::Array{});
+                root["skippedChannels"] = Json(Json::Array{});
+                root["error"] = Json(
+                    oversized
+                        ? "Request too large; nothing was sent."
+                        : result == QueuePushResult::Deduped
+                              ? "Duplicate request already queued; "
+                                "nothing extra was sent."
+                              : "Command queue is full; nothing "
+                                "was sent.");
+                root["deduped"] =
+                    Json(result == QueuePushResult::Deduped);
+                answer.payload = Json(root).dump();
+                while (queue.push(answer) == QueuePushResult::Full)
+                    queueCv.wait(lock);
+            }
+            g_queueDepth.store(queue.size());
+            queueCv.notify_all();
+        }
+        {
+            std::lock_guard<std::mutex> lock(queueMutex);
+            eof = true;
+        }
+        queueCv.notify_all();
+    });
+
+    for (;;) {
+        QueuedCommand command;
+        bool superseded = false;
+        {
+            std::unique_lock<std::mutex> lock(queueMutex);
+            queueCv.wait(lock,
+                         [&] { return !queue.empty() || eof; });
+            if (queue.empty()) break;  // EOF and drained
+            auto popped = queue.pop();
+            command = std::move(*popped);
+            superseded =
+                command.coalescible &&
+                queue.hasNewerCoalescible(command.kind, command.id);
+            g_queueDepth.store(queue.size());
+            queueCv.notify_all();  // room for a blocked answer
+        }
         Json response;
-        try {
-            response = handleRequest(line);
-        } catch (const std::exception& e) {
-            // A backend bug must answer, not die silently mid-session.
-            core().logger.error("backend",
-                                std::string("request failed: ") + e.what());
-            response = errorResponse(
-                "The backend hit an internal error; nothing was sent.");
-        } catch (...) {
-            response = errorResponse(
-                "The backend hit an internal error; nothing was sent.");
+        const bool atEof = [&] {
+            std::lock_guard<std::mutex> lock(queueMutex);
+            return eof;
+        }();
+        if (command.kind == "__response") {
+            std::string parseError;
+            Json::parse(command.payload, response, parseError);
+        } else if (command.cancelled->load() ||
+                   (atEof && !command.important &&
+                    (command.kind == "apply" ||
+                     command.kind == "custom-apply"))) {
+            // EOF cancels queued lighting writes only; read-only
+            // requests (ping/getStatus/...) still answer, so a
+            // client that half-closes stdin gets its reply.
+            Json::Object root;
+            root["ok"] = Json(false);
+            root["appliedChannels"] = Json(Json::Array{});
+            root["skippedChannels"] = Json(Json::Array{});
+            root["error"] = Json(
+                "Request cancelled before it ran; nothing was sent.");
+            root["cancelled"] = Json(true);
+            ++g_commandsCancelled;
+            response = Json(root);
+        } else if (superseded) {
+            Json::Object root;
+            root["ok"] = Json(false);
+            root["appliedChannels"] = Json(Json::Array{});
+            root["skippedChannels"] = Json(Json::Array{});
+            root["error"] = Json(
+                "Superseded by a newer lighting request; nothing "
+                "was sent for this one.");
+            root["superseded"] = Json(true);
+            ++g_commandsSuperseded;
+            response = Json(root);
+        } else if (!command.important &&
+                   nowMs() - command.enqueuedMs > 15000) {
+            Json::Object root;
+            root["ok"] = Json(false);
+            root["appliedChannels"] = Json(Json::Array{});
+            root["skippedChannels"] = Json(Json::Array{});
+            root["error"] = Json(
+                "Request waited too long in the queue and timed "
+                "out; nothing was sent.");
+            root["timeout"] = Json(true);
+            ++g_commandsTimedOut;
+            response = Json(root);
+        } else {
+            try {
+                response = handleRequest(command.payload);
+            } catch (const std::exception& e) {
+                core().logger.error(
+                    "backend",
+                    std::string("request failed: ") + e.what());
+                response = errorResponse(
+                    "The backend hit an internal error; nothing was "
+                    "sent.");
+            } catch (...) {
+                response = errorResponse(
+                    "The backend hit an internal error; nothing was "
+                    "sent.");
+            }
         }
         std::cout << response.dump() << "\n" << std::flush;
+        ++g_commandsAnswered;
     }
+    reader.join();
+    // EOF: streaming stops with the process; no command is sent.
+    core().aura->stopStreaming();
     return 0;
 }

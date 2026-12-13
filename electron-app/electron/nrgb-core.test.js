@@ -17,6 +17,8 @@ const {
   writeSettings,
   buildBackendCommand,
   filterChannels,
+  isSafeExternalUrl,
+  ELECTRON_PERF,
 } = require('./nrgb-core');
 
 function tempDir(t) {
@@ -221,8 +223,9 @@ test('profile-save rejects bad channels, colour and brightness', () => {
   );
 });
 
-test('protocol 1.0 read-only/release ops are payload-free commands', () => {
+test('protocol 1.1 read-only/release/stream-stop ops are payload-free', () => {
   for (const kind of [
+    'stream-stop',
     'getCapabilities',
     'getDevices',
     'getEffects',
@@ -253,4 +256,93 @@ test('filterChannels keeps only requested channels (skippedChannels path)', () =
   ]);
   assert.deepEqual(filterChannels(undefined, ['argb1']), []);
   assert.deepEqual(filterChannels('argb1', ['argb1']), []);
+});
+
+test('only http(s) links may be opened externally', () => {
+  assert.equal(isSafeExternalUrl('https://example.com/page'), true);
+  assert.equal(isSafeExternalUrl('http://example.com'), true);
+  for (const bad of [
+    'file:///C:/Windows/System32/calc.exe',
+    'app://-/index.html',
+    'javascript:alert(1)',
+    'ms-msdt:/id PCWDiagnostic',
+    'not a url',
+    '',
+    null,
+    42,
+  ]) {
+    assert.equal(isSafeExternalUrl(bad), false, JSON.stringify(bad));
+  }
+});
+
+test('performance profile: no GPU process, throttled hidden renderer', () => {
+  // The 227.7 MB footprint is Electron's; the profile that trims it
+  // must not silently regress.
+  assert.equal(ELECTRON_PERF.disableHardwareAcceleration, true);
+  const names = ELECTRON_PERF.switches.map(([name]) => name);
+  for (const required of [
+    'disable-features',
+    'enable-low-end-device-mode',
+    'disable-extensions',
+    'disable-component-update',
+    'disable-background-networking',
+    'disk-cache-size',
+    'renderer-process-limit',
+    'js-flags',
+  ]) {
+    assert.ok(names.includes(required), required);
+  }
+  assert.equal(ELECTRON_PERF.webPreferences.backgroundThrottling, true);
+  assert.equal(ELECTRON_PERF.webPreferences.spellcheck, false);
+  assert.ok(ELECTRON_PERF.hiddenFrameRate < ELECTRON_PERF.visibleFrameRate);
+});
+
+test('custom-apply/profile-save carry effect, saturation, illumination', () => {
+  const custom = buildBackendCommand('custom-apply', {
+    channels: ['argb1'],
+    effect: 'custom-rainbow',
+    colors: ['#a020f0', '#00e5ff'],
+    brightness: 90,
+    speed: 40,
+    saturation: 80,
+    illumination: 60,
+  });
+  assert.equal(custom.ok, true);
+  assert.equal(custom.command.effect, 'custom-rainbow');
+  assert.equal(custom.command.saturation, 80);
+  assert.equal(custom.command.illumination, 60);
+  // A non-gradient effect must not ride the custom path.
+  assert.equal(
+    buildBackendCommand('custom-apply', {
+      channels: ['argb1'],
+      effect: 'rainbow',
+      colors: ['#a020f0', '#00e5ff'],
+      brightness: 90,
+    }).ok,
+    false,
+  );
+  const profile = buildBackendCommand('profile-save', {
+    name: 'last',
+    channels: ['argb1'],
+    effect: 'multi-colour',
+    colors: ['#ff0000', '#00e65c'],
+    brightness: 100,
+    speed: 50,
+    saturation: 70,
+    illumination: 30,
+  });
+  assert.equal(profile.ok, true);
+  assert.equal(profile.command.saturation, 70);
+  assert.equal(profile.command.illumination, 30);
+  assert.equal(
+    buildBackendCommand('profile-save', {
+      name: 'last',
+      channels: ['argb1'],
+      effect: 'static',
+      color: '#ffffff',
+      brightness: 10,
+      saturation: 'high',
+    }).ok,
+    false,
+  );
 });

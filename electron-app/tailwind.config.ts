@@ -3,9 +3,10 @@ import plugin from 'tailwindcss/plugin';
 
 const config: Config = {
   darkMode: ['class'],
+  // Only the trees the app actually renders. components/ui and hooks
+  // are unimported library code; scanning them shipped unused CSS.
   content: [
-    './pages/**/*.{js,ts,jsx,tsx,mdx}',
-    './components/**/*.{js,ts,jsx,tsx,mdx}',
+    './components/nrgb/**/*.{js,ts,jsx,tsx,mdx}',
     './app/**/*.{js,ts,jsx,tsx,mdx}',
   ],
   theme: {

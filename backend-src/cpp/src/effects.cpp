@@ -14,6 +14,8 @@ const std::vector<std::string>& effectCatalogue() {
 bool validateSettings(const DeviceRecord& device, EffectSettings& settings, std::string& error) {
     settings.brightness = std::clamp(settings.brightness, 0, 100);
     settings.speed = std::clamp(settings.speed, 0, 100);
+    settings.saturation = std::clamp(settings.saturation, 0, 100);
+    settings.illumination = std::clamp(settings.illumination, 0, 100);
     // Verified effects khaali hon to koi effect verified nahi hai.
     if (device.effects.empty()) {
         error = "no verified effects for " + device.model;
@@ -27,7 +29,11 @@ bool validateSettings(const DeviceRecord& device, EffectSettings& settings, std:
     // Custom gradient: 2..8 stops lazmi hain, warna frame banta hi
     // nahi. Ye jaanch packet se pehle hai; ghalat stops par kuch
     // nahi bheja jata.
-    if (settings.effect == "custom" &&
+    if ((settings.effect == "custom" ||
+         settings.effect == "custom-rainbow" ||
+         settings.effect == "multi-colour" ||
+         settings.effect == "gradient" ||
+         settings.effect == "per-led") &&
         (settings.customStops.size() < 2 || settings.customStops.size() > 8)) {
         error = "custom effect needs 2 to 8 colour stops";
         return false;

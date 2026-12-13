@@ -84,6 +84,13 @@ void DriverManager::reportIssue(const DeviceRecord& device, IssueKind kind,
     }
 }
 
+void DriverManager::reportStreamFailure(const DeviceRecord& device,
+                                        const std::string& error) {
+    reportIssue(device, classifyFailure(error),
+                "streaming write fail: " + error +
+                    " -- stream band, dobara koshish nahi hogi");
+}
+
 std::shared_ptr<IDriver> DriverManager::identifyDriver(const DeviceRecord& device,
                                                        std::string& error) {
     std::shared_ptr<IDriver> match;

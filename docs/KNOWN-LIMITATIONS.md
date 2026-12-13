@@ -1,6 +1,6 @@
 # N/RGB — Known Limitations
 
-Version 1.0.0 · 2026-12-13 · Owner: Musa01
+Version 1.1.0 · 2026-12-13 · Owner: Musa01
 
 This file states everything N/RGB does **not** do yet, or that has
 not been verified yet. An item is removed from here only after a
@@ -12,6 +12,25 @@ pass — software behaviour only, not hardware compatibility),
 **hardware-verified** (proven on the real device, visually
 confirmed, dated in `docs/HARDWARE-MATRIX.md`). Identification
 records are none of these: a recognised VID/PID is not support.
+
+## v1.1.0 limitations (current)
+
+- Streamed effects are implemented and software-tested but
+  **NOT VERIFIED** on real hardware yet (owner Apply test).
+- PRIME X570-P / X570-P/CSM / X570-PRO / X570-PRO/CSM profiles
+  are **COMPATIBLE** from published specs; physical test, exact
+  controller VID/PID and onboard zones are NOT VERIFIED and
+  control is disabled.
+- GPU (including EVGA GeForce GTX 960) is **DETECTED ONLY**;
+  most GTX 960 models have no addressable RGB and no
+  safe/official lighting protocol is verified.
+- MSI/Gigabyte/ASRock DETECTED ONLY, Colorful NOT VERIFIED,
+  RAM DETECTED ONLY, 12V DETECTED ONLY. No blind SMBus writes.
+- WebView2 host NOT BUILT / NOT MEASURED (no SDK here); Electron
+  ~226 MB of 227.7 MB total on the owner's PC; 100 MB not
+  claimed. Windows RAM/CPU/startup/apply NOT MEASURED.
+- Compatibility statuses are exactly VERIFIED / COMPATIBLE /
+  DETECTED ONLY / UNSUPPORTED / NOT VERIFIED.
 
 ## Motherboard support
 
@@ -86,6 +105,16 @@ records are none of these: a recognised VID/PID is not support.
   verified speed byte, so effect speed is not claimed. Music mode
   normally received its audio feed from Armoury Crate — on its own
   it may do nothing; the test will tell.
+- **Dimmed multi-colour effects are static.** EC35/EC36 carry no
+  brightness byte, so Rainbow / Spectrum Cycle / Wave and the
+  other firmware-colour modes can only be dimmed by rendering a
+  brightness-scaled direct frame (rainbow gradient; red-pulse as
+  static red). Below 100% brightness those effects therefore do
+  not animate and speed does not apply; at 100% they are the
+  animated firmware modes. This backend applies once and never
+  streams, so animated-plus-dimmed is not offered rather than
+  faked. Single-colour effects (Static, Breathing, ...) dim at
+  any brightness via their scaled EC36 colour and keep animating.
 - **There are no Reactive / Temperature effects** — they need
   continuous polling/streaming, which goes against the
   low-resource promise. A per-LED direct-frame packet builder and

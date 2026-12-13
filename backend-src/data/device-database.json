@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "note": "Two tiers. 'devices' = the 4 records from the owner's actual PC; only the ASUS AURA 0B05:19AF record is PARTIALLY SUPPORTED and may receive commands. 'identificationRecords' = public VID/PID identification (exact model, vendor-family, or RAM family) added 2026-12-12: DETECTED ONLY or UNSUPPORTED, never commanded, never shown unless the hardware is actually present. RAM records are DETECTED ONLY and out of scope. Research scope for everything else lives in research-catalog.json.",
+  "note": "Compatibility statuses are exactly five: VERIFIED / COMPATIBLE / DETECTED ONLY / UNSUPPORTED / NOT VERIFIED. 'devices' = records from the owner's actual PC; only the ASUS AURA 0B05:19AF record is VERIFIED (static/breathing hardware-verified, both ARGB headers; streamed effects NOT VERIFIED yet) and may receive commands. 'boardProfiles' = ASUS PRIME X570 family profiles from published specifications, COMPATIBLE, physical test NOT VERIFIED, never commanded from the profile alone. 'identificationRecords' = public VID/PID identification: DETECTED ONLY or UNSUPPORTED, never commanded. RAM is DETECTED ONLY, no SMBus write.",
   "devices": [
     {
       "id": "asus-aura-0b05-19af",
@@ -26,17 +26,29 @@
         "wave",
         "chase-rainbow",
         "random-flicker",
-        "music"
+        "music",
+        "gentle-transition",
+        "wave-propagation",
+        "wave-propagation-pause",
+        "red-pulse",
+        "direct",
+        "custom",
+        "custom-rainbow",
+        "multi-colour",
+        "comet",
+        "gradient",
+        "color-cycle",
+        "per-led"
       ],
       "ledCount": -1,
       "zoneCount": 4,
       "brightnessSupport": true,
       "speedSupport": true,
       "saveRestoreSupport": true,
-      "firmwareLimitations": "3 ARGB channels per probe; header occupancy cannot be detected electrically; visual colour test pending (power outage), effects test baaki",
-      "knownIssues": "Header occupancy cannot be detected electrically",
-      "driverVersion": "stage2-1",
-      "status": "PARTIALLY SUPPORTED",
+      "firmwareLimitations": "Static and Breathing hardware-verified on owner TUF B850M-E WIFI; both ARGB headers work. Streamed software effects (v1.1.0, ~20fps direct frames) are NOT yet hardware-verified. Header occupancy cannot be detected electrically.",
+      "knownIssues": "Header occupancy cannot be detected electrically; streamed effects pending owner Apply test; music brightness/speed do not apply.",
+      "driverVersion": "neuro-engine-1.1.0",
+      "status": "VERIFIED",
       "zones": [
         {
           "id": "onboard",
@@ -10994,6 +11006,98 @@
       "knownIssues": "Vendor-family identification only: the VID names the maker, the exact model and any lighting protocol are unverified. Detection reports this as UNKNOWN HARDWARE with the maker named; it never receives commands.",
       "driverVersion": "none (identification only)",
       "status": "DETECTED ONLY"
+    },
+    {
+      "id": "family-hp-omen-03f0",
+      "manufacturer": "HP",
+      "model": "HP OMEN USB device (exact model unverified)",
+      "revision": "",
+      "category": "keyboard",
+      "connection": "usb-hid",
+      "vid": "0x03F0",
+      "pid": "0x0000",
+      "ecosystem": "OMEN Gaming Hub / Light Studio",
+      "driverFamily": "hp-omen",
+      "effects": [],
+      "ledCount": -1,
+      "zoneCount": -1,
+      "brightnessSupport": false,
+      "speedSupport": false,
+      "saveRestoreSupport": false,
+      "firmwareLimitations": "Vendor-family identification only: HP publishes no OMEN RGB SDK, OMEN Gaming Hub / Light Studio is proprietary. Exact model/PID/protocol unverified; never commanded. DETECTED ONLY.",
+      "knownIssues": "No public SDK; Windows Dynamic Lighting unverified here.",
+      "driverVersion": "none (identification only)",
+      "status": "DETECTED ONLY"
+    }
+  ],
+  "boardProfiles": [
+    {
+      "id": "asus-prime-x570-p",
+      "manufacturer": "ASUS",
+      "model": "PRIME X570-P",
+      "identification": [
+        "PRIME X570-P"
+      ],
+      "controllerType": "ASUS Aura Sync controller (expected)",
+      "argbHeaders": 1,
+      "rgb12vHeaders": 2,
+      "onboardZones": -1,
+      "protocol": "USB HID preferred if the exact Aura controller identity and probe verify; otherwise DETECTED ONLY / SAFE MODE. No blind SMBus writes.",
+      "status": "COMPATIBLE",
+      "controllable": false,
+      "physicalTestVerified": false,
+      "note": "Profile from ASUS published specifications (2x Aura RGB 12V headers, 1x Addressable Gen 2 5V header); physical test NOT VERIFIED, exact controller VID/PID and onboard zones NOT VERIFIED, control disabled until verified on the real board."
+    },
+    {
+      "id": "asus-prime-x570-p-csm",
+      "manufacturer": "ASUS",
+      "model": "PRIME X570-P/CSM",
+      "identification": [
+        "PRIME X570-P/CSM"
+      ],
+      "controllerType": "ASUS Aura Sync controller (expected)",
+      "argbHeaders": 1,
+      "rgb12vHeaders": 2,
+      "onboardZones": -1,
+      "protocol": "USB HID preferred if the exact Aura controller identity and probe verify; otherwise DETECTED ONLY / SAFE MODE. No blind SMBus writes.",
+      "status": "COMPATIBLE",
+      "controllable": false,
+      "physicalTestVerified": false,
+      "note": "Profile from ASUS published specifications (2x Aura RGB 12V headers, 1x Addressable Gen 2 5V header); physical test NOT VERIFIED, exact controller VID/PID and onboard zones NOT VERIFIED, control disabled until verified on the real board."
+    },
+    {
+      "id": "asus-prime-x570-pro",
+      "manufacturer": "ASUS",
+      "model": "PRIME X570-PRO",
+      "identification": [
+        "PRIME X570-PRO"
+      ],
+      "controllerType": "ASUS Aura Sync controller (expected)",
+      "argbHeaders": 1,
+      "rgb12vHeaders": 2,
+      "onboardZones": -1,
+      "protocol": "USB HID preferred if the exact Aura controller identity and probe verify; otherwise DETECTED ONLY / SAFE MODE. No blind SMBus writes.",
+      "status": "COMPATIBLE",
+      "controllable": false,
+      "physicalTestVerified": false,
+      "note": "Profile from ASUS published specifications (2x Aura RGB 12V headers, 1x Addressable Gen 2 5V header); physical test NOT VERIFIED, exact controller VID/PID and onboard zones NOT VERIFIED, control disabled until verified on the real board."
+    },
+    {
+      "id": "asus-prime-x570-pro-csm",
+      "manufacturer": "ASUS",
+      "model": "PRIME X570-PRO/CSM",
+      "identification": [
+        "PRIME X570-PRO/CSM"
+      ],
+      "controllerType": "ASUS Aura Sync controller (expected)",
+      "argbHeaders": 1,
+      "rgb12vHeaders": 2,
+      "onboardZones": -1,
+      "protocol": "USB HID preferred if the exact Aura controller identity and probe verify; otherwise DETECTED ONLY / SAFE MODE. No blind SMBus writes.",
+      "status": "COMPATIBLE",
+      "controllable": false,
+      "physicalTestVerified": false,
+      "note": "Profile from ASUS published specifications (2x Aura RGB 12V headers, 1x Addressable Gen 2 5V header); physical test NOT VERIFIED, exact controller VID/PID and onboard zones NOT VERIFIED, control disabled until verified on the real board."
     }
   ]
 }

@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { Power } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -6,13 +7,16 @@ type PageHeaderProps = {
   subtitle: string;
   lightingEnabled: boolean;
   onToggleLighting: () => void;
+  /** True while a power off/re-apply is waiting on the backend. */
+  toggleDisabled?: boolean;
 };
 
-export function PageHeader({
+function PageHeaderInner({
   title,
   subtitle,
   lightingEnabled,
   onToggleLighting,
+  toggleDisabled = false,
 }: PageHeaderProps) {
   return (
     <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
@@ -32,7 +36,8 @@ export function PageHeader({
         role="switch"
         aria-checked={lightingEnabled}
         onClick={onToggleLighting}
-        className="flex h-11 shrink-0 items-center gap-3 self-start rounded-full border border-border bg-card pr-2 pl-4 text-sm transition-all duration-200 ease-out hover:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        disabled={toggleDisabled}
+        className="flex h-11 shrink-0 items-center gap-3 self-start rounded-full border border-border bg-card pr-2 pl-4 text-sm transition-all duration-200 ease-out hover:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-border"
       >
         <span
           aria-hidden
@@ -57,3 +62,5 @@ export function PageHeader({
     </header>
   );
 }
+
+export const PageHeader = memo(PageHeaderInner);

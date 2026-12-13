@@ -225,35 +225,42 @@ std::vector<BackendDescriptor> buildRegistry() {
 } // namespace
 
 const char* toString(SupportLabel l) {
+    // Canonical five labels only, everywhere.
     switch (l) {
-        case SupportLabel::Supported: return "SUPPORTED";
+        case SupportLabel::Verified:
+        case SupportLabel::Supported:
         case SupportLabel::PartiallySupported:
-            return "PARTIALLY SUPPORTED";
+            return "VERIFIED";
+        case SupportLabel::Compatible:
+        case SupportLabel::CompatibleIdentificationOnly:
+            return "COMPATIBLE";
         case SupportLabel::DetectedOnly: return "DETECTED ONLY";
         case SupportLabel::Unsupported: return "UNSUPPORTED";
-        case SupportLabel::CompatibleIdentificationOnly:
-            return "COMPATIBLE (identification only)";
-        case SupportLabel::Unknown: return "UNKNOWN";
+        case SupportLabel::NotVerified:
+        case SupportLabel::Unknown:
+            return "NOT VERIFIED";
     }
-    return "UNKNOWN";
+    return "NOT VERIFIED";
 }
 
 SupportLabel supportLabelFor(CompatibilityStatus s) {
     switch (s) {
+        case CompatibilityStatus::Verified:
         case CompatibilityStatus::FullySupported:
-            return SupportLabel::Supported;
         case CompatibilityStatus::PartiallySupported:
-            return SupportLabel::PartiallySupported;
+            return SupportLabel::Verified;
+        case CompatibilityStatus::Compatible:
+            return SupportLabel::Compatible;
         case CompatibilityStatus::DetectedOnly:
             return SupportLabel::DetectedOnly;
         case CompatibilityStatus::Unsupported:
             return SupportLabel::Unsupported;
+        case CompatibilityStatus::NotVerified:
         case CompatibilityStatus::ConflictDetected:
-            return SupportLabel::DetectedOnly;
         case CompatibilityStatus::UnknownHardware:
-            return SupportLabel::Unknown;
+            return SupportLabel::NotVerified;
     }
-    return SupportLabel::Unknown;
+    return SupportLabel::NotVerified;
 }
 
 const char* toString(ProtocolStatus p) {
@@ -289,7 +296,8 @@ bool sdkMayBeBundled(const SdkInfo& sdk, std::string& error) {
 }
 
 bool BackendDescriptor::maySendHardwareCommand() const {
-    return (label == SupportLabel::Supported ||
+    return (label == SupportLabel::Verified ||
+            label == SupportLabel::Supported ||
             label == SupportLabel::PartiallySupported) &&
            protocol == ProtocolStatus::VerifiedOnHardware &&
            implementation.implemented && !ramOutOfScope;
@@ -334,13 +342,16 @@ BackendCounts backendCounts() {
     for (const auto& b : backendRegistry()) {
         ++c.total;
         switch (b.label) {
+            case SupportLabel::Verified:
             case SupportLabel::Supported: ++c.supported; break;
             case SupportLabel::PartiallySupported:
                 ++c.partiallySupported; break;
             case SupportLabel::DetectedOnly: ++c.detectedOnly; break;
             case SupportLabel::Unsupported: ++c.unsupported; break;
+            case SupportLabel::Compatible:
             case SupportLabel::CompatibleIdentificationOnly:
                 ++c.compatibleIdentificationOnly; break;
+            case SupportLabel::NotVerified:
             case SupportLabel::Unknown: ++c.unknown; break;
         }
         if (b.maySendHardwareCommand()) ++c.mayCommand;

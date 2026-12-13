@@ -13,8 +13,8 @@ const char* toString(EcoStatus s) {
         case EcoStatus::Compatible: return "COMPATIBLE";
         case EcoStatus::DetectedOnly: return "DETECTED ONLY";
         case EcoStatus::Unsupported: return "UNSUPPORTED";
-        case EcoStatus::Conflict: return "CONFLICT";
-        case EcoStatus::NotConnected: return "NOT CONNECTED";
+        case EcoStatus::Conflict: return "NOT VERIFIED";
+        case EcoStatus::NotConnected: return "NOT VERIFIED";
     }
     return "UNSUPPORTED";
 }
@@ -22,16 +22,28 @@ EcoStatus ecoStatusFrom(CompatibilityStatus s, bool present, bool conflict) {
     if (!present) return EcoStatus::NotConnected;
     if (conflict) return EcoStatus::Conflict;
     switch (s) {
-        case CompatibilityStatus::FullySupported: return EcoStatus::Verified;
-        case CompatibilityStatus::PartiallySupported: return EcoStatus::Compatible;
+        // PartiallySupported is the verified controller's legacy
+        // spelling: its canonical label is VERIFIED and it may
+        // receive commands (types.hpp), so it maps to Verified
+        // here too. COMPATIBLE (board profile, no physical test)
+        // stays Compatible and never receives a command.
+        case CompatibilityStatus::Verified:
+        case CompatibilityStatus::FullySupported:
+        case CompatibilityStatus::PartiallySupported:
+            return EcoStatus::Verified;
+        case CompatibilityStatus::Compatible:
+            return EcoStatus::Compatible;
         case CompatibilityStatus::DetectedOnly: return EcoStatus::DetectedOnly;
         case CompatibilityStatus::ConflictDetected: return EcoStatus::Conflict;
         default: return EcoStatus::Unsupported;
     }
 }
 bool ecoMayWrite(const EcoDevice& d) {
-    return d.present && (d.status == EcoStatus::Verified || d.status == EcoStatus::Compatible)
-        && d.owner != "vendor" && d.owner != "unknown";
+    // VERIFIED only, matching mayReceiveCommands(): a COMPATIBLE
+    // device (identified, not physically verified) is never
+    // planned a write, however good the profile looks.
+    return d.present && d.status == EcoStatus::Verified &&
+           d.owner != "vendor" && d.owner != "unknown";
 }
 std::string ecoStatusLine(const EcoDevice& d) {
     std::string s = d.manufacturer + " " + d.model + " [" + d.category + "] " + toString(d.status);
@@ -74,6 +86,10 @@ std::string mapEffectForDevice(const EcoDevice& d, const std::string& wanted) {
 
 bool SyncEngine::addGroup(SyncGroup g, std::string& error) {
     if (g.name.empty() || g.deviceIds.empty()) { error = "group needs a name and devices"; return false; }
+    // A device listed twice would be planned (and counted) twice.
+    std::sort(g.deviceIds.begin(), g.deviceIds.end());
+    g.deviceIds.erase(std::unique(g.deviceIds.begin(), g.deviceIds.end()),
+                      g.deviceIds.end());
     for (auto& x : groups_) if (x.name == g.name) { error = "group already exists"; return false; }
     for (auto& id : g.deviceIds) {
         bool found = false;
@@ -102,13 +118,15 @@ std::vector<SyncGroup> SyncEngine::presetGroups() const {
 }
 double SyncEngine::devicePhase(const SyncSettings& s, const EcoDevice& d, int64_t timeMs) {
     double cyclesPerSec = 0.05 + (std::clamp(s.speed,0,100) / 100.0) * 0.95;
-    double p = s.phase + (timeMs / 1000.0) * cyclesPerSec;
+    double base = std::isfinite(s.phase) ? s.phase : 0.0;
+    double p = base + (timeMs / 1000.0) * cyclesPerSec;
     if (d.latencyMs > 0) p += (d.latencyMs / 1000.0) * cyclesPerSec; // compensate known latency
     if (s.direction == EffectDirection::Reverse) p = -p;
+    if (!std::isfinite(p)) return 0.0;
     p = std::fmod(p, 1.0); if (p < 0) p += 1.0; return p;
 }
 int SyncEngine::ledIndexAt(double pos, int ledCount) {
-    if (ledCount <= 0) return -1;
+    if (ledCount <= 0 || !std::isfinite(pos)) return -1;
     return std::clamp(int(std::clamp(pos,0.0,1.0) * ledCount), 0, ledCount - 1);
 }
 SyncPlan SyncEngine::plan(const std::string& groupName, const SyncSettings& s,
@@ -123,6 +141,16 @@ SyncPlan SyncEngine::plan(const std::string& groupName, const SyncSettings& s,
         if (!found) { out.summary = "Unknown sync group: " + groupName; return out; }
     } else if (ids.empty() && global_) {
         for (auto& d : devices_) ids.push_back(d.id);
+    }
+    // Duplicate ids (caller list or a group built before dedupe)
+    // plan once: one device, one entry, one counted write.
+    {
+        std::vector<std::string> uniqueIds;
+        for (auto& id : ids)
+            if (std::find(uniqueIds.begin(), uniqueIds.end(), id) ==
+                uniqueIds.end())
+                uniqueIds.push_back(id);
+        ids = std::move(uniqueIds);
     }
     int writes = 0;
     for (auto& id : ids) {
@@ -155,7 +183,12 @@ SyncPlan SyncEngine::plan(const std::string& groupName, const SyncSettings& s,
 bool validateCustomEffect(const CustomEffect& e, std::string& error) {
     if (e.name.empty() || e.name.size() > 64) { error = "name required (max 64)"; return false; }
     if (e.stops.size() < 2 || e.stops.size() > 16) { error = "2-16 colour stops required"; return false; }
-    for (auto& st : e.stops) if (st.position < 0 || st.position > 1) { error = "stop position 0..1"; return false; }
+    for (auto& st : e.stops)
+        if (!std::isfinite(st.position) || st.position < 0 ||
+            st.position > 1) {
+            error = "stop position 0..1";
+            return false;
+        }
     if (e.speed < 0 || e.speed > 100 || e.brightness < 0 || e.brightness > 100) {
         error = "speed/brightness 0..100"; return false;
     }
@@ -164,8 +197,12 @@ bool validateCustomEffect(const CustomEffect& e, std::string& error) {
 RgbColor gradientAt(const CustomEffect& e, double pos) {
     if (e.stops.empty()) return {};
     auto stops = e.stops;
+    // Non-finite stop positions would break the sort comparator's
+    // ordering contract; treat them as 0.
+    for (auto& st : stops)
+        if (!std::isfinite(st.position)) st.position = 0.0;
     std::sort(stops.begin(), stops.end(), [](auto&a, auto&b){ return a.position < b.position; });
-    pos = std::clamp(pos, 0.0, 1.0);
+    pos = std::isfinite(pos) ? std::clamp(pos, 0.0, 1.0) : 0.0;
     if (pos <= stops.front().position) return stops.front().color;
     if (pos >= stops.back().position) return stops.back().color;
     for (size_t i = 1; i < stops.size(); ++i) if (pos <= stops[i].position) {
@@ -177,7 +214,10 @@ RgbColor gradientAt(const CustomEffect& e, double pos) {
 }
 std::vector<RgbColor> customPreview(const CustomEffect& e, int count, double phase) {
     std::vector<RgbColor> out;
-    if (count <= 0) return out;
+    // Preview bound: no real strip needs more, and an unbounded
+    // count is an unbounded allocation.
+    if (count <= 0 || count > 8192) return out;
+    if (!std::isfinite(phase)) phase = 0.0;
     out.reserve(size_t(count));
     for (int i = 0; i < count; ++i) {
         double p = count == 1 ? 0 : double(i) / (count - 1);
@@ -224,6 +264,12 @@ bool CustomEffectStore::save(std::string& error) const {
     return atomicWriteFile(file_, root.dump(2), error);
 }
 bool CustomEffectStore::load(std::string& error) {
+    std::error_code ec;
+    const auto fileSize = std::filesystem::file_size(file_, ec);
+    if (!ec && fileSize > 1024 * 1024) {
+        error = "custom effects file too large; nothing loaded";
+        return false;
+    }
     std::ifstream in(file_);
     if (!in) { effects_.clear(); return true; }
     std::stringstream ss; ss << in.rdbuf();
@@ -231,12 +277,35 @@ bool CustomEffectStore::load(std::string& error) {
     if (!Json::parse(ss.str(), root, parseError)) { error = "custom effects file corrupt: " + parseError; return false; }
     const Json* arr = root.find("customEffects");
     if (!arr || !arr->isArray()) { error = "custom effects file invalid"; return false; }
+    if (arr->asArray().size() > 512) {
+        error = "custom effects file has too many effects";
+        return false;
+    }
+    auto percent = [](const Json* v, int fallback, int& target) {
+        if (!v) { target = fallback; return true; }
+        // Range before cast: int(1e20) is undefined behaviour.
+        if (v->type() != Json::Type::Number ||
+            !std::isfinite(v->asNumber()) || v->asNumber() < 0 ||
+            v->asNumber() > 100 ||
+            std::floor(v->asNumber()) != v->asNumber())
+            return false;
+        target = int(v->asNumber());
+        return true;
+    };
     std::vector<CustomEffect> loaded;
     for (auto& item : arr->asArray()) {
+        if (!item.isObject()) {
+            error = "custom effects file invalid: entry not object";
+            return false;
+        }
         CustomEffect e;
         if (auto* n = item.find("name")) e.name = n->asString();
-        if (auto* v = item.find("speed")) e.speed = int(v->asNumber());
-        if (auto* v = item.find("brightness")) e.brightness = int(v->asNumber());
+        if (!percent(item.find("speed"), 50, e.speed) ||
+            !percent(item.find("brightness"), 100, e.brightness)) {
+            error = "custom effect \"" + e.name +
+                    "\" has bad speed/brightness";
+            return false;
+        }
         if (auto* v = item.find("direction")) directionFromString(v->asString(), e.direction);
         if (auto* stops = item.find("stops"); stops && stops->isArray())
             for (auto& so : stops->asArray()) {
@@ -246,6 +315,12 @@ bool CustomEffectStore::load(std::string& error) {
                 e.stops.push_back(st);
             }
         if (!validateCustomEffect(e, error)) return false;
+        for (auto& x : loaded)
+            if (x.name == e.name) {
+                error = "custom effects file has duplicate \"" +
+                        e.name + "\"";
+                return false;
+            }
         loaded.push_back(e);
     }
     effects_ = std::move(loaded); return true;

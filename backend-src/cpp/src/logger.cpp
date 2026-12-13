@@ -1,4 +1,5 @@
 #include "urgb/logger.hpp"
+#include <algorithm>
 #include <chrono>
 #include <ctime>
 #include <filesystem>
@@ -30,6 +31,9 @@ void Logger::startWorkerLocked() {
 }
 
 void Logger::workerMain() {
+  // An allocation failure on the log worker must degrade to
+  // memory-ring-only logging, never terminate the process.
+  try {
     std::deque<QueuedLine> batch;
     for (;;) {
         {
@@ -94,6 +98,12 @@ void Logger::workerMain() {
             drainedCv_.notify_all();
         }
     }
+  } catch (...) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    workerRunning_ = false;
+    workerBusy_ = false;
+    drainedCv_.notify_all();
+  }
 }
 
 std::string Logger::lastLine() const {
@@ -223,16 +233,32 @@ void Logger::log(LogLevel level, const std::string& module,
         cachedSecond = t;
     }
     const char* ts = cachedTs;
-    // Ek hi allocation: module/message ki alag copies nahi.
+    // Bounded line: a runaway message must not grow the memory
+    // ring / queue / file without limit. Control characters
+    // (newline log-forging, ESC terminal injection) become spaces;
+    // tab is kept. Truncation is marked, never silent.
+    constexpr size_t kMaxLogLineBytes = 4096;
+    auto appendClean = [](std::string& out, const std::string& text,
+                          size_t budget) {
+        for (unsigned char c : text) {
+            if (out.size() >= budget) return false;
+            out += (c == '\t' || c >= 0x20) && c != 0x7F
+                       ? (char)c
+                       : ' ';
+        }
+        return true;
+    };
     std::string line;
-    line.reserve(24 + module.size() + message.size());
+    line.reserve(24 + std::min(module.size(), size_t{128}) +
+                 std::min(message.size(), kMaxLogLineBytes));
     line += ts;
     line += " [";
     line += name;
     line += "] [";
-    for (char c : module) line += (c == '\n' || c == '\r') ? ' ' : c;
+    appendClean(line, module, line.size() + 128);
     line += "] ";
-    for (char c : message) line += (c == '\n' || c == '\r') ? ' ' : c;
+    if (!appendClean(line, message, kMaxLogLineBytes))
+        line += "...[truncated]";
     bool wakeWorker = false;
     {
         std::lock_guard<std::mutex> lock(mutex_);

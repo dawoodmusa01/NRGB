@@ -543,6 +543,17 @@ void SelectionManager::enterErrorSafeMode(const std::string& deviceId,
                                 " | dobara koshish nahi hogi, user reset kare");
 }
 
+void SelectionManager::noteStreamFailure(const std::string& deviceId,
+                                         const std::string& error) {
+    auto it = devices_.find(deviceId);
+    if (it == devices_.end()) return;
+    drivers_.reportStreamFailure(it->second, error);
+    enterErrorSafeMode(deviceId,
+                       "streaming write fail: " + error +
+                           " -- stream band, dobara koshish nahi hogi",
+                       /*attemptRestoreFlag=*/false);
+}
+
 bool SelectionManager::applyEffect(const std::string& deviceId, const EffectSettings& settings,
                                    std::string& error) {
     auto it = devices_.find(deviceId);

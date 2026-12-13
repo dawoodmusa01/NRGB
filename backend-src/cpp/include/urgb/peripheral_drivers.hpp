@@ -187,6 +187,7 @@ URGB_SKELETON_DRIVER(CorsairIcueDriver, "corsair-icue");
 URGB_SKELETON_DRIVER(LogitechGDriver, "logitech-g");
 URGB_SKELETON_DRIVER(SteelSeriesDriver, "steelseries-gg");
 URGB_SKELETON_DRIVER(HyperXDriver, "hyperx-ngenuity");
+URGB_SKELETON_DRIVER(HpOmenDriver, "hp-omen");  // DETECTED ONLY, exactIds khaali, apply hamesha refuse
 URGB_SKELETON_DRIVER(CoolerMasterDriver, "cooler-master-masterplus");
 URGB_SKELETON_DRIVER(NzxtCamDriver, "nzxt-cam");
 URGB_SKELETON_DRIVER(LianLiDriver, "lian-li-lconnect");

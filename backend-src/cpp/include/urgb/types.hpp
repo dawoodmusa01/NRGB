@@ -5,32 +5,47 @@
 
 namespace urgb {
 
+// Compatibility status labels are exactly five, everywhere:
+// VERIFIED / COMPATIBLE / DETECTED ONLY / UNSUPPORTED /
+// NOT VERIFIED. Legacy enum values remain for internal state
+// (conflict/unknown) but their labels map onto the five.
 enum class CompatibilityStatus {
+    Verified,
+    Compatible,
     FullySupported,
     PartiallySupported,
     DetectedOnly,
     Unsupported,
+    NotVerified,
     ConflictDetected,
     UnknownHardware
 };
 
 inline const char* toString(CompatibilityStatus s) {
     switch (s) {
-        case CompatibilityStatus::FullySupported: return "FULLY SUPPORTED";
-        case CompatibilityStatus::PartiallySupported: return "PARTIALLY SUPPORTED";
+        case CompatibilityStatus::Verified:
+        case CompatibilityStatus::FullySupported:
+        case CompatibilityStatus::PartiallySupported:
+            return "VERIFIED";
+        case CompatibilityStatus::Compatible: return "COMPATIBLE";
         case CompatibilityStatus::DetectedOnly: return "DETECTED ONLY";
         case CompatibilityStatus::Unsupported: return "UNSUPPORTED";
-        case CompatibilityStatus::ConflictDetected: return "CONFLICT DETECTED";
-        case CompatibilityStatus::UnknownHardware: return "UNKNOWN HARDWARE";
+        case CompatibilityStatus::NotVerified:
+        case CompatibilityStatus::ConflictDetected:
+        case CompatibilityStatus::UnknownHardware:
+            return "NOT VERIFIED";
     }
-    return "UNKNOWN HARDWARE";
+    return "NOT VERIFIED";
 }
 
 inline bool statusFromString(const std::string& text, CompatibilityStatus& out) {
-    if (text == "FULLY SUPPORTED") out = CompatibilityStatus::FullySupported;
+    if (text == "VERIFIED") out = CompatibilityStatus::Verified;
+    else if (text == "COMPATIBLE") out = CompatibilityStatus::Compatible;
+    else if (text == "FULLY SUPPORTED") out = CompatibilityStatus::FullySupported;
     else if (text == "PARTIALLY SUPPORTED") out = CompatibilityStatus::PartiallySupported;
     else if (text == "DETECTED ONLY") out = CompatibilityStatus::DetectedOnly;
     else if (text == "UNSUPPORTED") out = CompatibilityStatus::Unsupported;
+    else if (text == "NOT VERIFIED") out = CompatibilityStatus::NotVerified;
     else if (text == "CONFLICT DETECTED") out = CompatibilityStatus::ConflictDetected;
     else if (text == "UNKNOWN HARDWARE") out = CompatibilityStatus::UnknownHardware;
     else return false;
@@ -40,7 +55,12 @@ inline bool statusFromString(const std::string& text, CompatibilityStatus& out) 
 // Only these statuses may ever receive hardware commands, and only after
 // ownership is acquired. Unknown/unsupported/detected-only never do.
 inline bool mayReceiveCommands(CompatibilityStatus s) {
-    return s == CompatibilityStatus::FullySupported ||
+    // COMPATIBLE / DETECTED ONLY / UNSUPPORTED / NOT VERIFIED never
+    // receive commands. Legacy fully/partially values are the
+    // verified controller's historical spelling and still require
+    // the exact-hardware credible-claim gate before any write.
+    return s == CompatibilityStatus::Verified ||
+           s == CompatibilityStatus::FullySupported ||
            s == CompatibilityStatus::PartiallySupported;
 }
 
@@ -86,11 +106,18 @@ struct EffectSettings {
     int brightness = 100;         // 0..100
     int speed = 50;               // 0..100
     std::string direction = "forward";
-    // Custom gradient stops (effect "custom" only): 2..8 colours,
+    // Custom gradient stops (gradient effects only): 2..8 colours,
     // interpolated per LED across each selected channel. Empty for
-    // every firmware effect. Last member so existing positional
-    // aggregate initialisers keep their meaning.
+    // every firmware effect.
     std::vector<RgbColor> customStops;
+    // Saturation 0..100 (100 = picked colour unchanged) and
+    // illumination 0..100 (50 = unchanged, below deepens, above
+    // lifts). Applied by the streaming renderer for animated
+    // effects and baked into the EC36 colour for firmware effects,
+    // so both sliders always reach the wire. Last members so
+    // existing positional aggregate initialisers keep their meaning.
+    int saturation = 100;
+    int illumination = 50;
 };
 
 } // namespace urgb

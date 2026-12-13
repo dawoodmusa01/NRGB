@@ -1,6 +1,6 @@
 # N/RGB — Hardware Compatibility Test Matrix
 
-Last updated: 2026-12-13 · Version 1.0.0 · Owner: Musa01
+Last updated: 2026-12-13 · Version 1.1.0 · Owner: Musa01
 
 Copyright © 2026 Dawood Musa. All rights reserved.
 
@@ -194,3 +194,38 @@ no PC test and no colour command were done in Phase 3.
 
 Per-brand status (none VERIFIED yet) is in
 `docs/RAM-COMPATIBILITY-MATRIX.md`.
+
+
+## v1.1.0 additions
+
+Compatibility statuses are exactly five: VERIFIED / COMPATIBLE /
+DETECTED ONLY / UNSUPPORTED / NOT VERIFIED.
+
+### ASUS PRIME X570 family board profiles
+
+| Board | Controller (expected) | ARGB 5V | RGB 12V | Onboard zones | Protocol | Status |
+|---|---|---:|---:|---|---|---|
+| PRIME X570-P | ASUS Aura Sync | 1x Addressable Gen 2 | 2x Aura RGB | NOT VERIFIED | USB HID preferred if exact controller verifies, else DETECTED ONLY / SAFE MODE | COMPATIBLE |
+| PRIME X570-P/CSM | ASUS Aura Sync | 1x Addressable Gen 2 | 2x Aura RGB | NOT VERIFIED | same | COMPATIBLE |
+| PRIME X570-PRO | ASUS Aura Sync | 1x Addressable Gen 2 | 2x Aura RGB | NOT VERIFIED | same | COMPATIBLE |
+| PRIME X570-PRO/CSM | ASUS Aura Sync | 1x Addressable Gen 2 | 2x Aura RGB | NOT VERIFIED | same | COMPATIBLE |
+
+Header counts are ASUS published specifications. Physical test
+NOT VERIFIED on all four; exact controller VID/PID NOT VERIFIED;
+control disabled until verified on the real board. No blind
+SMBus writes.
+
+### GPU
+
+| GPU | Detection | Lighting | Status |
+|---|---|---|---|
+| EVGA GeForce GTX 960 (owner's card) | SetupAPI display class, model shown in dynamic compatibility | Most GTX 960 models have no addressable RGB; no safe/official protocol verified for the exact card; no command sent | DETECTED ONLY |
+| Other GPUs | Same read-only detection | No verified protocol per exact card | DETECTED ONLY |
+
+### Vendor adapters
+
+ASUS VERIFIED (exact 0B05:19AF only; static/breathing verified,
+streamed effects NOT VERIFIED yet) · MSI DETECTED ONLY ·
+Gigabyte DETECTED ONLY · ASRock DETECTED ONLY · Colorful
+NOT VERIFIED · RAM DETECTED ONLY (Corsair COMPATIBLE via iCUE
+SDK only, no command today) · 12V headers DETECTED ONLY.

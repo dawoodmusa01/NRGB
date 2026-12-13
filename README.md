@@ -266,12 +266,3 @@ N/RGB is licensed under the **GNU General Public License v3.0**
 - If you distribute a modified version, it **must stay open source
   under this same GPL-3.0 license**, with its source code available.
 - This software comes with no warranty.
-
-
-## Repository layout (v1.0.0)
-
-- `electron-app/` — Electron + Next.js interface (the approved design).
-- `backend-src/` — editable native C++20 backend source (CMake); the backend binary is reproducible from this source.
-- `docs/` — compatibility matrices, SDK research, safety and test reports.
-
-Build on Windows with `build-windows.ps1` (see `BUILD-WINDOWS.txt`).

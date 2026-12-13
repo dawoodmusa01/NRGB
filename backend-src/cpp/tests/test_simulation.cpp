@@ -3,6 +3,7 @@
 // without hardware. They never prove real fan colour or full light;
 // that still needs a supervised test on the real PC.
 #include "urgb/aura_driver.hpp"
+#include "urgb/streaming.hpp"
 #include "urgb/effects_engine.hpp"
 #include <cstdio>
 #include <memory>
@@ -114,9 +115,11 @@ static AuraProbeResult fakeProbe() {
 }
 
 int main() {
-    // Every catalogue effect: Gen1 first, correct mode packet on
-    // Header 1's AR32 channel 0, EC36 always for firmware modes
-    // (zero colour when colourless), never EC3F on ordinary apply.
+    // Every catalogue effect (v1.1.0): Gen1 first, mode packet on
+    // Header 1's AR32 channel 0, never EC3F on ordinary apply.
+    // Streamed effects send EC35 direct 0xFF + EC40 frames and no
+    // EC36; firmware effects send their mode byte + EC36 (zero
+    // colour when colourless); direct sends frames, no EC36.
     for (const auto& effect : auraEffects()) {
         auto transport = std::make_shared<FakeTransport>();
         AuraDriver driver(transport);
@@ -127,20 +130,30 @@ int main() {
         s.color = {255, 0, 0};
         std::string err;
         bool ok = driver.apply(auraRecord(), s, err);
+        bool streamed = effectStreams(s);
+        bool wasStreaming = driver.streaming();
+        driver.stopStreaming();
         const auto& w = transport->session->writes;
+        uint8_t expectedMode = streamed ? 0xFF : effect.mode;
         bool shape = ok && w.size() >= 2 && w[0][1] == 0x52 &&
                      w[1][0] == 0xEC && w[1][1] == 0x35 &&
-                     w[1][2] == 0 && w[1][5] == effect.mode;
+                     w[1][2] == 0 && w[1][5] == expectedMode &&
+                     wasStreaming == streamed;
         bool noSave = true;
         bool colorPacket = false;
+        bool framePacket = false;
         for (const auto& p : w) {
             if (p[1] == 0x3F) noSave = false;
             if (p[1] == 0x36) colorPacket = true;
+            if (p[1] == 0x40) framePacket = true;
         }
         bool direct = std::string(effect.name) == "direct";
-        bool colorRule = direct ? !colorPacket : colorPacket;
+        bool colorRule = (direct || streamed) ? !colorPacket
+                                              : colorPacket;
+        bool frameRule = (direct || streamed) ? framePacket
+                                              : !framePacket;
         std::string name = std::string("effect ") + effect.name;
-        CHECK(shape && noSave && colorRule, name.c_str());
+        CHECK(shape && noSave && colorRule && frameRule, name.c_str());
     }
 
     // Static red lands in Header 2's own slot, mask bit 1 only.
@@ -351,17 +364,25 @@ int main() {
               "direct covers all 60 LEDs, one apply bit");
     }
 
-    // Capability metadata: speed is never claimed, colourless modes
-    // get no brightness/per-header colour, direct is not hardware-side.
+    // Capability metadata (v1.1.0): speed is real where the
+    // software renderer runs (rainbow/spectrum stream), never
+    // claimed for static/off/music; colourless modes get no
+    // per-header colour; brightness applies except off/music.
     {
         auto rainbow = auraEffectCapabilities("rainbow");
+        auto spectrum = auraEffectCapabilities("spectrum-cycle");
         auto statik = auraEffectCapabilities("static");
         auto direct = auraEffectCapabilities("direct");
         auto unknown = auraEffectCapabilities("no-such-effect");
         CHECK(rainbow.known && !rainbow.usesColor &&
-                  !rainbow.brightnessApplies && !rainbow.speedVerified &&
-                  rainbow.hardwareSide && !rainbow.perHeaderColor &&
+                  rainbow.brightnessApplies && rainbow.speedVerified &&
+                  rainbow.streamed && !rainbow.hardwareSide &&
+                  spectrum.brightnessApplies && spectrum.streamed &&
+                  !auraEffectCapabilities("off").brightnessApplies &&
+                  !auraEffectCapabilities("music").speedVerified &&
+                  !rainbow.perHeaderColor &&
                   statik.usesColor && statik.perHeaderColor &&
+                  statik.hardwareSide && !statik.speedVerified &&
                   !direct.hardwareSide && !unknown.known,
               "effect capability metadata is honest");
     }

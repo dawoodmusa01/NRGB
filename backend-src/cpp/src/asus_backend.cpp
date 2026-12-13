@@ -363,6 +363,16 @@ bool validateAsusHeaderCommand(const AsusControllerInfo& controller,
     // an unknown side refuses (existing Phase 3 gate).
     if (!validateHeaderCommand(header, attachedDevice, error))
         return false;
+    // 12V RGB headers are detected-only: the probe may count them,
+    // but no 12V write is verified on this controller, so a 12V
+    // command is refused even when a 12V header is present.
+    // Counting a header is never proof of a writable path.
+    if (header == LightingInterface::Rgb12V4Pin) {
+        error = "Refused: 12V RGB headers are detected-only (no "
+                "verified 12V write on this controller); nothing "
+                "was sent.";
+        return false;
+    }
     const int count = header == LightingInterface::Argb5V3Pin
                           ? capabilities.argb5v.headerCount
                           : capabilities.rgb12v.headerCount;

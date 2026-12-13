@@ -9,12 +9,12 @@ BEGIN
     BEGIN
       VALUE "CompanyName", "Musa01"
       VALUE "FileDescription", "N/RGB - Universal RGB Ecosystem Controller"
-      VALUE "FileVersion", "1.0.0"
+      VALUE "FileVersion", "1.1.0"
       VALUE "InternalName", "NRGB"
       VALUE "LegalCopyright", "Copyright (C) 2026 Dawood Musa. Licensed under GPL-3.0."
       VALUE "OriginalFilename", "NRGB.exe"
       VALUE "ProductName", "N/RGB"
-      VALUE "ProductVersion", "1.0.0"
+      VALUE "ProductVersion", "1.1.0"
     END
   END
   BLOCK "VarFileInfo"

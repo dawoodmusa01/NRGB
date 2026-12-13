@@ -218,14 +218,16 @@ int main(int argc, char** argv) {
     // Phase 3 expanded the catalogue to every backend brand
     // (Colorful, Biostar, Lian Li, Thermaltake, HyperX, Glorious,
     // Bloody, Alienware, VIA/QMK): 23 RGB apps + 2 companions.
-    CHECK(vendorAppCatalogue().size() == 25,
-          "vendor catalogue 23 RGB apps + Afterburner/RTSS companion");
+    // 2026-12-13: OMEN Gaming Hub + OMEN Light Studio add hue.
+    CHECK(vendorAppCatalogue().size() == 27,
+          "vendor catalogue 25 RGB apps + Afterburner/RTSS companion");
     bool allApps = true;
     for (const char* n : {"MSI Center", "Mystic Light", "Armoury Crate",
                           "ASUS Aura Services", "Gigabyte Control Center",
                           "RGB Fusion", "ASRock Polychrome", "iCUE", "G HUB",
                           "Synapse", "SteelSeries GG", "MasterPlus+", "NZXT CAM",
-                          "Windows Dynamic Lighting"})
+                          "Windows Dynamic Lighting", "OMEN Gaming Hub",
+                          "OMEN Light Studio"})
         if (!findVendorAppByName(n)) allApps = false;
     CHECK(allApps, "saare vendor app naam catalogue mein");
     const auto* msi = findVendorAppByProcess("MSI Center.exe");
