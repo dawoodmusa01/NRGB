@@ -1,0 +1,326 @@
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Exact Electron design tokens. No invented colours.
+         token colours so nothing breaks: Secondary #1A2247,
+         Border #2A2F5A, Muted #AEB5D8. -->
+    <SolidColorBrush x:Key="BgBrush" Color="#0A0F1F"/>
+    <SolidColorBrush x:Key="HeaderBrush" Color="#0D1328"/>
+    <SolidColorBrush x:Key="SidebarBrush" Color="#0D1328"/>
+    <SolidColorBrush x:Key="CardBrush" Color="#111834"/>
+    <SolidColorBrush x:Key="CardBgBrush" Color="#111834"/>
+    <SolidColorBrush x:Key="PopoverBrush" Color="#151D40"/>
+    <SolidColorBrush x:Key="SecondaryBrush" Color="#1A2247"/>
+    <SolidColorBrush x:Key="AccentBrush" Color="#19214A"/>
+    <SolidColorBrush x:Key="BorderBrush" Color="#2A2F5A"/>
+    <SolidColorBrush x:Key="PrimaryBrush" Color="#8B5CF6"/>
+    <SolidColorBrush x:Key="PrimaryStrongBrush" Color="#6A3CF0"/>
+    <SolidColorBrush x:Key="TextBrush" Color="#F4F5FF"/>
+    <SolidColorBrush x:Key="MutedBrush" Color="#C9D0F0"/>
+    <!-- Ultra-sharp pass (Dawood 2026-12-17): muted text was soft
+         at 100% because #B0B7D9 on navy is low contrast at 12-13px.
+         CrispMuted/nav-inactive/pending brightened; MutedBrush
+         design token itself is unchanged. -->
+    <SolidColorBrush x:Key="CrispMutedBrush" Color="#E2E7FF"/>
+    <SolidColorBrush x:Key="ButtonHoverTintBrush" Color="#1F8B5CF6"/>
+    <SolidColorBrush x:Key="SuccessBrush" Color="#22C55E"/>
+    <SolidColorBrush x:Key="DangerBrush" Color="#EF4444"/>
+    <SolidColorBrush x:Key="AmberBrush" Color="#F59E0B"/>
+    <!-- Alpha variants of the same tokens (Electron primary/10,
+         primary/20, primary/60, success/10, success/40, secondary/40,
+         sidebar/95). Same hues, only the alpha channel differs. -->
+    <SolidColorBrush x:Key="Primary10Brush" Color="#1A8B5CF6"/>
+    <SolidColorBrush x:Key="Primary20Brush" Color="#338B5CF6"/>
+    <SolidColorBrush x:Key="Primary25Brush" Color="#408B5CF6"/>
+    <SolidColorBrush x:Key="Primary60Brush" Color="#998B5CF6"/>
+    <SolidColorBrush x:Key="Success10Brush" Color="#1A22C55E"/>
+    <SolidColorBrush x:Key="Success40Brush" Color="#6622C55E"/>
+    <SolidColorBrush x:Key="Secondary40Brush" Color="#661A2247"/>
+    <SolidColorBrush x:Key="Sidebar95Brush" Color="#F20D1328"/>
+    <!-- Splash-only tokens from the approved splash design. -->
+    <SolidColorBrush x:Key="SplashBgBrush" Color="#05070F"/>
+    <SolidColorBrush x:Key="SplashMutedBrush" Color="#AEB5D8"/>
+
+    <LinearGradientBrush x:Key="VioletGradient" StartPoint="0,0" EndPoint="1,0">
+        <GradientStop Color="#8B5CF6" Offset="0"/>
+        <GradientStop Color="#6A3CF0" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="VioletFillGradient" StartPoint="0,0" EndPoint="1,0">
+        <GradientStop Color="#6A3CF0" Offset="0"/>
+        <GradientStop Color="#8B5CF6" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="LogoGradient" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#C4B5FD" Offset="0"/>
+        <GradientStop Color="#8B5CF6" Offset="0.5"/>
+        <GradientStop Color="#6A3CF0" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="RainbowGradient" StartPoint="0,0" EndPoint="1,0">
+        <GradientStop Color="#FF0000" Offset="0.00"/>
+        <GradientStop Color="#FF7A00" Offset="0.14"/>
+        <GradientStop Color="#FFD400" Offset="0.28"/>
+        <GradientStop Color="#00E65C" Offset="0.42"/>
+        <GradientStop Color="#00E5FF" Offset="0.57"/>
+        <GradientStop Color="#0057FF" Offset="0.71"/>
+        <GradientStop Color="#A020F0" Offset="0.85"/>
+        <GradientStop Color="#FF4FA3" Offset="1.00"/>
+    </LinearGradientBrush>
+    <!-- background-clip:text equivalent: gradient brush as text foreground -->
+    <LinearGradientBrush x:Key="PreviewNameGradient" StartPoint="0,0" EndPoint="1,0">
+        <GradientStop Color="#C4B5FD" Offset="0"/>
+        <GradientStop Color="#F0ABFC" Offset="0.5"/>
+        <GradientStop Color="#FDA4AF" Offset="1"/>
+    </LinearGradientBrush>
+    <!-- Colour (not brush) twins for ColorAnimation.To and gradient
+         stops, same production values, so no scattered hex remains
+         in Pages/Styles. App.xaml theme overrides keep literal hex:
+         they replace system theme keys before these dictionaries
+         merge, so StaticResource there would not resolve. -->
+    <Color x:Key="BorderColor">#2A2F5A</Color>
+    <Color x:Key="SecondaryColor">#1A2247</Color>
+    <Color x:Key="PrimaryColor">#8B5CF6</Color>
+    <SolidColorBrush x:Key="WhiteBrush" Color="#FFFFFF"/>
+    <!-- Pending/grey badge: muted at alpha (bg 10%, border 40%),
+         full muted text. PENDING CAPTURE stays grey, zero-write. -->
+    <SolidColorBrush x:Key="PendingBadgeBgBrush" Color="#1A8A90B5"/>
+    <SolidColorBrush x:Key="PendingBadgeBorderBrush" Color="#668A90B5"/>
+    <SolidColorBrush x:Key="Muted10Brush" Color="#1A8A90B5"/>
+    <SolidColorBrush x:Key="Muted40Brush" Color="#668A90B5"/>
+    <SolidColorBrush x:Key="Muted70Brush" Color="#B38A90B5"/>
+    <!-- ============ Semantic role tokens (slice E) ============
+         One central place for what a colour MEANS. Every value
+         is an approved Electron HEX above (or an alpha of one);
+         no new hue is invented. New UI references these roles,
+         not raw palette names, so a state can never quietly
+         borrow another state's colour:
+         - warning (amber) is never success (green);
+         - pending (muted grey) is never error (red);
+         - detection-only (muted grey, dashed/labelled in UI)
+           is never verified (green);
+         - power-on is restrained purple, never success green
+           and never a glow.
+         Contrast (WCAG ratio on SurfaceCard #111834):
+         TextPrimary 16.07, TextSecondary 5.60, AccentPrimary
+         4.12 (icons/large/borders; not body text), AccentSoft
+         9.45, StatusSuccess 7.65, StatusWarning 8.12,
+         StatusError 4.63, white on AccentStrong 5.97 and on
+         AccentPrimary 4.23 (primary button label is 16px
+         Medium on the violet gradient, whose dark end is
+         AccentStrong). BorderDefault on card is 1.37: a
+         hairline separator only, never the sole indicator of
+         state — every state also carries a text label. -->
+    <SolidColorBrush x:Key="SurfaceBaseBrush" Color="#0A0F1F"/>
+    <SolidColorBrush x:Key="SurfaceHeaderBrush" Color="#0D1328"/>
+    <SolidColorBrush x:Key="SurfaceSidebarBrush" Color="#0D1328"/>
+    <SolidColorBrush x:Key="SurfaceCardBrush" Color="#111834"/>
+    <SolidColorBrush x:Key="SurfacePopoverBrush" Color="#151D40"/>
+    <SolidColorBrush x:Key="SurfaceSecondaryBrush" Color="#1A2247"/>
+    <SolidColorBrush x:Key="SurfaceAccentBrush" Color="#19214A"/>
+    <SolidColorBrush x:Key="BorderDefaultBrush" Color="#2A2F5A"/>
+    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F4F5FF"/>
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#C9D0F0"/>
+    <SolidColorBrush x:Key="AccentPrimaryBrush" Color="#8B5CF6"/>
+    <SolidColorBrush x:Key="AccentStrongBrush" Color="#6A3CF0"/>
+    <SolidColorBrush x:Key="AccentSoftBrush" Color="#C4B5FD"/>
+    <SolidColorBrush x:Key="FocusRingBrush" Color="#8B5CF6"/>
+    <SolidColorBrush x:Key="StatusSuccessBrush" Color="#22C55E"/>
+    <SolidColorBrush x:Key="StatusWarningBrush" Color="#F59E0B"/>
+    <SolidColorBrush x:Key="StatusErrorBrush" Color="#EF4444"/>
+    <SolidColorBrush x:Key="StatusPendingBrush" Color="#C3C9E8"/>
+    <SolidColorBrush x:Key="StatusVerifiedBrush" Color="#22C55E"/>
+    <SolidColorBrush x:Key="StatusDetectionOnlyBrush" Color="#C9D0F0"/>
+    <SolidColorBrush x:Key="SuccessBgBrush" Color="#1A22C55E"/>
+    <SolidColorBrush x:Key="SuccessBorderBrush" Color="#6622C55E"/>
+    <SolidColorBrush x:Key="WarningBgBrush" Color="#1AF59E0B"/>
+    <SolidColorBrush x:Key="WarningBorderBrush" Color="#66F59E0B"/>
+    <SolidColorBrush x:Key="ErrorBgBrush" Color="#1AEF4444"/>
+    <SolidColorBrush x:Key="ErrorBorderBrush" Color="#99EF4444"/>
+    <SolidColorBrush x:Key="PendingBgBrush" Color="#1A8A90B5"/>
+    <SolidColorBrush x:Key="PendingBorderBrush" Color="#668A90B5"/>
+    <SolidColorBrush x:Key="VerifiedBgBrush" Color="#1A22C55E"/>
+    <SolidColorBrush x:Key="VerifiedBorderBrush" Color="#6622C55E"/>
+    <SolidColorBrush x:Key="DetectionOnlyBgBrush" Color="#1A8A90B5"/>
+    <SolidColorBrush x:Key="DetectionOnlyBorderBrush" Color="#668A90B5"/>
+    <!-- Lighting power control roles (dark-purple family, no
+         glow/neon): OFF neutral card, ON restrained accent,
+         pending accent with a progress ring, error keeps the
+         restored confirmed surface with an error border,
+         unknown/unavailable neutral grey. -->
+    <SolidColorBrush x:Key="PowerOffBgBrush" Color="#111834"/>
+    <SolidColorBrush x:Key="PowerOffBorderBrush" Color="#2A2F5A"/>
+    <SolidColorBrush x:Key="PowerOffIconBrush" Color="#AEB5D8"/>
+    <SolidColorBrush x:Key="PowerOnBgBrush" Color="#19214A"/>
+    <SolidColorBrush x:Key="PowerOnBorderBrush" Color="#998B5CF6"/>
+    <SolidColorBrush x:Key="PowerOnIconBrush" Color="#8B5CF6"/>
+    <SolidColorBrush x:Key="PowerPendingBgBrush" Color="#19214A"/>
+    <SolidColorBrush x:Key="PowerPendingBorderBrush" Color="#2A2F5A"/>
+    <SolidColorBrush x:Key="PowerErrorBorderBrush" Color="#99EF4444"/>
+    <SolidColorBrush x:Key="PowerUnknownBgBrush" Color="#111834"/>
+    <SolidColorBrush x:Key="PowerUnknownBorderBrush" Color="#668A90B5"/>
+    <SolidColorBrush x:Key="PowerUnknownIconBrush" Color="#AEB5D8"/>
+    <!-- Colour twins for code-side state animation. -->
+    <Color x:Key="PowerOffBgColor">#111834</Color>
+    <Color x:Key="PowerOffBorderColor">#2A2F5A</Color>
+    <Color x:Key="PowerOffIconColor">#AEB5D8</Color>
+    <Color x:Key="PowerOnBgColor">#19214A</Color>
+    <Color x:Key="PowerOnBorderColor">#998B5CF6</Color>
+    <Color x:Key="PowerOnIconColor">#8B5CF6</Color>
+    <Color x:Key="PowerErrorBorderColor">#99EF4444</Color>
+    <Color x:Key="PowerUnknownBorderColor">#668A90B5</Color>
+    <Color x:Key="TextPrimaryColor">#F4F5FF</Color>
+
+    <!-- Slice A nav + icon-tile roles (Dawood 2026-12-15:
+         side icons read as lying wrong / too dim). Inactive
+         nav icon #B4BAD9 is deliberately BRIGHTER than the
+         muted label #AEB5D8 so the glyph reads first; active
+         icon + label are pure white on the violet gradient.
+         Inactive tile = elevated Secondary surface + 1px
+         Border hairline; active tile = translucent white
+         (20% bg / 30% border) over the gradient. Hover is a
+         translucent primary wash (15%) so it lightens the
+         active gradient instead of covering it. Heading /
+         device icon tiles use primary 10% bg + 20% border. -->
+    <SolidColorBrush x:Key="NavIconInactiveBrush" Color="#B4BAD9"/>
+    <SolidColorBrush x:Key="NavLabelInactiveBrush" Color="#E2E7FF"/>
+    <SolidColorBrush x:Key="NavActiveBrush" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="NavTileInactiveBgBrush" Color="#1A2247"/>
+    <SolidColorBrush x:Key="NavTileInactiveBorderBrush" Color="#2A2F5A"/>
+    <SolidColorBrush x:Key="NavTileActiveBgBrush" Color="#33FFFFFF"/>
+    <SolidColorBrush x:Key="NavTileActiveBorderBrush" Color="#4DFFFFFF"/>
+    <SolidColorBrush x:Key="NavHoverBrush" Color="#268B5CF6"/>
+    <SolidColorBrush x:Key="IconTileBgBrush" Color="#1A8B5CF6"/>
+    <SolidColorBrush x:Key="IconTileBorderBrush" Color="#338B5CF6"/>
+    <SolidColorBrush x:Key="HeadingIconTileBgBrush" Color="#1A8B5CF6"/>
+    <SolidColorBrush x:Key="HeadingIconTileBorderBrush" Color="#338B5CF6"/>
+    <Color x:Key="NavIconInactiveColor">#B4BAD9</Color>
+
+    <!-- Production dimension / radius tokens (globals.css + Tailwind
+         classes, evidence in docs/NRGB-NATIVE-VISUAL-IDENTITY-SPEC.md).
+         Reference values that production contradicts (toggle 38x22,
+         nav icon 18, swatch 28, slider thumb 16) are NOT used. -->
+    <x:Double x:Key="SidebarWidth">220</x:Double>
+    <x:Double x:Key="SidebarInset">12</x:Double>
+    <CornerRadius x:Key="SidebarPanelRadius">16</CornerRadius>
+    <x:Double x:Key="NavIconSize">22</x:Double>
+    <x:Double x:Key="NavItemHeight">48</x:Double>
+    <x:Double x:Key="ToggleWidth">44</x:Double>
+    <x:Double x:Key="ToggleHeight">24</x:Double>
+    <x:Double x:Key="ToggleThumbSize">16</x:Double>
+    <x:Double x:Key="SwatchSize">24</x:Double>
+    <x:Double x:Key="SliderTrackHeight">6</x:Double>
+    <x:Double x:Key="SliderThumbSize">18</x:Double>
+    <CornerRadius x:Key="CardRadius">12</CornerRadius>
+    <!-- rounded-lg = radius token 16 - 4 = 12: cards, buttons,
+         inputs, nav, tiles. 8 (rounded-md) is dropdown items only. -->
+    <CornerRadius x:Key="ControlRadius">12</CornerRadius>
+    <CornerRadius x:Key="DropdownItemRadius">8</CornerRadius>
+    <x:Double x:Key="PageMaxWidth">1152</x:Double>
+    <x:Double x:Key="PagePadding">32</x:Double>
+    <x:Double x:Key="PagePaddingNarrow">20</x:Double>
+    <x:Double x:Key="InlineIconSize">16</x:Double>
+    <x:Double x:Key="StatusIconSize">14</x:Double>
+    <x:Double x:Key="DeviceIconSize">40</x:Double>
+    <!-- Shadows (Electron tailwind.config): card = 0 10px 30px -12px
+         black 60% + 0 0 0 1px primary 4%; glow = 0 0 24px -4px
+         primary 65%. XAML has no box-shadow resource, so these are
+         Composition drop shadows attached in MainWindow/Home; the
+         4% ring is not separately drawn (border token carries it). -->
+    <!-- Slice C layout + motion tokens: the single source for the
+         values code-behind and templates already use, so new work
+         references a token instead of scattering literals. Existing
+         margins are NOT churned to consume these in this slice.
+         Motion: ease-out entrances, ease-in-out state, no bounce. -->
+    <x:Double x:Key="Space4">4</x:Double>
+    <x:Double x:Key="Space8">8</x:Double>
+    <x:Double x:Key="Space12">12</x:Double>
+    <x:Double x:Key="Space16">16</x:Double>
+    <x:Double x:Key="Space24">24</x:Double>
+    <x:Double x:Key="Space32">32</x:Double>
+    <Thickness x:Key="PageMargin">32,0,32,32</Thickness>
+    <Thickness x:Key="PageMarginNarrow">20,0,20,20</Thickness>
+    <Thickness x:Key="CardPadding">20</Thickness>
+    <Thickness x:Key="InnerPanelPadding">14</Thickness>
+    <Thickness x:Key="BadgePadding">12,4,12,4</Thickness>
+    <x:Double x:Key="CardSpacing">16</x:Double>
+    <x:Double x:Key="SectionSpacing">24</x:Double>
+    <x:Double x:Key="ControlHeight">40</x:Double>
+    <x:Double x:Key="PrimaryButtonHeight">44</x:Double>
+    <x:Double x:Key="SecondaryButtonHeight">40</x:Double>
+    <x:Double x:Key="InputHeight">40</x:Double>
+    <x:Double x:Key="ComboBoxHeight">42</x:Double>
+    <x:Double x:Key="ApplyButtonHeight">44</x:Double>
+    <x:Double x:Key="PillNavHeight">40</x:Double>
+    <x:Double x:Key="MotionButtonHoverMs">140</x:Double>
+    <x:Double x:Key="MotionButtonPressMs">100</x:Double>
+    <x:Double x:Key="MotionStateMs">180</x:Double>
+    <x:Double x:Key="MotionIconColourMs">150</x:Double>
+    <x:Double x:Key="MotionToggleMs">180</x:Double>
+    <x:Double x:Key="MotionCardHoverMs">180</x:Double>
+    <x:Double x:Key="MotionPageMs">220</x:Double>
+    <x:Double x:Key="MotionDialogMs">200</x:Double>
+    <x:Double x:Key="MotionExpandMs">200</x:Double>
+    <x:Double x:Key="MotionStatusMs">180</x:Double>
+    <!-- Slice B alignment tokens: one height/padding/icon scale for
+         every button so pages stop carrying one-off values.
+         Primary 44, secondary/dialog 40, small 36, chip 32,
+         compact icon-only 36/32, inputs 40 (combo 42), inline
+         icon 16 with an 8 gap to its label. The lighting power
+         control is its own component below (46/116/21). Badge
+         text line height 16 makes every badge exactly 26 tall
+         (16 + 4 + 4 padding + 1 + 1 border), text centred. -->
+    <x:Double x:Key="SmallControlHeight">36</x:Double>
+    <x:Double x:Key="ChipControlHeight">32</x:Double>
+    <x:Double x:Key="IconButtonSize">36</x:Double>
+    <x:Double x:Key="SmallIconButtonSize">32</x:Double>
+    <!-- Lighting power control (slice E redesign, overrides
+         the old 202-wide pill): height 46, min width 116,
+         icon 21, gap 10, padding 15, radius 11, border 1. -->
+    <x:Double x:Key="PowerControlHeight">46</x:Double>
+    <x:Double x:Key="PowerControlMinWidth">116</x:Double>
+    <x:Double x:Key="PowerControlIconSize">21</x:Double>
+    <x:Double x:Key="PowerControlGap">10</x:Double>
+    <CornerRadius x:Key="PowerControlRadius">11</CornerRadius>
+    <Thickness x:Key="PowerControlPadding">15,0</Thickness>
+    <x:Double x:Key="ButtonIconSize">16</x:Double>
+    <x:Double x:Key="ButtonIconGap">8</x:Double>
+    <x:Double x:Key="BadgeLineHeight">16</x:Double>
+    <x:Double x:Key="DialogButtonMinWidth">96</x:Double>
+    <Thickness x:Key="ButtonPadding">16,0</Thickness>
+    <Thickness x:Key="SmallButtonPadding">12,0</Thickness>
+    <!-- Slice A sidebar + shared layout tokens (single source;
+         MainWindow consumes these values, other slices adopt
+         the matching styles in Controls/Typography).
+         Sidebar rhythm: floating panel inset 12 from the window
+         corner (radius 16, full border), Electron p-5 (20)
+         horizontal padding for cards/nav, logo at panel x+28; row 48 high,
+         radius 12, tile 36 radius 10, icon 22 (per-icon
+         optical 21-23 in MainWindow), gap 12, row spacing 6.
+         Top pill nav is the same system scaled: pill 40 high,
+         tile 28 radius 8, icon 18 (optical 17-19), gap 8.
+         Shared: card padding 20 / radius 12, section spacing
+         24, heading icon tile 40 radius 12, setting row min
+         height 56 with the right control vertically centred
+         in its own column (16 gap from the label column). -->
+    <x:Double x:Key="SidebarHorizontalPadding">20</x:Double>
+    <x:Double x:Key="NavTileSize">36</x:Double>
+    <CornerRadius x:Key="NavTileRadius">10</CornerRadius>
+    <CornerRadius x:Key="NavRowRadius">12</CornerRadius>
+    <x:Double x:Key="NavLabelGap">12</x:Double>
+    <x:Double x:Key="NavRowSpacing">6</x:Double>
+    <Thickness x:Key="NavRowPadding">8,6</Thickness>
+    <x:Double x:Key="TopNavTileSize">28</x:Double>
+    <CornerRadius x:Key="TopNavTileRadius">8</CornerRadius>
+    <x:Double x:Key="TopNavIconSize">18</x:Double>
+    <x:Double x:Key="TopNavLabelGap">8</x:Double>
+    <Thickness x:Key="TopNavPillPadding">6,6,12,6</Thickness>
+    <x:Double x:Key="IconTileSize">40</x:Double>
+    <CornerRadius x:Key="IconTileRadius">12</CornerRadius>
+    <x:Double x:Key="HeadingIconTileSize">40</x:Double>
+    <x:Double x:Key="HeadingIconSize">22</x:Double>
+    <x:Double x:Key="SettingRowMinHeight">56</x:Double>
+    <Thickness x:Key="SettingRowPadding">0,10</Thickness>
+    <x:Double x:Key="SettingLabelGap">16</x:Double>
+    <x:Double x:Key="RightControlMinWidth">44</x:Double>
+    <Thickness x:Key="RightControlMargin">16,0,0,0</Thickness>
+    <x:Double x:Key="RowGap">12</x:Double>
+    <x:Double x:Key="HeadingGap">12</x:Double>
+</ResourceDictionary>

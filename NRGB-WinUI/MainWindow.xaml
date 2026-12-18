@@ -1,0 +1,392 @@
+﻿<Window x:Class="NrgbWinUI.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:NrgbWinUI.Controls"
+    Title="N/RGB — Neuro Engine">
+    <Grid x:Name="RootGrid" Background="{StaticResource BgBrush}" RequestedTheme="Dark" UseLayoutRounding="True">
+<!-- Header strip: 40px, sidebar colour, bottom border, logo
+             only. The lighting power control lives in the page
+             title row below, not in this strip. -->
+        <Border Grid.Row="0" Background="{StaticResource HeaderBrush}"
+                BorderThickness="0">
+            <StackPanel Orientation="Horizontal" Margin="16,0"
+                        VerticalAlignment="Center" Spacing="8">
+                <controls:LogoWordmark LogoFontSize="18" ShowTagline="False" VerticalAlignment="Center"/><TextBlock Text="Neuro Engine" FontSize="12" FontWeight="Medium"
+                           Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
+            </StackPanel>
+        </Border>
+
+        <Grid x:Name="BodyGrid">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="SidebarColumn" Width="232"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Sidebar: floating inset panel, never flush with
+                 the window corner (Dawood 2026-12-15 18:15).
+                 Panel stays the Electron 220 wide with p-5 (20)
+                 inner padding; the column is 232 = 12 inset +
+                 220 panel, margin 12 left/top/bottom, radius 16
+                 (Electron radius token 1rem), 1px border all round.
+                 Logo sits at panel x+28 (p-5 + px-2) and the
+                 same absolute top as Electron (header 40 +
+                 p-5 20 + pt-2 8). Nav rows 48 high, radius 12,
+                 spacing 6. -->
+            <Border Grid.Column="0" x:Name="SidebarBorder"
+                    Margin="12,12,0,12" CornerRadius="16" BorderThickness="0">
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="#111834" Offset="0.0"/>
+                        <GradientStop Color="#0A0F21" Offset="1.4"/>
+                    </LinearGradientBrush>
+                </Border.Background>
+                <Border.BorderBrush>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="#384075" Offset="0.0"/>
+                        <GradientStop Color="#22274A" Offset="1.4"/>
+                    </LinearGradientBrush>
+                </Border.BorderBrush>
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Row="0" Margin="28,16,20,0">
+                        <controls:LogoWordmark LogoFontSize="43" ShowTagline="False" HorizontalAlignment="Center"/>
+                        <Grid Margin="2,7,2,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <Border Height="1" VerticalAlignment="Center" Margin="0,0,8,0"><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#008B5CF6" Offset="0"/><GradientStop Color="#998B5CF6" Offset="1"/></LinearGradientBrush></Border.Background></Border>
+                            <TextBlock Grid.Column="1" Text="UNIFIED LIGHTING CONTROL" FontSize="8.5" CharacterSpacing="180" Foreground="#8A90B5" HorizontalAlignment="Center"/>
+                            <Border Grid.Column="2" Height="1" VerticalAlignment="Center" Margin="8,0,0,0"><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#998B5CF6" Offset="0"/><GradientStop Color="#008B5CF6" Offset="1"/></LinearGradientBrush></Border.Background></Border>
+                        </Grid>
+                        <Border Height="1" Margin="-8,14,0,0"
+                                Background="{StaticResource BorderBrush}" Opacity="1.4"/>
+                    </StackPanel>
+
+                    <!-- Nav rows: 48 high, 36 tile (radius 10),
+                         icon 22 all (same size system), label 15
+                         Medium, gap 12. Duotone icons (Dawood
+                         reference 2026-12-15 18:26): white outer
+                         outline + purple inner detail (Home
+                         door/chimney, Sync centre spark, Lighting
+                         bulb filament/rays, Shield check,
+                         Settings centre, About i); active row is
+                         the purple gradient with white icon and
+                         lavender accent. Set in Navigate. -->
+                    <ScrollViewer Grid.Row="1" x:Name="SidebarNavScroll" VerticalScrollBarVisibility="Hidden" VerticalScrollMode="Enabled" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
+                    <StackPanel Spacing="4" Margin="20,24,20,8">
+                        <Button x:Name="NavHome" AutomationProperties.Name="Home" Style="{StaticResource NavButtonStyle}" Tag="Home" Click="Nav_Click">
+                            <StackPanel Style="{StaticResource NavContentStackStyle}">
+                                <Border x:Name="NavTileHome" Style="{StaticResource NavIconTileStyle}">
+                                    <Viewbox Width="22" Height="22" HorizontalAlignment="Center" VerticalAlignment="Center"><Canvas Width="24" Height="24"><Path x:Name="NavIconHome" Data="{StaticResource IconHome}" Stroke="#FFFFFF" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Fill="Transparent"/><Path x:Name="NavIconHomeAccent" Data="{StaticResource IconHomeAccent}" Stroke="#FFFFFF" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Fill="Transparent"/></Canvas></Viewbox>
+                                </Border>
+                                <TextBlock x:Name="NavLabelHome" Text="Home" Style="{StaticResource NavLabelText}"/>
+                            </StackPanel>
+                            <Button.KeyboardAccelerators><KeyboardAccelerator Key="Number1" Modifiers="Control"/></Button.KeyboardAccelerators>
+                            </Button>
+                        <Button x:Name="NavStudio" AutomationProperties.Name="Lighting Studio" Style="{StaticResource NavButtonStyle}" Tag="LightingStudio" Click="Nav_Click">
+                            <StackPanel Style="{StaticResource NavContentStackStyle}">
+                                <Border x:Name="NavTileStudio" Style="{StaticResource NavIconTileStyle}">
+                                    <Viewbox Width="22" Height="22" HorizontalAlignment="Center" VerticalAlignment="Center"><Canvas Width="24" Height="24"><Path x:Name="NavIconStudio" Data="{StaticResource IconBulb}" Stroke="#FFFFFF" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Fill="Transparent"/><Path x:Name="NavIconStudioAccent" Data="{StaticResource IconBulbAccent}" Stroke="#FFFFFF" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Fill="Transparent"/></Canvas></Viewbox>
+                                </Border>
+                                <TextBlock x:Name="NavLabelStudio" Text="Lighting Studio" Style="{StaticResource NavLabelText}"/>
+                            </StackPanel>
+                            <Button.KeyboardAccelerators><KeyboardAccelerator Key="Number3" Modifiers="Control"/></Button.KeyboardAccelerators>
+                            </Button>
+                        <Button x:Name="NavCompat" AutomationProperties.Name="Compatibility" Style="{StaticResource NavButtonStyle}" Tag="Compatibility" Click="Nav_Click">
+                            <StackPanel Style="{StaticResource NavContentStackStyle}">
+                                <Border x:Name="NavTileCompat" Style="{StaticResource NavIconTileStyle}">
+                                    <Viewbox Width="22" Height="22" HorizontalAlignment="Center" VerticalAlignment="Center"><Canvas Width="24" Height="24"><Path x:Name="NavIconCompat" Data="{StaticResource IconShieldCheck}" Stroke="#FFFFFF" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Fill="Transparent"/><Path x:Name="NavIconCompatAccent" Data="{StaticResource IconShieldCheckAccent}" Stroke="#FFFFFF" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Fill="Transparent"/></Canvas></Viewbox>
+                                </Border>
+                                <TextBlock x:Name="NavLabelCompat" Text="Compatibility" Style="{StaticResource NavLabelText}"/>
+                            </StackPanel>
+                            <Button.KeyboardAccelerators><KeyboardAccelerator Key="Number4" Modifiers="Control"/></Button.KeyboardAccelerators>
+                            </Button>
+                        <Button x:Name="NavSettings" AutomationProperties.Name="Settings" Style="{StaticResource NavButtonStyle}" Tag="Settings" Click="Nav_Click">
+                            <StackPanel Style="{StaticResource NavContentStackStyle}">
+                                <Border x:Name="NavTileSettings" Style="{StaticResource NavIconTileStyle}">
+                                    <Viewbox Width="22" Height="22" HorizontalAlignment="Center" VerticalAlignment="Center"><Canvas Width="24" Height="24"><Path x:Name="NavIconSettings" Data="{StaticResource IconSettings}" Stroke="#FFFFFF" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Fill="Transparent"/><Path x:Name="NavIconSettingsAccent" Data="{StaticResource IconSettingsAccent}" Stroke="#FFFFFF" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Fill="Transparent"/></Canvas></Viewbox>
+                                </Border>
+                                <TextBlock x:Name="NavLabelSettings" Text="Settings" Style="{StaticResource NavLabelText}"/>
+                            </StackPanel>
+                            <Button.KeyboardAccelerators><KeyboardAccelerator Key="Number5" Modifiers="Control"/></Button.KeyboardAccelerators>
+                            </Button>
+                        <Button x:Name="NavAbout" AutomationProperties.Name="About" Style="{StaticResource NavButtonStyle}" Tag="About" Click="Nav_Click">
+                            <StackPanel Style="{StaticResource NavContentStackStyle}">
+                                <Border x:Name="NavTileAbout" Style="{StaticResource NavIconTileStyle}">
+                                    <Viewbox Width="22" Height="22" HorizontalAlignment="Center" VerticalAlignment="Center"><Canvas Width="24" Height="24"><Path x:Name="NavIconAbout" Data="{StaticResource IconInfo}" Stroke="#FFFFFF" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Fill="Transparent"/><Path x:Name="NavIconAboutAccent" Data="{StaticResource IconInfoAccent}" Stroke="#FFFFFF" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Fill="Transparent"/></Canvas></Viewbox>
+                                </Border>
+                                <TextBlock x:Name="NavLabelAbout" Text="About" Style="{StaticResource NavLabelText}"/>
+                            </StackPanel>
+                            <Button.KeyboardAccelerators><KeyboardAccelerator Key="Number6" Modifiers="Control"/></Button.KeyboardAccelerators>
+                            </Button>
+                    </StackPanel>
+                    </ScrollViewer>
+
+                    <Border Grid.Row="1" x:Name="SidebarNavFadeTop" Height="28"
+                            VerticalAlignment="Top" IsHitTestVisible="False" Opacity="0">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                <GradientStop Color="#F2111834" Offset="0.0"/>
+                                <GradientStop Color="#00111834" Offset="1.4"/>
+                            </LinearGradientBrush>
+                        </Border.Background>
+                    </Border>
+                    <Border Grid.Row="1" x:Name="SidebarNavFade" Height="28"
+                            VerticalAlignment="Bottom" IsHitTestVisible="False">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                <GradientStop Color="#000B1024" Offset="0.0"/>
+                                <GradientStop Color="#F20B1024" Offset="1.4"/>
+                            </LinearGradientBrush>
+                        </Border.Background>
+                    </Border>
+                    <!-- Divider: nav scroll clips above this line, About never
+     slides behind the preview (Dawood 2026-12-16). -->
+<Border Grid.Row="2" x:Name="SidebarDivider" Height="1" Margin="20,14,20,14"
+        Background="{StaticResource BorderBrush}" Opacity="1.4"/>
+<StackPanel Grid.Row="3" x:Name="SidebarBottom" Margin="20,0,20,20" Spacing="12">
+                        <!-- Sidebar preview: the only preview
+                             (Dawood, 2026-12-17). LED dots, real
+                             effect colour, no tube, no fan. -->
+                        <Border x:Name="SidebarPreviewBox" Height="96" CornerRadius="12"
+                                Background="{StaticResource CardBrush}"
+                                BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                Padding="0">
+                            <controls:SidebarPreviewControl x:Name="SidebarStrip"
+                                                      VerticalAlignment="Stretch"/>
+                        </Border>
+                        <StackPanel Orientation="Horizontal" Spacing="6" Margin="2,0,0,0">
+                            <TextBlock Text="PREVIEW OF" FontSize="12" FontWeight="Medium"
+                                       CharacterSpacing="140" Foreground="{StaticResource MutedBrush}"
+                                       VerticalAlignment="Center"/>
+                            <TextBlock x:Name="PreviewEffectText" Text="Rainbow Wave" FontSize="13"
+                                       FontWeight="SemiBold" CharacterSpacing="-25" VerticalAlignment="Center"
+                                       Foreground="{StaticResource PreviewNameGradient}"/>
+                        </StackPanel>
+                        <Border x:Name="SyncCard" Background="{StaticResource CardBrush}"
+                                BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                CornerRadius="12" Padding="12">
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="Sync status" FontSize="12" LineHeight="16"
+                                           Foreground="{StaticResource MutedBrush}"/>
+                                <TextBlock x:Name="SyncStatusText" Text="0 of 0 synced" FontSize="14" LineHeight="20"
+                                           FontWeight="Medium" Foreground="{StaticResource TextBrush}"/>
+                                <TextBlock x:Name="SidebarVersionText" Text="v2.6 · ASUS only" FontSize="12" LineHeight="16"
+                                           FontFamily="{StaticResource MonoFont}"
+                                           Foreground="{StaticResource MutedBrush}"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Main: max-width 1152 centred, padding 32, gap 24.
+                 Title row shares the same max-width as the cards. -->
+            <Grid Grid.Column="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- Narrow widths: sidebar collapses to this top pill
+                     nav: 24px logo above a horizontal scroll row
+                     of 40-high radius-12 pills, same tile system
+                     scaled (28 tile radius 8, icon 18 nominal,
+                     optical 17/18/19, label 14, gap 8),
+                     container px-16 pt-16 pb-12, sidebar/95,
+                     bottom border. -->
+                <Border Grid.Row="0" x:Name="TopNavBorder" Visibility="Collapsed"
+                        Margin="12,12,12,0" CornerRadius="16" BorderThickness="1"
+                        Padding="16,16,16,12">
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                            <GradientStop Color="#111834" Offset="0.0"/>
+                            <GradientStop Color="#0A0F21" Offset="1.4"/>
+                        </LinearGradientBrush>
+                    </Border.Background>
+                    <Border.BorderBrush>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                            <GradientStop Color="#384075" Offset="0.0"/>
+                            <GradientStop Color="#22274A" Offset="1.4"/>
+                        </LinearGradientBrush>
+                    </Border.BorderBrush>
+                    <StackPanel Spacing="12">
+                        <controls:LogoWordmark LogoFontSize="24" ShowTagline="True"/>
+                        <Border Height="1" Background="{StaticResource BorderBrush}" Opacity="1.4"/>
+                        <ScrollViewer HorizontalScrollMode="Enabled"
+                                      HorizontalScrollBarVisibility="Hidden"
+                                      VerticalScrollMode="Disabled"
+                                      VerticalScrollBarVisibility="Hidden">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button x:Name="TopNavHome" AutomationProperties.Name="Home" Style="{StaticResource PillNavButtonStyle}" Tag="Home" Click="Nav_Click">
+                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <Border x:Name="TopNavTileHome" Style="{StaticResource TopNavIconTileStyle}">
+                                        <Viewbox Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center"><Canvas Width="24" Height="24"><Path x:Name="TopNavIconHome" Data="{StaticResource IconHome}" Stroke="#FFFFFF" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Fill="Transparent"/><Path x:Name="TopNavIconHomeAccent" Data="{StaticResource IconHomeAccent}" Stroke="#FFFFFF" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Fill="Transparent"/></Canvas></Viewbox>
+                                    </Border>
+                                    <TextBlock x:Name="TopNavLabelHome" Text="Home" Style="{StaticResource PillNavLabelText}"/>
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="TopNavStudio" AutomationProperties.Name="Lighting Studio" Style="{StaticResource PillNavButtonStyle}" Tag="LightingStudio" Click="Nav_Click">
+                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <Border x:Name="TopNavTileStudio" Style="{StaticResource TopNavIconTileStyle}">
+                                        <Viewbox Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center"><Canvas Width="24" Height="24"><Path x:Name="TopNavIconStudio" Data="{StaticResource IconBulb}" Stroke="#FFFFFF" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Fill="Transparent"/><Path x:Name="TopNavIconStudioAccent" Data="{StaticResource IconBulbAccent}" Stroke="#FFFFFF" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Fill="Transparent"/></Canvas></Viewbox>
+                                    </Border>
+                                    <TextBlock x:Name="TopNavLabelStudio" Text="Lighting Studio" Style="{StaticResource PillNavLabelText}"/>
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="TopNavCompat" AutomationProperties.Name="Compatibility" Style="{StaticResource PillNavButtonStyle}" Tag="Compatibility" Click="Nav_Click">
+                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <Border x:Name="TopNavTileCompat" Style="{StaticResource TopNavIconTileStyle}">
+                                        <Viewbox Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center"><Canvas Width="24" Height="24"><Path x:Name="TopNavIconCompat" Data="{StaticResource IconShieldCheck}" Stroke="#FFFFFF" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Fill="Transparent"/><Path x:Name="TopNavIconCompatAccent" Data="{StaticResource IconShieldCheckAccent}" Stroke="#FFFFFF" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Fill="Transparent"/></Canvas></Viewbox>
+                                    </Border>
+                                    <TextBlock x:Name="TopNavLabelCompat" Text="Compatibility" Style="{StaticResource PillNavLabelText}"/>
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="TopNavSettings" AutomationProperties.Name="Settings" Style="{StaticResource PillNavButtonStyle}" Tag="Settings" Click="Nav_Click">
+                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <Border x:Name="TopNavTileSettings" Style="{StaticResource TopNavIconTileStyle}">
+                                        <Viewbox Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center"><Canvas Width="24" Height="24"><Path x:Name="TopNavIconSettings" Data="{StaticResource IconSettings}" Stroke="#FFFFFF" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Fill="Transparent"/><Path x:Name="TopNavIconSettingsAccent" Data="{StaticResource IconSettingsAccent}" Stroke="#FFFFFF" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Fill="Transparent"/></Canvas></Viewbox>
+                                    </Border>
+                                    <TextBlock x:Name="TopNavLabelSettings" Text="Settings" Style="{StaticResource PillNavLabelText}"/>
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="TopNavAbout" AutomationProperties.Name="About" Style="{StaticResource PillNavButtonStyle}" Tag="About" Click="Nav_Click">
+                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <Border x:Name="TopNavTileAbout" Style="{StaticResource TopNavIconTileStyle}">
+                                        <Viewbox Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center"><Canvas Width="24" Height="24"><Path x:Name="TopNavIconAbout" Data="{StaticResource IconInfo}" Stroke="#FFFFFF" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Fill="Transparent"/><Path x:Name="TopNavIconAboutAccent" Data="{StaticResource IconInfoAccent}" Stroke="#FFFFFF" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Fill="Transparent"/></Canvas></Viewbox>
+                                    </Border>
+                                    <TextBlock x:Name="TopNavLabelAbout" Text="About" Style="{StaticResource PillNavLabelText}"/>
+                                </StackPanel>
+                            </Button>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </StackPanel>
+                </Border>
+
+                <!-- Limit line: small-window nav clips above this
+                     divider, page content never goes inside/behind
+                     the unified lighting control header. -->
+                <Border Grid.Row="0" x:Name="TopNavDivider" Height="1"
+                        Margin="20,0,20,0" VerticalAlignment="Bottom"
+                        Background="{StaticResource BorderBrush}"
+                        Opacity="1.4" Visibility="Collapsed"/>
+
+                <Grid Grid.Row="1" x:Name="TitleGrid" MaxWidth="1152" HorizontalAlignment="Stretch"
+                      Padding="32,32,32,24">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="0" x:Name="TitleAccentBar" Width="4" CornerRadius="2"
+                            Background="{StaticResource PrimaryBrush}" Margin="0,0,16,0"
+                            VerticalAlignment="Stretch"/>
+                    <StackPanel Grid.Column="1" Spacing="4">
+                        <TextBlock x:Name="PageTitleText" Text="Dashboard"
+                                   Style="{StaticResource PageTitle}"/>
+                        <TextBlock x:Name="PageSubtitleText"
+                                   Text="Overview of every connected lighting device."
+                                   Style="{StaticResource PageSubtitle}"/>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Global banner above every page (Electron app-shell):
+                     card radius 12 padding 16, shield-alert icon 20
+                     primary, title 14 Medium, detail 13 muted, dismiss
+                     X 40x40 bordered radius 12 for notices only, Retry
+                     detection secondary h-40 radius 12 with refresh
+                     icon primary. Driven from App.State.Banner. -->
+                <Grid Grid.Row="2" x:Name="BannerGrid" MaxWidth="1152" HorizontalAlignment="Stretch"
+                      Padding="32,0,32,0">
+                    <Border x:Name="GlobalBanner" Style="{StaticResource GlowCardStyle}"
+                            Padding="16" Visibility="Collapsed" Margin="0,0,0,24">
+                        <Border.RenderTransform>
+                            <TranslateTransform x:Name="GlobalBannerTransform"/>
+                        </Border.RenderTransform>
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Viewbox Grid.Column="0" Width="20" Height="20" VerticalAlignment="Center"><Canvas Width="24" Height="24">
+                                <Path Data="{StaticResource IconShieldAlert}"
+                                      Stroke="#FFFFFF" StrokeThickness="2"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      StrokeLineJoin="Round" Fill="Transparent"/></Canvas>
+                            </Viewbox>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock x:Name="GlobalBannerTitle" FontSize="14" LineHeight="20" FontWeight="Medium"
+                                           Foreground="{StaticResource TextBrush}"/>
+                                <TextBlock x:Name="GlobalBannerDetail" FontSize="13" LineHeight="20"
+                                           Foreground="{StaticResource MutedBrush}"
+                                           TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <Button x:Name="GlobalBannerDismiss" Grid.Column="2"
+                                    Style="{StaticResource IconButtonStyle}"
+                                    Background="Transparent"
+                                    VerticalAlignment="Center" Click="GlobalBannerDismiss_Click"
+                                    AutomationProperties.Name="Dismiss message">
+                                <Viewbox Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center"><Canvas Width="24" Height="24">
+                                    <Path Data="{StaticResource IconX}"
+                                          Stroke="#FFFFFF" StrokeThickness="2"
+                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Fill="Transparent"/></Canvas>
+                                </Viewbox>
+                            </Button>
+                            <Button x:Name="GlobalBannerRetry" AutomationProperties.Name="Retry detection" Grid.Column="3"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    Height="40" CornerRadius="12" Background="Transparent"
+                                    VerticalAlignment="Center" Click="GlobalBannerRetry_Click">
+                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <Viewbox Width="16" Height="16" VerticalAlignment="Center"><Canvas Width="24" Height="24">
+                                        <Path Data="{StaticResource IconRefresh}"
+                                              Stroke="#FFFFFF" StrokeThickness="2"
+                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                              StrokeLineJoin="Round" Fill="Transparent"/></Canvas>
+                                    </Viewbox>
+                                    <TextBlock Text="Retry detection" FontSize="14" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                        </Grid>
+                    </Border>
+                </Grid>
+
+                <!-- NavigationCacheMode is a Page property, not Frame
+                     (XamlCompiler pass1 failed silently with it here);
+                     each Page sets NavigationCacheMode="Required". -->
+                <Frame Grid.Row="3" x:Name="MainFrame" Background="Transparent">
+                    <Frame.RenderTransform>
+                        <TranslateTransform x:Name="FrameTransform"/>
+                    </Frame.RenderTransform>
+                </Frame>
+            </Grid>
+        </Grid>
+        <Border x:Name="DragRegion" Height="36" VerticalAlignment="Top" Background="Transparent" Margin="0,0,92,0"/>
+        <!-- Only Minimize and Close (Dawood, 2026-12-17): the
+             window size is fixed, so there is no maximise
+             button at all. The system caption buttons are
+             removed in code-behind; these two are ours. -->
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+            <Button x:Name="CaptionMinimizeButton" Width="46" Height="36" Padding="0"
+                    Background="Transparent" BorderThickness="0" CornerRadius="0"
+                    AutomationProperties.Name="Minimize" ToolTipService.ToolTip="Minimize"
+                    Click="CaptionMinimize_Click">
+                <FontIcon Glyph="&#xE921;" FontSize="10" Foreground="#FFFFFF"/>
+            </Button>
+            <Button x:Name="CaptionCloseButton" Width="46" Height="36" Padding="0"
+                    Background="Transparent" BorderThickness="0" CornerRadius="0"
+                    AutomationProperties.Name="Close" ToolTipService.ToolTip="Close"
+                    Click="CaptionClose_Click">
+                <FontIcon Glyph="&#xE8BB;" FontSize="10" Foreground="#FFFFFF"/>
+            </Button>
+        </StackPanel>
+    </Grid>
+</Window>
+

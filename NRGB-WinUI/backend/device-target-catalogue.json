@@ -1,0 +1,4508 @@
+{
+  "schema": "nrgb-device-target-catalogue",
+  "schemaVersion": 1,
+  "note": "Roadmap target list from our own static analysis. Identity facts only (brand, name, category, VID/PID). No protocol data. No entry is a supported driver: DETECTED ONLY / PENDING CAPTURE / BLOCKED only. The only VERIFIED controller in N/RGB is the ASUS TUF GAMING B850M-E WIFI (0B05:19AF), verified on hardware, and it is not granted by this catalogue.",
+  "count": 500,
+  "targets": [
+    {
+      "brand": "A4Tech",
+      "name": "A4Tech Device",
+      "category": "mouse",
+      "vid": "09DA",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Airgoo",
+      "name": "Airgoo DRGB Controller",
+      "category": "lightingcontroller",
+      "vid": "2486",
+      "pid": null,
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Alienware",
+      "name": "Alienware 15 R3",
+      "category": "keyboard",
+      "vid": "187C",
+      "pid": "0530",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Alienware",
+      "name": "Alienware AW558",
+      "category": "mouse",
+      "vid": "04CA",
+      "pid": "00A5",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Alienware",
+      "name": "Alienware Device",
+      "category": "other",
+      "vid": "187C",
+      "pid": null,
+      "transportHint": "hybrid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Alienware",
+      "name": "Alienware Device",
+      "category": "other",
+      "vid": "0424",
+      "pid": null,
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Alienware",
+      "name": "Alienware Device",
+      "category": "other",
+      "vid": "187C",
+      "pid": null,
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "AMD",
+      "name": "AMD Wraith Prism",
+      "category": "aio",
+      "vid": "2516",
+      "pid": "0051",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Anne",
+      "name": "Anne Pro 2",
+      "category": "keyboard",
+      "vid": "04D9",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Anne",
+      "name": "Anne Pro 2",
+      "category": "keyboard",
+      "vid": "3311",
+      "pid": "A297",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Antec",
+      "name": "Antec Vortex View 360",
+      "category": "aio",
+      "vid": "2433",
+      "pid": "A100",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Aqua Computer",
+      "name": "Aqua Computer D5 Next",
+      "category": "lightingcontroller",
+      "vid": "0C70",
+      "pid": "F00E",
+      "transportHint": "rawusb",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Aqua Computer",
+      "name": "Aqua Computer Farbwerk 360",
+      "category": "lightingcontroller",
+      "vid": "0C70",
+      "pid": "F010",
+      "transportHint": "rawusb",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Aqua Computer",
+      "name": "Aqua Computer Farbwerk Nano",
+      "category": "lightingcontroller",
+      "vid": "0C70",
+      "pid": "F00F",
+      "transportHint": "rawusb",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Aqua Computer",
+      "name": "Aqua Computer High Flow Next",
+      "category": "lightingcontroller",
+      "vid": "0C70",
+      "pid": "F012",
+      "transportHint": "rawusb",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Arctic",
+      "name": "Arctic Fan Controller",
+      "category": "lightingcontroller",
+      "vid": "3904",
+      "pid": "F001",
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "AsRock",
+      "name": "ASRock GPU",
+      "category": "gpu",
+      "vid": null,
+      "pid": null,
+      "transportHint": "smbus",
+      "status": "BLOCKED"
+    },
+    {
+      "brand": "AsRock",
+      "name": "ASRock LCD",
+      "category": "lcd",
+      "vid": "26CE",
+      "pid": null,
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "AsRock",
+      "name": "ASRock LCD",
+      "category": "lcd",
+      "vid": "1D6B",
+      "pid": null,
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "AsRock",
+      "name": "Asrock Monitor Controller",
+      "category": "other",
+      "vid": "26CE",
+      "pid": "01C4",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "AsRock",
+      "name": "Asrock Motherboard",
+      "category": "motherboard",
+      "vid": "26CE",
+      "pid": "01A2",
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Asus",
+      "name": "Asus Ampere/Lovelace GPU",
+      "category": "gpu",
+      "vid": null,
+      "pid": null,
+      "transportHint": "smbus",
+      "status": "BLOCKED"
+    },
+    {
+      "brand": "Asus",
+      "name": "ASUS Aura ARGB Header Controller",
+      "category": "motherboard",
+      "vid": "0B05",
+      "pid": null,
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Asus",
+      "name": "ASUS Aura Motherboard Controller",
+      "category": "motherboard",
+      "vid": "0B05",
+      "pid": null,
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Asus",
+      "name": "ASUS Aura Motherboard Controller",
+      "category": "motherboard",
+      "vid": "0B05",
+      "pid": null,
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Asus",
+      "name": "Asus Aura Terminal",
+      "category": "lightingcontroller",
+      "vid": "0B05",
+      "pid": "1889",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Asus",
+      "name": "ASUS Device",
+      "category": "dongle",
+      "vid": "0B05",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Asus",
+      "name": "Asus Keyboard",
+      "category": "keyboard",
+      "vid": "0B05",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Asus",
+      "name": "ASUS Keyboard Protocol",
+      "category": "other",
+      "vid": null,
+      "pid": null,
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Asus",
+      "name": "ASUS Legacy GPU",
+      "category": "gpu",
+      "vid": null,
+      "pid": null,
+      "transportHint": "smbus",
+      "status": "BLOCKED"
+    },
+    {
+      "brand": "Asus",
+      "name": "ASUS Monitor",
+      "category": "other",
+      "vid": "0B05",
+      "pid": null,
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Asus",
+      "name": "ASUS Monitor",
+      "category": "other",
+      "vid": "0B05",
+      "pid": null,
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Asus",
+      "name": "Asus Mouse",
+      "category": "mouse",
+      "vid": "0B05",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Asus",
+      "name": "ASUS Mouse Protocol",
+      "category": "other",
+      "vid": null,
+      "pid": null,
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Asus",
+      "name": "ASUS Omni Device",
+      "category": "dongle",
+      "vid": "0B05",
+      "pid": "1ACE",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Asus",
+      "name": "ASUS ROG Aura Sync Logo Projector",
+      "category": "other",
+      "vid": "0B05",
+      "pid": "19B8",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Asus",
+      "name": "Asus ROG Balteus",
+      "category": "mousepad",
+      "vid": "0B05",
+      "pid": "1891",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Asus",
+      "name": "Asus ROG Balteus Qi",
+      "category": "mousepad",
+      "vid": "0B05",
+      "pid": "1890",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Asus",
+      "name": "ASUS ROG Claymore",
+      "category": "keyboard",
+      "vid": "0B05",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Asus",
+      "name": "ASUS ROG Claymore II",
+      "category": "keyboard",
+      "vid": "0B05",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Asus",
+      "name": "ASUS ROG Spotlight",
+      "category": "other",
+      "vid": "0B05",
+      "pid": "1881",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Asus",
+      "name": "ASUS ROG Strix LC",
+      "category": "aio",
+      "vid": "0B05",
+      "pid": null,
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Asus",
+      "name": "Asus ROG Throne",
+      "category": "mousepad",
+      "vid": "0B05",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Asus",
+      "name": "ASUS Ryujin Device",
+      "category": "aio",
+      "vid": "0B05",
+      "pid": null,
+      "transportHint": "hybrid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Asus",
+      "name": "ASUS Ryuo Device",
+      "category": "lcd",
+      "vid": "0B05",
+      "pid": null,
+      "transportHint": "hybrid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Asus",
+      "name": "Asus SMBus Motherboard Controller",
+      "category": "motherboard",
+      "vid": null,
+      "pid": null,
+      "transportHint": "smbus",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Asus",
+      "name": "Asus TUF K1",
+      "category": "keyboard",
+      "vid": "0B05",
+      "pid": "1945",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Asus",
+      "name": "Aura Compatible RAM",
+      "category": "ram",
+      "vid": null,
+      "pid": null,
+      "transportHint": "smbus",
+      "status": "BLOCKED"
+    },
+    {
+      "brand": "AttackShark",
+      "name": "Attack Shark X68 Pro HE",
+      "category": "keyboard",
+      "vid": "3151",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Aula",
+      "name": "Aula Device",
+      "category": "keyboard",
+      "vid": "2E3C",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "BYTech",
+      "name": "BYTech Device",
+      "category": "keyboard",
+      "vid": "372E",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Colorful",
+      "name": "Colorful Ampere GPU",
+      "category": "gpu",
+      "vid": null,
+      "pid": null,
+      "transportHint": "smbus",
+      "status": "BLOCKED"
+    },
+    {
+      "brand": "CoolerMaster",
+      "name": "ACER P09-600 RGB controller",
+      "category": "lightingcontroller",
+      "vid": "2516",
+      "pid": "010B",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "CoolerMaster",
+      "name": "Cooler Master A-RGB LED Small Controller",
+      "category": "lightingcontroller",
+      "vid": "2516",
+      "pid": "1000",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "CoolerMaster",
+      "name": "Cooler Master ARGB Controller",
+      "category": "lightingcontroller",
+      "vid": "2516",
+      "pid": "1011",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "CoolerMaster",
+      "name": "Cooler Master Gen2 LED Controller A1",
+      "category": "lightingcontroller",
+      "vid": "2516",
+      "pid": null,
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "CoolerMaster",
+      "name": "Cooler Master MM711 Gaming Mouse",
+      "category": "mouse",
+      "vid": "2516",
+      "pid": "0101",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "CoolerMaster",
+      "name": "Cooler Master MP750L Mouse Pad",
+      "category": "mousepad",
+      "vid": "2516",
+      "pid": "0107",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "CoolerMaster",
+      "name": "Cooler Master MP750m Mouse Pad",
+      "category": "mousepad",
+      "vid": "2516",
+      "pid": "0105",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "CoolerMaster",
+      "name": "Cooler Master MP750XL Mouse Pad",
+      "category": "mousepad",
+      "vid": "2516",
+      "pid": "0109",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "CoolerMaster",
+      "name": "Cooler Master MP860 Mouse Pad",
+      "category": "mousepad",
+      "vid": "2516",
+      "pid": "006D",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "CoolerMaster",
+      "name": "CoolerMaster Atmos II Pixel",
+      "category": "lcd",
+      "vid": "2516",
+      "pid": "021C",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "CoolerMaster",
+      "name": "CoolerMaster CK530 V2",
+      "category": "keyboard",
+      "vid": "2516",
+      "pid": "0147",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "CoolerMaster",
+      "name": "CoolerMaster CK550 V2",
+      "category": "keyboard",
+      "vid": "2516",
+      "pid": "0145",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "CoolerMaster",
+      "name": "CoolerMaster CK552 V2",
+      "category": "keyboard",
+      "vid": "2516",
+      "pid": "007F",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "CoolerMaster",
+      "name": "CoolerMaster CK720",
+      "category": "keyboard",
+      "vid": "2516",
+      "pid": "016B",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "CoolerMaster",
+      "name": "CoolerMaster CK721",
+      "category": "keyboard",
+      "vid": "2516",
+      "pid": "016D",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "CoolerMaster",
+      "name": "CoolerMaster MK730",
+      "category": "keyboard",
+      "vid": "2516",
+      "pid": "008F",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "CoolerMaster",
+      "name": "CoolerMaster MK750",
+      "category": "keyboard",
+      "vid": "2516",
+      "pid": "0067",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "CoolerMaster",
+      "name": "CoolerMaster MK850",
+      "category": "keyboard",
+      "vid": "2516",
+      "pid": "0069",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "CoolerMaster",
+      "name": "CoolerMaster SK620",
+      "category": "keyboard",
+      "vid": "2516",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "CoolerMaster",
+      "name": "CoolerMaster SK650",
+      "category": "keyboard",
+      "vid": "2516",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "CoolerMaster",
+      "name": "CoolerMaster SK652",
+      "category": "keyboard",
+      "vid": "2516",
+      "pid": "015D",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "CoolerMaster",
+      "name": "CoolerMaster SK653",
+      "category": "keyboard",
+      "vid": "2516",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "CoolerMaster",
+      "name": "Intel Arc 770",
+      "category": "gpu",
+      "vid": "2516",
+      "pid": "01B5",
+      "transportHint": null,
+      "status": "BLOCKED"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Corsair Bragi Device",
+      "category": "dongle",
+      "vid": "1B1C",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Corsair Bragi Headset",
+      "category": "dongle",
+      "vid": "1B1C",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Corsair Commander Core",
+      "category": "lightingcontroller",
+      "vid": "1B1C",
+      "pid": null,
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Corsair Commander Core XT",
+      "category": "lightingcontroller",
+      "vid": "1B1C",
+      "pid": "0C2A",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Corsair Commander Pro",
+      "category": "lightingcontroller",
+      "vid": "1B1C",
+      "pid": null,
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Corsair Dominator Ram",
+      "category": "ram",
+      "vid": null,
+      "pid": null,
+      "transportHint": "smbus",
+      "status": "BLOCKED"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Corsair Dominator Ram.test.bak",
+      "category": "other",
+      "vid": null,
+      "pid": null,
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Corsair Dominator Titanium Ram",
+      "category": "ram",
+      "vid": null,
+      "pid": null,
+      "transportHint": "smbus",
+      "status": "BLOCKED"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Corsair Elite Capellix LCD",
+      "category": "lcd",
+      "vid": "1B1C",
+      "pid": null,
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Corsair Headset Device",
+      "category": "headphones",
+      "vid": "1B1C",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Corsair HS80 RGB Wired Gaming Headset",
+      "category": "headphones",
+      "vid": "1B1C",
+      "pid": "0A88",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Corsair iCUE LINK Device",
+      "category": "lightingcontroller",
+      "vid": "1B1C",
+      "pid": null,
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Corsair Legacy Keyboard",
+      "category": "keyboard",
+      "vid": "1B1C",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Corsair Legacy Mouse Input Protocol",
+      "category": "other",
+      "vid": null,
+      "pid": null,
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Corsair Legacy Mouse Input Protocol.test",
+      "category": "other",
+      "vid": null,
+      "pid": null,
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Corsair Legacy Mouse.test",
+      "category": "other",
+      "vid": null,
+      "pid": null,
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Corsair Lighting Node Core",
+      "category": "lightingcontroller",
+      "vid": "1B1C",
+      "pid": "0C1A",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Corsair Lighting Node Pro",
+      "category": "lightingcontroller",
+      "vid": "1B1C",
+      "pid": "0C0B",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Corsair Link LCD",
+      "category": "lcd",
+      "vid": "1B1C",
+      "pid": "0C4E",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Corsair LS100 Light Strips",
+      "category": "lightingcontroller",
+      "vid": "1B1C",
+      "pid": "0C1E",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Corsair LT100 Lighting Tower Controller",
+      "category": "lightingcontroller",
+      "vid": "1B1C",
+      "pid": "0C23",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Corsair MM700 RGB",
+      "category": "mousepad",
+      "vid": "1B1C",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Corsair MM800 RGB Polaris",
+      "category": "mousepad",
+      "vid": "1B1C",
+      "pid": "1B3B",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Corsair Nautilus RS LCD",
+      "category": "lcd",
+      "vid": "1B1C",
+      "pid": null,
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Corsair Nexus",
+      "category": "lcd",
+      "vid": "1B1C",
+      "pid": "1B8E",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Corsair Platinum/Pro XT/Elite Cooler",
+      "category": "aio",
+      "vid": "1B1C",
+      "pid": null,
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Corsair Spec Omega Case",
+      "category": "lightingcontroller",
+      "vid": "1B1C",
+      "pid": "1D04",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Corsair ST100 HeadSet Stand",
+      "category": "other",
+      "vid": "1B1C",
+      "pid": "0A34",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Corsair Vanguard 96",
+      "category": "keyboard",
+      "vid": "1B1C",
+      "pid": "2B0D",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Corsair Vanguard 96 Input Protocol",
+      "category": "other",
+      "vid": null,
+      "pid": null,
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Corsair Vanguard 96 Input Protocol.test",
+      "category": "other",
+      "vid": null,
+      "pid": null,
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Corsair Vengeance Pro Ram",
+      "category": "ram",
+      "vid": null,
+      "pid": null,
+      "transportHint": "smbus",
+      "status": "BLOCKED"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Corsair Void Elite Headset",
+      "category": "headphones",
+      "vid": "1B1C",
+      "pid": "0A52",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Corsair Void Elite Headset",
+      "category": "headphones",
+      "vid": "1B1C",
+      "pid": "0A56",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Corsair Void Elite Wireless Headset",
+      "category": "headphones",
+      "vid": "1B1C",
+      "pid": "0A75",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Corsair Void Headset Device",
+      "category": "headphones",
+      "vid": "1B1C",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Corsair Void Pro Headset",
+      "category": "headphones",
+      "vid": "1B1C",
+      "pid": "0A14",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Corsair Void Pro Headset",
+      "category": "headphones",
+      "vid": "1B1C",
+      "pid": "0A17",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Corsair Void Pro Headset",
+      "category": "headphones",
+      "vid": "1B1C",
+      "pid": "0A19",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Corsair Void Pro Headset",
+      "category": "headphones",
+      "vid": "1B1C",
+      "pid": "0A1A",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Corsair Void Pro Headset",
+      "category": "headphones",
+      "vid": "1B1C",
+      "pid": "0A1D",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Corsair Void Pro Headset",
+      "category": "headphones",
+      "vid": "1B1C",
+      "pid": "1B23",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Corsair XC7 RGB ELITE LCD",
+      "category": "lcd",
+      "vid": "1B1C",
+      "pid": "0C42",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Corsair XD6 Elite LCD",
+      "category": "lcd",
+      "vid": "1B1C",
+      "pid": "0C43",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Corsair",
+      "name": "Legacy Corsair Mouse",
+      "category": "mouse",
+      "vid": "1B1C",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Creative Labs",
+      "name": "Sound BlasterX Katana",
+      "category": "speakers",
+      "vid": "041E",
+      "pid": "3247",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Crucial",
+      "name": "Crucial Ballistix Ram",
+      "category": "ram",
+      "vid": null,
+      "pid": null,
+      "transportHint": "smbus",
+      "status": "BLOCKED"
+    },
+    {
+      "brand": "Dareu",
+      "name": "Dareu Cool68",
+      "category": "keyboard",
+      "vid": "372E",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Dark Project",
+      "name": "DarkProject 87",
+      "category": "keyboard",
+      "vid": "342D",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Drevo",
+      "name": "DREVO BladeMaster TE 88K",
+      "category": "keyboard",
+      "vid": "1A2C",
+      "pid": "B58F",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "EVGA",
+      "name": "EVGA Ampere GPU",
+      "category": "gpu",
+      "vid": null,
+      "pid": null,
+      "transportHint": "smbus",
+      "status": "BLOCKED"
+    },
+    {
+      "brand": "EVGA",
+      "name": "EVGA Pascal GPU",
+      "category": "gpu",
+      "vid": null,
+      "pid": null,
+      "transportHint": "smbus",
+      "status": "BLOCKED"
+    },
+    {
+      "brand": "EVGA",
+      "name": "EVGA Turing GPU",
+      "category": "gpu",
+      "vid": null,
+      "pid": null,
+      "transportHint": "smbus",
+      "status": "BLOCKED"
+    },
+    {
+      "brand": "EVGA",
+      "name": "EVGA X15 Mouse",
+      "category": "mouse",
+      "vid": "3842",
+      "pid": "2415",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "EVGA",
+      "name": "EVGA X17 Mouse",
+      "category": "mouse",
+      "vid": "3842",
+      "pid": "240D",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "EVGA",
+      "name": "EVGA Z15 Keyboard",
+      "category": "keyboard",
+      "vid": "3842",
+      "pid": "2608",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "EVGA",
+      "name": "EVGA Z15 Keyboard",
+      "category": "keyboard",
+      "vid": "3842",
+      "pid": "260E",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "EVGA",
+      "name": "EVGA Z20 Keyboard",
+      "category": "keyboard",
+      "vid": "3842",
+      "pid": "260A",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "EVGA",
+      "name": "EVGA Z20 Keyboard",
+      "category": "keyboard",
+      "vid": "3842",
+      "pid": "2610",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "EVision",
+      "name": "EVision Device",
+      "category": "keyboard",
+      "vid": "320F",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Flydigi",
+      "name": "Flydigi Wireless Charger Dock 2 Pro",
+      "category": "other",
+      "vid": "37D7",
+      "pid": "6001",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Fnatic",
+      "name": "Fnatic MiniSTREAK",
+      "category": "keyboard",
+      "vid": "2F0E",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Fnatic",
+      "name": "Fnatic STREAK",
+      "category": "keyboard",
+      "vid": "2F0E",
+      "pid": "0101",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Fnatic",
+      "name": "Fnatic STREAK65",
+      "category": "keyboard",
+      "vid": "2F0E",
+      "pid": "0105",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "GigaByte",
+      "name": "Gigabyte Aorus ATC800",
+      "category": "aio",
+      "vid": "1044",
+      "pid": "7A42",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "GigaByte",
+      "name": "Gigabyte Aorus Liquid Cooler 360",
+      "category": "aio",
+      "vid": "1044",
+      "pid": "7A46",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "GigaByte",
+      "name": "Gigabyte Aorus Waterforce X I",
+      "category": "aio",
+      "vid": "1044",
+      "pid": "7A4D",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "GigaByte",
+      "name": "Gigabyte Aorus Waterforce X II",
+      "category": "aio",
+      "vid": "0414",
+      "pid": "7A5E",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "GigaByte",
+      "name": "Gigabyte Gen 4 GPU",
+      "category": "gpu",
+      "vid": null,
+      "pid": null,
+      "transportHint": "smbus",
+      "status": "BLOCKED"
+    },
+    {
+      "brand": "GigaByte",
+      "name": "Gigabyte Master GPU",
+      "category": "gpu",
+      "vid": null,
+      "pid": null,
+      "transportHint": "smbus",
+      "status": "BLOCKED"
+    },
+    {
+      "brand": "GigaByte",
+      "name": "GIGABYTE Motherboard LED Controller",
+      "category": "motherboard",
+      "vid": "048D",
+      "pid": null,
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "GigaByte",
+      "name": "GIGABYTE Motherboard LED Controller",
+      "category": "motherboard",
+      "vid": "048D",
+      "pid": "5711",
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "GigaByte",
+      "name": "Gigabyte Vision GPU",
+      "category": "gpu",
+      "vid": null,
+      "pid": null,
+      "transportHint": "smbus",
+      "status": "BLOCKED"
+    },
+    {
+      "brand": "GigaByte",
+      "name": "Gigabyte XTREME GPU",
+      "category": "gpu",
+      "vid": null,
+      "pid": null,
+      "transportHint": "smbus",
+      "status": "BLOCKED"
+    },
+    {
+      "brand": "Glorious",
+      "name": "Glorious Model D Wireless",
+      "category": "mouse",
+      "vid": "258A",
+      "pid": "2023",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Glorious",
+      "name": "Glorious Model D Wireless",
+      "category": "mouse",
+      "vid": "258A",
+      "pid": "2025",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Glorious",
+      "name": "Glorious Model D Wireless - Wired",
+      "category": "mouse",
+      "vid": "258A",
+      "pid": "2012",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Glorious",
+      "name": "Glorious Model D Wireless - Wired",
+      "category": "mouse",
+      "vid": "258A",
+      "pid": "2014",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Glorious",
+      "name": "Glorious Model O Wireless",
+      "category": "mouse",
+      "vid": "258A",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Glorious",
+      "name": "Glorious Model O Wireless - Wired",
+      "category": "mouse",
+      "vid": "258A",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "HyperX",
+      "name": "HyperX Alloy Elite RGB",
+      "category": "keyboard",
+      "vid": "0951",
+      "pid": "16BE",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "HyperX",
+      "name": "HyperX Alloy FPS RGB",
+      "category": "keyboard",
+      "vid": "0951",
+      "pid": "16DC",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "HyperX",
+      "name": "HyperX Alloy Origins",
+      "category": "keyboard",
+      "vid": "03F0",
+      "pid": "0591",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "HyperX",
+      "name": "HyperX Alloy Origins",
+      "category": "keyboard",
+      "vid": "0951",
+      "pid": "16E5",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "HyperX",
+      "name": "HyperX Alloy Origins 60",
+      "category": "keyboard",
+      "vid": "03F0",
+      "pid": "0C8E",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "HyperX",
+      "name": "HyperX Alloy Origins 60",
+      "category": "keyboard",
+      "vid": "0951",
+      "pid": "1734",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "HyperX",
+      "name": "HyperX Alloy Origins 65",
+      "category": "keyboard",
+      "vid": "03F0",
+      "pid": "038F",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "HyperX",
+      "name": "HyperX Alloy Origins Core",
+      "category": "keyboard",
+      "vid": "03F0",
+      "pid": "098F",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "HyperX",
+      "name": "HyperX Alloy Origins Core",
+      "category": "keyboard",
+      "vid": "0951",
+      "pid": "16E6",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "HyperX",
+      "name": "HyperX Cloud Flight",
+      "category": "headphones",
+      "vid": "0951",
+      "pid": null,
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "HyperX",
+      "name": "HyperX Device",
+      "category": "mouse",
+      "vid": "0951",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "HyperX",
+      "name": "HyperX Duocast",
+      "category": "microphone",
+      "vid": "03F0",
+      "pid": "098C",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "HyperX",
+      "name": "HyperX Elite 2 RGB",
+      "category": "keyboard",
+      "vid": "03F0",
+      "pid": "058F",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "HyperX",
+      "name": "HyperX Elite 2 RGB",
+      "category": "keyboard",
+      "vid": "0951",
+      "pid": "1711",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "HyperX",
+      "name": "HyperX Fury Ultra",
+      "category": "mousepad",
+      "vid": "0951",
+      "pid": "1705",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "HyperX",
+      "name": "HyperX Pulsefire 2",
+      "category": "mouse",
+      "vid": "03F0",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "HyperX",
+      "name": "HyperX PulseFire Core",
+      "category": "mouse",
+      "vid": "03F0",
+      "pid": "0D8F",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "HyperX",
+      "name": "HyperX PulseFire Core",
+      "category": "mouse",
+      "vid": "0951",
+      "pid": "16DE",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "HyperX",
+      "name": "HyperX PulseFire Dart Wired Mode",
+      "category": "mouse",
+      "vid": "0951",
+      "pid": "16E2",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "HyperX",
+      "name": "HyperX PulseFire Dart Wireless Mode",
+      "category": "mouse",
+      "vid": "03F0",
+      "pid": "068E",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "HyperX",
+      "name": "HyperX PulseFire Dart Wireless Mode",
+      "category": "mouse",
+      "vid": "0951",
+      "pid": "16E1",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "HyperX",
+      "name": "HyperX PulseFire FPS Pro",
+      "category": "mouse",
+      "vid": "0951",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "HyperX",
+      "name": "HyperX Pulsefire Haste",
+      "category": "mouse",
+      "vid": "03F0",
+      "pid": "0F8F",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "HyperX",
+      "name": "HyperX Pulsefire Haste",
+      "category": "mouse",
+      "vid": "0951",
+      "pid": "1727",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "HyperX",
+      "name": "HyperX Pulsefire Haste Wireless",
+      "category": "mouse",
+      "vid": "03F0",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "HyperX",
+      "name": "HyperX PulseFire Mat",
+      "category": "mousepad",
+      "vid": "03F0",
+      "pid": "0F8D",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "HyperX",
+      "name": "HyperX PulseFire Mat",
+      "category": "mousepad",
+      "vid": "0951",
+      "pid": "1741",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "HyperX",
+      "name": "HyperX PulseFire Raid",
+      "category": "mouse",
+      "vid": "0951",
+      "pid": "16E4",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "HyperX",
+      "name": "HyperX PulseFire Surge",
+      "category": "mouse",
+      "vid": "03F0",
+      "pid": "0490",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "HyperX",
+      "name": "HyperX PulseFire Surge",
+      "category": "mouse",
+      "vid": "0951",
+      "pid": "16D3",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "HyperX",
+      "name": "HyperX Quadcast 2 S",
+      "category": "microphone",
+      "vid": "03F0",
+      "pid": "02B5",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "HyperX",
+      "name": "HyperX Quadcast S",
+      "category": "microphone",
+      "vid": "0951",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "HyperX",
+      "name": "HyperX Quadcast S",
+      "category": "microphone",
+      "vid": "03F0",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Hyte",
+      "name": "HYTE CNVS",
+      "category": "mousepad",
+      "vid": "3402",
+      "pid": null,
+      "transportHint": "serial",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Hyte",
+      "name": "Hyte Keeb TKL",
+      "category": "keyboard",
+      "vid": "3402",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "ID-Cooling",
+      "name": "ID-Cooling FX-LCD",
+      "category": "lcd",
+      "vid": "2000",
+      "pid": "3000",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "KBM Gaming",
+      "name": "KBM! Gaming Device",
+      "category": "keyboard",
+      "vid": "4A4C",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Kingston",
+      "name": "Kingston Hyper Fury Ram",
+      "category": "ram",
+      "vid": null,
+      "pid": null,
+      "transportHint": "smbus",
+      "status": "BLOCKED"
+    },
+    {
+      "brand": "Klipsch",
+      "name": "ProMedia Lumina",
+      "category": "speakers",
+      "vid": "18B5",
+      "pid": "0070",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "LANQ",
+      "name": "PCDOCK Light strip",
+      "category": "lightingcontroller",
+      "vid": "1C01",
+      "pid": "1001",
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "LANQ",
+      "name": "PCDOCK Monitor Stand",
+      "category": "other",
+      "vid": "1C01",
+      "pid": "1002",
+      "transportHint": "serial",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Lenovo",
+      "name": "Lenovo Legion 5 Pro Keyboard",
+      "category": "keyboard",
+      "vid": "048D",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Lenovo",
+      "name": "Lenovo Legion 7",
+      "category": "keyboard",
+      "vid": "048D",
+      "pid": "C968",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Lenovo",
+      "name": "Lenovo Legion GPU",
+      "category": "gpu",
+      "vid": null,
+      "pid": null,
+      "transportHint": "smbus",
+      "status": "BLOCKED"
+    },
+    {
+      "brand": "LG",
+      "name": "LG UltraGear 27GN950",
+      "category": "other",
+      "vid": "043E",
+      "pid": "9A8A",
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "LG",
+      "name": "LG UltraGear 38GL950G",
+      "category": "other",
+      "vid": "043E",
+      "pid": "9A57",
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Lian Li",
+      "name": "Lian Li Galahad II LCD",
+      "category": "other",
+      "vid": "0416",
+      "pid": "7395",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Lian Li",
+      "name": "Lian Li Galahad II Trinity",
+      "category": "aio",
+      "vid": "0416",
+      "pid": "7373",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Lian Li",
+      "name": "Lian Li HydroShift II OLED Curve",
+      "category": "lcd",
+      "vid": "1CBE",
+      "pid": "A068",
+      "transportHint": "rawusb",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Lian Li",
+      "name": "Lian Li HydroShift II OLED Curve LED",
+      "category": "aio",
+      "vid": "0416",
+      "pid": "8051",
+      "transportHint": "rawusb",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Lian Li",
+      "name": "Lian Li HydroShift II Screen Mode",
+      "category": "other",
+      "vid": "1A86",
+      "pid": "AD23",
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Lian Li",
+      "name": "Lian Li Uni Fan Controller",
+      "category": "lightingcontroller",
+      "vid": "0CF2",
+      "pid": "7750",
+      "transportHint": "rawusb",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Lian Li",
+      "name": "Lian Li Uni Fan Controller AL 1.1",
+      "category": "lightingcontroller",
+      "vid": "0CF2",
+      "pid": "A101",
+      "transportHint": "hybrid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Lian Li",
+      "name": "Lian Li Uni Fan Controller AL V2",
+      "category": "lightingcontroller",
+      "vid": "0CF2",
+      "pid": "A104",
+      "transportHint": "hybrid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Lian Li",
+      "name": "Lian Li Uni Fan Controller SL 1.2",
+      "category": "lightingcontroller",
+      "vid": "0CF2",
+      "pid": null,
+      "transportHint": "rawusb",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Lian Li",
+      "name": "Lian Li Uni Fan Controller SL Infinity",
+      "category": "lightingcontroller",
+      "vid": "0CF2",
+      "pid": "A102",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Lian Li",
+      "name": "Lian Li Uni Fan Controller SL V2",
+      "category": "lightingcontroller",
+      "vid": "0CF2",
+      "pid": null,
+      "transportHint": "hybrid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Lian Li",
+      "name": "Lian Li Uni Fan TL LCD",
+      "category": "lcd",
+      "vid": "04FC",
+      "pid": "7393",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Lian Li",
+      "name": "Lian Li Universal Screen 8.8",
+      "category": "lcd",
+      "vid": "1CBE",
+      "pid": "A088",
+      "transportHint": "rawusb",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Lian Li",
+      "name": "Lian Li Universal Screen 8.8 LED",
+      "category": "lcd",
+      "vid": "0416",
+      "pid": "8050",
+      "transportHint": "rawusb",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Lian Li",
+      "name": "LianLi L-Connect 3 Strimer Controller",
+      "category": "lightingcontroller",
+      "vid": "0CF2",
+      "pid": "A200",
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Logitech",
+      "name": "Logitech Device",
+      "category": "dongle",
+      "vid": "046D",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Logitech",
+      "name": "Logitech G13",
+      "category": "keyboard",
+      "vid": "046D",
+      "pid": "C21C",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Logitech",
+      "name": "Logitech G19",
+      "category": "keyboard",
+      "vid": "046D",
+      "pid": "C229",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Logitech",
+      "name": "Logitech G213",
+      "category": "keyboard",
+      "vid": "046D",
+      "pid": "C336",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Logitech",
+      "name": "Logitech G402 Hyperion",
+      "category": "mouse",
+      "vid": "046D",
+      "pid": "C07E",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Logitech",
+      "name": "Logitech G410 Atlas Spectrum",
+      "category": "keyboard",
+      "vid": "046D",
+      "pid": "C330",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Logitech",
+      "name": "Logitech G413",
+      "category": "keyboard",
+      "vid": "046D",
+      "pid": "C33A",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Logitech",
+      "name": "Logitech G512 SE",
+      "category": "keyboard",
+      "vid": "046D",
+      "pid": "C342",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Logitech",
+      "name": "Logitech G513",
+      "category": "keyboard",
+      "vid": "046D",
+      "pid": "C33C",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Logitech",
+      "name": "Logitech G560 Gaming Speakers",
+      "category": "speakers",
+      "vid": "046D",
+      "pid": "0A78",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Logitech",
+      "name": "Logitech G600 Mouse",
+      "category": "mouse",
+      "vid": "046D",
+      "pid": "C24A",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Logitech",
+      "name": "Logitech G810",
+      "category": "keyboard",
+      "vid": "046D",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Logitech",
+      "name": "Logitech G815 Lightsync",
+      "category": "keyboard",
+      "vid": "046D",
+      "pid": "C33F",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Logitech",
+      "name": "Logitech G910",
+      "category": "keyboard",
+      "vid": "046D",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Logitech",
+      "name": "Logitech Headset Device",
+      "category": "headphones",
+      "vid": "046D",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Logitech",
+      "name": "Logitech Pro TKL",
+      "category": "keyboard",
+      "vid": "046D",
+      "pid": "C339",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Logitech",
+      "name": "Logitech Wireless Dongle.test",
+      "category": "other",
+      "vid": null,
+      "pid": null,
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Logitech",
+      "name": "Logitech X56 H.O.T.A.S. Stick",
+      "category": "other",
+      "vid": "0738",
+      "pid": "2221",
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Logitech",
+      "name": "Logitech X56 H.O.T.A.S. Throttle",
+      "category": "other",
+      "vid": "0738",
+      "pid": "A221",
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Madlions",
+      "name": "Madlions MAD 68HE",
+      "category": "keyboard",
+      "vid": "373B",
+      "pid": null,
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Mountain",
+      "name": "Mountain Everest 60 Keyboard",
+      "category": "keyboard",
+      "vid": "3282",
+      "pid": "0005",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Mountain",
+      "name": "Mountain Everest Max Keyboard",
+      "category": "keyboard",
+      "vid": "3282",
+      "pid": "0001",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Mountain",
+      "name": "Mountain Macropad",
+      "category": "keyboard",
+      "vid": "3282",
+      "pid": "0008",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Mountain",
+      "name": "Mountain Makalu 67",
+      "category": "keyboard",
+      "vid": "3282",
+      "pid": "0003",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Msi",
+      "name": "MSI B450 GAMING PRO CARBON AC (162 Byte)",
+      "category": "motherboard",
+      "vid": "1462",
+      "pid": "7B85",
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Msi",
+      "name": "MSI Blackwell GPU",
+      "category": "gpu",
+      "vid": null,
+      "pid": null,
+      "transportHint": "smbus",
+      "status": "BLOCKED"
+    },
+    {
+      "brand": "Msi",
+      "name": "MSI GPU",
+      "category": "gpu",
+      "vid": null,
+      "pid": null,
+      "transportHint": "smbus",
+      "status": "BLOCKED"
+    },
+    {
+      "brand": "Msi",
+      "name": "MSI GS63 Keyboard",
+      "category": "keyboard",
+      "vid": "1770",
+      "pid": "FF00",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Msi",
+      "name": "MSI Keyboard Device",
+      "category": "keyboard",
+      "vid": "0DB0",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Msi",
+      "name": "MSI Lovelace GPU",
+      "category": "gpu",
+      "vid": null,
+      "pid": null,
+      "transportHint": "smbus",
+      "status": "BLOCKED"
+    },
+    {
+      "brand": "Msi",
+      "name": "MSI Monitor Controller",
+      "category": "other",
+      "vid": "1038",
+      "pid": "1128",
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Msi",
+      "name": "MSI Monitor Controller",
+      "category": "other",
+      "vid": "1462",
+      "pid": "3FA4",
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Msi",
+      "name": "MSI Mystic Light Controller",
+      "category": "motherboard",
+      "vid": "1462",
+      "pid": null,
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Msi",
+      "name": "MSI Mystic Light Controller",
+      "category": "motherboard",
+      "vid": "0DB0",
+      "pid": null,
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Msi",
+      "name": "MSI Mystic Light Controller (162 Byte)",
+      "category": "motherboard",
+      "vid": "1462",
+      "pid": "1720",
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Msi",
+      "name": "MSI Mystic Light Controller (162 Byte)",
+      "category": "motherboard",
+      "vid": "1462",
+      "pid": "7B17",
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Msi",
+      "name": "MSI Mystic Light Controller (162 Byte)",
+      "category": "motherboard",
+      "vid": "1462",
+      "pid": "7B18",
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Msi",
+      "name": "MSI Mystic Light Controller (162 Byte)",
+      "category": "motherboard",
+      "vid": "1462",
+      "pid": "B926",
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Nollie",
+      "name": "Nollie 8 v2",
+      "category": "lightingcontroller",
+      "vid": "16D2",
+      "pid": "1F01",
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Nollie",
+      "name": "Nollie1",
+      "category": "lightingcontroller",
+      "vid": "16D2",
+      "pid": "1F11",
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Nollie",
+      "name": "Nollie1 CDC Nos2.1",
+      "category": "lightingcontroller",
+      "vid": "16D5",
+      "pid": "2A01",
+      "transportHint": "serial",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Nollie",
+      "name": "Nollie16v3",
+      "category": "lightingcontroller",
+      "vid": "16D5",
+      "pid": null,
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Nollie",
+      "name": "Nollie16v3",
+      "category": "lightingcontroller",
+      "vid": "3061",
+      "pid": "4716",
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Nollie",
+      "name": "Nollie32",
+      "category": "lightingcontroller",
+      "vid": "16D5",
+      "pid": null,
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Nollie",
+      "name": "Nollie32",
+      "category": "lightingcontroller",
+      "vid": "3061",
+      "pid": "4714",
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Nollie",
+      "name": "Nollie8 CDC Nos2.1",
+      "category": "lightingcontroller",
+      "vid": "16D5",
+      "pid": "2A08",
+      "transportHint": "serial",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Nuvoton",
+      "name": "Nuvoton Device",
+      "category": "keyboard",
+      "vid": "0416",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Nuvoton",
+      "name": "Nuvoton Device",
+      "category": "keyboard",
+      "vid": "0416",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Nzxt",
+      "name": "NZXT Keyboard",
+      "category": "keyboard",
+      "vid": "1E71",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Nzxt",
+      "name": "NZXT Kraken",
+      "category": "aio",
+      "vid": "1E71",
+      "pid": null,
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Nzxt",
+      "name": "NZXT Kraken Elite v2",
+      "category": "aio",
+      "vid": "1E71",
+      "pid": null,
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Nzxt",
+      "name": "NZXT Kraken X2/M2",
+      "category": "aio",
+      "vid": "1E71",
+      "pid": null,
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Nzxt",
+      "name": "NZXT Kraken X3",
+      "category": "aio",
+      "vid": "1E71",
+      "pid": null,
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Nzxt",
+      "name": "NZXT Kraken Z3",
+      "category": "aio",
+      "vid": "1E71",
+      "pid": "3008",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Nzxt",
+      "name": "NZXT Lift",
+      "category": "mouse",
+      "vid": "1E71",
+      "pid": "2100",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Nzxt",
+      "name": "NZXT Motherboard",
+      "category": "motherboard",
+      "vid": "1E71",
+      "pid": null,
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Nzxt",
+      "name": "NZXT Smart Device V1",
+      "category": "lightingcontroller",
+      "vid": "1E71",
+      "pid": "1714",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Nzxt",
+      "name": "NZXT Smart Device V2",
+      "category": "lightingcontroller",
+      "vid": "1E71",
+      "pid": null,
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Nzxt",
+      "name": "Vertagear RGB LED Upgrade Kits",
+      "category": "lightingcontroller",
+      "vid": "1E71",
+      "pid": "2004",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "OEM",
+      "name": "OEM Device",
+      "category": "keyboard",
+      "vid": "3554",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "OEM",
+      "name": "Serial Devices",
+      "category": "other",
+      "vid": "1A86",
+      "pid": "7523",
+      "transportHint": "serial",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Patriot",
+      "name": "Patriot Viper RAM",
+      "category": "ram",
+      "vid": null,
+      "pid": null,
+      "transportHint": "smbus",
+      "status": "BLOCKED"
+    },
+    {
+      "brand": "Patriot",
+      "name": "Patriot Viper Steel RGB RAM",
+      "category": "ram",
+      "vid": null,
+      "pid": null,
+      "transportHint": "smbus",
+      "status": "BLOCKED"
+    },
+    {
+      "brand": "Patriot",
+      "name": "Patriot Viper V380 Headset",
+      "category": "headphones",
+      "vid": "260D",
+      "pid": "2002",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "PNY",
+      "name": "PNY Ampere GPU",
+      "category": "gpu",
+      "vid": null,
+      "pid": null,
+      "transportHint": "smbus",
+      "status": "BLOCKED"
+    },
+    {
+      "brand": "PNY",
+      "name": "PNY Blackwell GPU",
+      "category": "gpu",
+      "vid": null,
+      "pid": null,
+      "transportHint": "smbus",
+      "status": "BLOCKED"
+    },
+    {
+      "brand": "PNY",
+      "name": "PNY GPU",
+      "category": "gpu",
+      "vid": null,
+      "pid": null,
+      "transportHint": "smbus",
+      "status": "BLOCKED"
+    },
+    {
+      "brand": "PNY",
+      "name": "PNY XLR8 GPU",
+      "category": "gpu",
+      "vid": null,
+      "pid": null,
+      "transportHint": "smbus",
+      "status": "BLOCKED"
+    },
+    {
+      "brand": "PrismRGB",
+      "name": "Prism 8",
+      "category": "lightingcontroller",
+      "vid": "16D5",
+      "pid": "1F01",
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "PrismRGB",
+      "name": "Prism Mini",
+      "category": "lightingcontroller",
+      "vid": "16D0",
+      "pid": "1407",
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "PrismRGB",
+      "name": "Prism S",
+      "category": "lightingcontroller",
+      "vid": "16D0",
+      "pid": "1294",
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Rama",
+      "name": "Rama Works M65-B",
+      "category": "keyboard",
+      "vid": "5241",
+      "pid": "065B",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Addressable RGB Controller",
+      "category": "lightingcontroller",
+      "vid": "1532",
+      "pid": "0F1F",
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Barracuda X Chroma",
+      "category": "headphones",
+      "vid": "1532",
+      "pid": "0574",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Base Station Chroma",
+      "category": "other",
+      "vid": "1532",
+      "pid": "0F08",
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Base Station V2",
+      "category": "other",
+      "vid": "1532",
+      "pid": "0F20",
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Blackwidow 2019",
+      "category": "keyboard",
+      "vid": "1532",
+      "pid": "0241",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Blackwidow Chroma Overwatch",
+      "category": "keyboard",
+      "vid": "1532",
+      "pid": "0211",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Blackwidow T Chroma",
+      "category": "keyboard",
+      "vid": "1532",
+      "pid": "0209",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Blackwidow Ultimate 2013/2014",
+      "category": "keyboard",
+      "vid": "1532",
+      "pid": "011A",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Blackwidow V3 Pro",
+      "category": "keyboard",
+      "vid": "1532",
+      "pid": "025A",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Blackwidow V3 Pro Wireless Mode",
+      "category": "keyboard",
+      "vid": "1532",
+      "pid": "025C",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Blackwidow X Chroma",
+      "category": "keyboard",
+      "vid": "1532",
+      "pid": "0216",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Charging Pad",
+      "category": "mousepad",
+      "vid": "1532",
+      "pid": "0F26",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Chroma HDK",
+      "category": "lightingcontroller",
+      "vid": "1532",
+      "pid": "0F09",
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Chroma Light Strip Set",
+      "category": "lightingcontroller",
+      "vid": "1532",
+      "pid": "0F2C",
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Chroma Lighting Kit",
+      "category": "lightingcontroller",
+      "vid": "1532",
+      "pid": "0F0E",
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Cynosa Chroma Pro",
+      "category": "keyboard",
+      "vid": "1532",
+      "pid": "022C",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Cynosa Lite",
+      "category": "keyboard",
+      "vid": "1532",
+      "pid": "023F",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Deathadder Essential",
+      "category": "mouse",
+      "vid": "1532",
+      "pid": null,
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Deathadder Essential",
+      "category": "mouse",
+      "vid": "1532",
+      "pid": "006E",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Deathstalker V2 Pro TKL Wired",
+      "category": "keyboard",
+      "vid": "1532",
+      "pid": "0298",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Deathstalker V2 Pro TKL Wireless",
+      "category": "keyboard",
+      "vid": "1532",
+      "pid": "0296",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Device",
+      "category": "other",
+      "vid": "1532",
+      "pid": null,
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Diamondback Chroma",
+      "category": "mouse",
+      "vid": "1532",
+      "pid": "004C",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Goliathus Chroma",
+      "category": "mousepad",
+      "vid": "1532",
+      "pid": "0C01",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Goliathus Chroma 3XL",
+      "category": "mousepad",
+      "vid": "1532",
+      "pid": "0C06",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Goliathus Extended Chroma",
+      "category": "mousepad",
+      "vid": "1532",
+      "pid": "0C02",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Hanbo AIO",
+      "category": "aio",
+      "vid": "1532",
+      "pid": "0F35",
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Headset Device",
+      "category": "headphones",
+      "vid": "1532",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Headset Device",
+      "category": "headphones",
+      "vid": "1532",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Headset Device",
+      "category": "headphones",
+      "vid": "1532",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Keyboard",
+      "category": "keyboard",
+      "vid": "1532",
+      "pid": null,
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Kraken 7.1 V2",
+      "category": "headphones",
+      "vid": "1532",
+      "pid": null,
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Kraken Kitty Edition",
+      "category": "headphones",
+      "vid": "1532",
+      "pid": "0F19",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Kraken V4 Pro",
+      "category": "headphones",
+      "vid": "1532",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Laptop Cooling Pad",
+      "category": "other",
+      "vid": "1532",
+      "pid": "0F43",
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Laptop Stand Chroma",
+      "category": "other",
+      "vid": "1532",
+      "pid": "0F0D",
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Laptop Stand Chroma V2",
+      "category": "other",
+      "vid": "1532",
+      "pid": "0F2B",
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Lian Li Case",
+      "category": "case",
+      "vid": "1532",
+      "pid": "0F13",
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Mamba TE",
+      "category": "mouse",
+      "vid": "1532",
+      "pid": null,
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Modern Mouse.test",
+      "category": "other",
+      "vid": null,
+      "pid": null,
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Mouse",
+      "category": "mouse",
+      "vid": "1532",
+      "pid": null,
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Mouse",
+      "category": "mouse",
+      "vid": "1532",
+      "pid": null,
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Mouse Bungee V3",
+      "category": "other",
+      "vid": "1532",
+      "pid": "0F1D",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Mouse Dock",
+      "category": "other",
+      "vid": "1532",
+      "pid": "007E",
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Mouse Dock Pro",
+      "category": "other",
+      "vid": "1532",
+      "pid": "00A4",
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Mousepad",
+      "category": "mousepad",
+      "vid": "1532",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Naga Hex V2",
+      "category": "mouse",
+      "vid": "1532",
+      "pid": "0050",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Nommo",
+      "category": "speakers",
+      "vid": "1532",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Orbweaver Chroma",
+      "category": "keyboard",
+      "vid": "1532",
+      "pid": "0207",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Ornata Chroma",
+      "category": "keyboard",
+      "vid": "1532",
+      "pid": "021E",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Ornata V3 X",
+      "category": "keyboard",
+      "vid": "1532",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer PWM Controller",
+      "category": "lightingcontroller",
+      "vid": "1532",
+      "pid": "0F3C",
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Raptor 27 Inch",
+      "category": "other",
+      "vid": "1532",
+      "pid": null,
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Seiren V3",
+      "category": "microphone",
+      "vid": "1532",
+      "pid": "056F",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Soundbar",
+      "category": "speakers",
+      "vid": "1532",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Tartarus Pro",
+      "category": "keyboard",
+      "vid": "1532",
+      "pid": "0244",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Tartarus V2",
+      "category": "keyboard",
+      "vid": "1532",
+      "pid": "022B",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Thunderbolt Dock",
+      "category": "other",
+      "vid": "1532",
+      "pid": "0F21",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Tomahawk ATX Case",
+      "category": "case",
+      "vid": "1532",
+      "pid": "0F17",
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Roccat",
+      "name": "Roccat AIMO Pad",
+      "category": "mousepad",
+      "vid": "1E7D",
+      "pid": "343A",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Roccat",
+      "name": "Roccat AIMO Pad Wide",
+      "category": "mousepad",
+      "vid": "1E7D",
+      "pid": "343B",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Roccat",
+      "name": "Roccat Burst Core",
+      "category": "mouse",
+      "vid": "1E7D",
+      "pid": "2DE6",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Roccat",
+      "name": "Roccat Burst Pro",
+      "category": "mouse",
+      "vid": "1E7D",
+      "pid": "2DE1",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Roccat",
+      "name": "Roccat Burst Pro Air",
+      "category": "mouse",
+      "vid": "1E7D",
+      "pid": "2CA6",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Roccat",
+      "name": "Roccat Burst Pro Air - Wired",
+      "category": "mouse",
+      "vid": "1E7D",
+      "pid": "2CAB",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Roccat",
+      "name": "Roccat Elo 7.1 Air",
+      "category": "headphones",
+      "vid": "1E7D",
+      "pid": "3A37",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Roccat",
+      "name": "Roccat Elo 7.1 USB",
+      "category": "headphones",
+      "vid": "1E7D",
+      "pid": "3A34",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Roccat",
+      "name": "Roccat Kain 100",
+      "category": "mouse",
+      "vid": "1E7D",
+      "pid": "2D00",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Roccat",
+      "name": "Roccat Kain 120",
+      "category": "mouse",
+      "vid": "1E7D",
+      "pid": "2D5C",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Roccat",
+      "name": "Roccat Kain 200",
+      "category": "mouse",
+      "vid": "1E7D",
+      "pid": "2D5F",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Roccat",
+      "name": "Roccat Kain 200",
+      "category": "mouse",
+      "vid": "1E7D",
+      "pid": "2D60",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Roccat",
+      "name": "Roccat Kone",
+      "category": "mouse",
+      "vid": "1E7D",
+      "pid": "2E27",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Roccat",
+      "name": "Roccat Kone Pro",
+      "category": "mouse",
+      "vid": "1E7D",
+      "pid": "2C88",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Roccat",
+      "name": "Roccat Kone Pro Air",
+      "category": "mouse",
+      "vid": "1E7D",
+      "pid": "2C8E",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Roccat",
+      "name": "Roccat Kone Pro Air Wired Mode",
+      "category": "mouse",
+      "vid": "1E7D",
+      "pid": "2C92",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Roccat",
+      "name": "Roccat Kone Remastered",
+      "category": "mouse",
+      "vid": "1E7D",
+      "pid": "2E2C",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Roccat",
+      "name": "Roccat Kone XP",
+      "category": "mouse",
+      "vid": "1E7D",
+      "pid": "2C8B",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Roccat",
+      "name": "Roccat Kone XP Air",
+      "category": "mouse",
+      "vid": "1E7D",
+      "pid": "2CB6",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Roccat",
+      "name": "Roccat Kone XP Air - Wired",
+      "category": "mouse",
+      "vid": "1E7D",
+      "pid": "2CB2",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Roccat",
+      "name": "Roccat Kone XP Air Dock",
+      "category": "other",
+      "vid": "1E7D",
+      "pid": "2CB8",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Roccat",
+      "name": "Roccat Kova Aimo",
+      "category": "mouse",
+      "vid": "1E7D",
+      "pid": "2CF1",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Roccat",
+      "name": "Roccat Magma",
+      "category": "keyboard",
+      "vid": "1E7D",
+      "pid": "3124",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Roccat",
+      "name": "Roccat Pyro",
+      "category": "keyboard",
+      "vid": "1E7D",
+      "pid": "314C",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Roccat",
+      "name": "Roccat Syn Pro Air",
+      "category": "headphones",
+      "vid": "1E7D",
+      "pid": "3A3B",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Roccat",
+      "name": "Roccat Torch",
+      "category": "microphone",
+      "vid": "1E7D",
+      "pid": "3A56",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Roccat",
+      "name": "Roccat Vulcan 100",
+      "category": "keyboard",
+      "vid": "1E7D",
+      "pid": "307A",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Roccat",
+      "name": "Roccat Vulcan 120",
+      "category": "keyboard",
+      "vid": "1E7D",
+      "pid": "3098",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Roccat",
+      "name": "Roccat Vulcan II",
+      "category": "keyboard",
+      "vid": "1E7D",
+      "pid": "2F4E",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Roccat",
+      "name": "Roccat Vulcan II MAX",
+      "category": "keyboard",
+      "vid": "1E7D",
+      "pid": "2EE2",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Roccat",
+      "name": "Roccat Vulcan II Mini",
+      "category": "keyboard",
+      "vid": "1E7D",
+      "pid": "2F09",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Roccat",
+      "name": "Roccat Vulcan II Mini Air",
+      "category": "keyboard",
+      "vid": "1E7D",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Roccat",
+      "name": "Roccat Vulcan Pro",
+      "category": "keyboard",
+      "vid": "1E7D",
+      "pid": "30F7",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Roccat",
+      "name": "Roccat Vulcan Pro TKL",
+      "category": "keyboard",
+      "vid": "1E7D",
+      "pid": "311A",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Roccat",
+      "name": "Roccat Vulcan TKL",
+      "category": "keyboard",
+      "vid": "1E7D",
+      "pid": "2FEE",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Royal Kludge",
+      "name": "Royal Kludge Keyboard",
+      "category": "keyboard",
+      "vid": "258A",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Royuan",
+      "name": "Royuan Device",
+      "category": "keyboard",
+      "vid": "3151",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Sinowealth",
+      "name": "Sinowealth Device",
+      "category": "keyboard",
+      "vid": "258A",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Sinowealth",
+      "name": "Sinowealth Device 2",
+      "category": "keyboard",
+      "vid": "258A",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Skydimo",
+      "name": "Skydimo Strip",
+      "category": "lightingcontroller",
+      "vid": "1A86",
+      "pid": null,
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Sonix",
+      "name": "SONIX Device",
+      "category": "keyboard",
+      "vid": "05AC",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Sonix",
+      "name": "SONIX Device 2",
+      "category": "keyboard",
+      "vid": "0C45",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Sony",
+      "name": "Sony Dualsense Controller",
+      "category": "other",
+      "vid": "054C",
+      "pid": "0CE6",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Sony",
+      "name": "Sony Dualshock 4",
+      "category": "other",
+      "vid": "054C",
+      "pid": null,
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "SpeedLink",
+      "name": "Speedlink ORIOS RGB Gaming Mouse",
+      "category": "mouse",
+      "vid": "0C45",
+      "pid": "5F01",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "SpeedLink",
+      "name": "Speedlink ORIOS RGB Gaming Mousepad",
+      "category": "mousepad",
+      "vid": "0C45",
+      "pid": "763D",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "SpeedLink",
+      "name": "Speedlink ORIOS RGB Opto-Mech KB",
+      "category": "keyboard",
+      "vid": "0C45",
+      "pid": "763E",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Steelseries",
+      "name": "MSI Laptop Keyboard",
+      "category": "keyboard",
+      "vid": "1038",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Steelseries",
+      "name": "MSI Laptop Lightbar",
+      "category": "lightingcontroller",
+      "vid": "1038",
+      "pid": null,
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Steelseries",
+      "name": "SteelSeries Aerox Mouse",
+      "category": "mouse",
+      "vid": "1038",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Steelseries",
+      "name": "SteelSeries Aerox Mouse Wired",
+      "category": "mouse",
+      "vid": "1038",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Steelseries",
+      "name": "SteelSeries Apex 3",
+      "category": "keyboard",
+      "vid": "1038",
+      "pid": "161A",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Steelseries",
+      "name": "SteelSeries Apex 3 TKL",
+      "category": "keyboard",
+      "vid": "1038",
+      "pid": "1622",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Steelseries",
+      "name": "SteelSeries Apex 9 Mini",
+      "category": "keyboard",
+      "vid": "1038",
+      "pid": "1620",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Steelseries",
+      "name": "SteelSeries Apex 9 TKL",
+      "category": "keyboard",
+      "vid": "1038",
+      "pid": "1634",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Steelseries",
+      "name": "SteelSeries Apex M750 RGB",
+      "category": "keyboard",
+      "vid": "1038",
+      "pid": "0616",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Steelseries",
+      "name": "SteelSeries Apex M750 TKL",
+      "category": "keyboard",
+      "vid": "1038",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Steelseries",
+      "name": "SteelSeries Apex Pro",
+      "category": "keyboard",
+      "vid": "1038",
+      "pid": "1610",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Steelseries",
+      "name": "SteelSeries Apex Pro Mini",
+      "category": "keyboard",
+      "vid": "1038",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Steelseries",
+      "name": "SteelSeries Apex Pro TKL",
+      "category": "keyboard",
+      "vid": "1038",
+      "pid": "1614",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Steelseries",
+      "name": "SteelSeries Apex Pro TKL 2023",
+      "category": "keyboard",
+      "vid": "1038",
+      "pid": "1628",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Steelseries",
+      "name": "SteelSeries Apex Pro TKL 2023 Wireless",
+      "category": "keyboard",
+      "vid": "1038",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Steelseries",
+      "name": "SteelSeries Arctis 5",
+      "category": "headphones",
+      "vid": "1038",
+      "pid": "1250",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Steelseries",
+      "name": "SteelSeries Arctis 5",
+      "category": "headphones",
+      "vid": "1038",
+      "pid": "12AA",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Steelseries",
+      "name": "SteelSeries Arctis Pro",
+      "category": "headphones",
+      "vid": "1038",
+      "pid": "1252",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Steelseries",
+      "name": "SteelSeries Arctis Pro GameDAC",
+      "category": "headphones",
+      "vid": "1038",
+      "pid": "1280",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Steelseries",
+      "name": "SteelSeries Arena 7",
+      "category": "speakers",
+      "vid": "1038",
+      "pid": "1A00",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Steelseries",
+      "name": "SteelSeries Arena 9",
+      "category": "speakers",
+      "vid": "1038",
+      "pid": "1A05",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Steelseries",
+      "name": "Steelseries Device",
+      "category": "keyboard",
+      "vid": "1038",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Steelseries",
+      "name": "Steelseries QcK",
+      "category": "mousepad",
+      "vid": "1038",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Steelseries",
+      "name": "Steelseries QcK Prism",
+      "category": "mousepad",
+      "vid": "1038",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Steelseries",
+      "name": "SteelSeries Rival 110",
+      "category": "mouse",
+      "vid": "1038",
+      "pid": "1729",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Steelseries",
+      "name": "SteelSeries Rival 3",
+      "category": "mouse",
+      "vid": "1038",
+      "pid": "1824",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Steelseries",
+      "name": "SteelSeries Rival 3",
+      "category": "mouse",
+      "vid": "1038",
+      "pid": "184C",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Steelseries",
+      "name": "SteelSeries Rival 3 Gen 2",
+      "category": "mouse",
+      "vid": "1038",
+      "pid": "1870",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Steelseries",
+      "name": "SteelSeries Rival 3 Wireless",
+      "category": "mouse",
+      "vid": "1038",
+      "pid": "1830",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Steelseries",
+      "name": "SteelSeries Rival 310",
+      "category": "mouse",
+      "vid": "1038",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Steelseries",
+      "name": "SteelSeries Rival 5",
+      "category": "mouse",
+      "vid": "1038",
+      "pid": "183C",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Steelseries",
+      "name": "SteelSeries Rival 5 Destiny",
+      "category": "mouse",
+      "vid": "1038",
+      "pid": "183E",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Steelseries",
+      "name": "SteelSeries Rival 600",
+      "category": "mouse",
+      "vid": "1038",
+      "pid": "1724",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Steelseries",
+      "name": "SteelSeries Rival 650",
+      "category": "mouse",
+      "vid": "1038",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Steelseries",
+      "name": "SteelSeries Rival 700",
+      "category": "mouse",
+      "vid": "1038",
+      "pid": "1700",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Steelseries",
+      "name": "SteelSeries Rival 710",
+      "category": "mouse",
+      "vid": "1038",
+      "pid": "1730",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Steelseries",
+      "name": "SteelSeries Rival Prime",
+      "category": "mouse",
+      "vid": "1038",
+      "pid": "182E",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Steelseries",
+      "name": "SteelSeries Sensi 310",
+      "category": "mouse",
+      "vid": "1038",
+      "pid": "1722",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Steelseries",
+      "name": "SteelSeries Sensi Ten",
+      "category": "mouse",
+      "vid": "1038",
+      "pid": "1832",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Thermal Take",
+      "name": "Thermaltake 3.9\" LCD Screen Kit",
+      "category": "lcd",
+      "vid": "264A",
+      "pid": "233D",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Thermal Take",
+      "name": "Thermaltake 6.0 Inch LCD Screen Kit",
+      "category": "lcd",
+      "vid": "264A",
+      "pid": "2347",
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Thermal Take",
+      "name": "ThermalTake Argent E1 Headphone Stand",
+      "category": "other",
+      "vid": "264A",
+      "pid": "8002",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Thermal Take",
+      "name": "ThermalTake Argent HS1 Headphone Stand",
+      "category": "other",
+      "vid": "264A",
+      "pid": "8022",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Thermal Take",
+      "name": "ThermalTake Argent Mouse Bungee",
+      "category": "other",
+      "vid": "264A",
+      "pid": "8020",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Thermal Take",
+      "name": "ThermalTake Argent MP1 Mousepad",
+      "category": "mousepad",
+      "vid": "264A",
+      "pid": "9011",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Thermal Take",
+      "name": "ThermalTake DPSG PSU",
+      "category": "other",
+      "vid": "264A",
+      "pid": "2329",
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Thermal Take",
+      "name": "ThermalTake LedBox",
+      "category": "lightingcontroller",
+      "vid": "264A",
+      "pid": null,
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Thermal Take",
+      "name": "ThermalTake LedBox",
+      "category": "lightingcontroller",
+      "vid": "264A",
+      "pid": "213C",
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Thermal Take",
+      "name": "ThermalTake LedBox Pacific",
+      "category": "lightingcontroller",
+      "vid": "264A",
+      "pid": null,
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Thermal Take",
+      "name": "ThermalTake Level 20 Desk",
+      "category": "other",
+      "vid": "264A",
+      "pid": "07D1",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Thermal Take",
+      "name": "ThermalTake Riing Controller",
+      "category": "lightingcontroller",
+      "vid": "264A",
+      "pid": null,
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Thermal Take",
+      "name": "TT Floe Riing Controller",
+      "category": "lightingcontroller",
+      "vid": "264A",
+      "pid": null,
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Thermalright",
+      "name": "Thermalright Device",
+      "category": "lcd",
+      "vid": "87AD",
+      "pid": "70DB",
+      "transportHint": "rawusb",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Thermalright",
+      "name": "Thermalright Trofeo Vision 9.16",
+      "category": "lcd",
+      "vid": "0416",
+      "pid": "5408",
+      "transportHint": "rawusb",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Thermalright",
+      "name": "Thermalright Trofeo Vision LCD",
+      "category": "lcd",
+      "vid": "0416",
+      "pid": "5302",
+      "transportHint": "rawusb",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Turtle Beach",
+      "name": "Turtle Beach AIMO Pad Wide",
+      "category": "mousepad",
+      "vid": "10F5",
+      "pid": "5026",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Turtle Beach",
+      "name": "Turtle Beach Command Series KB7",
+      "category": "keyboard",
+      "vid": "10F5",
+      "pid": "5038",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Turtle Beach",
+      "name": "Turtle Beach Kone II",
+      "category": "mouse",
+      "vid": "10F5",
+      "pid": "5008",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Turtle Beach",
+      "name": "Turtle Beach Kone XP Air",
+      "category": "mouse",
+      "vid": "10F5",
+      "pid": "5015",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Turtle Beach",
+      "name": "Turtle Beach Kone XP Air",
+      "category": "mouse",
+      "vid": "10F5",
+      "pid": "5017",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Turtle Beach",
+      "name": "Turtle Beach Kone XP Air Dock",
+      "category": "other",
+      "vid": "10F5",
+      "pid": "5019",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Turtle Beach",
+      "name": "Turtle Beach Vulcan II",
+      "category": "keyboard",
+      "vid": "10F5",
+      "pid": "501B",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Turtle Beach",
+      "name": "Turtle Beach Vulcan II MAX",
+      "category": "keyboard",
+      "vid": "10F5",
+      "pid": "501C",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Turtle Beach",
+      "name": "Turtle Beach Vulcan II Mini Air",
+      "category": "keyboard",
+      "vid": "10F5",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Turtle Beach",
+      "name": "Turtle Beach Vulcan TKL",
+      "category": "keyboard",
+      "vid": "10F5",
+      "pid": "5023",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Turzx",
+      "name": "Turzx Device",
+      "category": "lcd",
+      "vid": "1A86",
+      "pid": null,
+      "transportHint": "serial",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Turzx",
+      "name": "Turzx LCD 2.1",
+      "category": "lcd",
+      "vid": "1D6B",
+      "pid": null,
+      "transportHint": "serial",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Turzx",
+      "name": "Turzx LCD Screen 8.8",
+      "category": "lcd",
+      "vid": "1CBE",
+      "pid": "0088",
+      "transportHint": "rawusb",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "ViewSonic",
+      "name": "ViewSonic XG270",
+      "category": "other",
+      "vid": "0416",
+      "pid": "5020",
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Wooting",
+      "name": "Wooting 60 HE",
+      "category": "keyboard",
+      "vid": "31E3",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Wooting",
+      "name": "Wooting 80 HE",
+      "category": "keyboard",
+      "vid": "31E3",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Wooting",
+      "name": "Wooting One Keyboard",
+      "category": "keyboard",
+      "vid": "03EB",
+      "pid": "FF01",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Wooting",
+      "name": "Wooting Two HE",
+      "category": "keyboard",
+      "vid": "31E3",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Xiaohua",
+      "name": "Xiaohua Device",
+      "category": "keyboard",
+      "vid": "2E88",
+      "pid": null,
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "XPG",
+      "name": "XPG Summoner",
+      "category": "keyboard",
+      "vid": "125F",
+      "pid": "9418",
+      "transportHint": null,
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Yeah Magic",
+      "name": "Yeah Magic Crystal 9.16 LCD",
+      "category": "lcd",
+      "vid": "5548",
+      "pid": "1011",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Zalman",
+      "name": "Zalman ZSYNC",
+      "category": "lightingcontroller",
+      "vid": "1C57",
+      "pid": "7ED0",
+      "transportHint": null,
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Zhi Yan",
+      "name": "DRGB Controller",
+      "category": "lightingcontroller",
+      "vid": "2486",
+      "pid": null,
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Zhi Yan",
+      "name": "DRGB Controller",
+      "category": "lightingcontroller",
+      "vid": "2023",
+      "pid": null,
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Zhi Yan",
+      "name": "DRGB V3",
+      "category": "lightingcontroller",
+      "vid": "2023",
+      "pid": null,
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Zhi Yan",
+      "name": "JPU ELITE",
+      "category": "lightingcontroller",
+      "vid": "2023",
+      "pid": null,
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Zhi Yan",
+      "name": "NEEDMAX ELITE",
+      "category": "lightingcontroller",
+      "vid": "2023",
+      "pid": null,
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Zhi Yan",
+      "name": "YICO",
+      "category": "lightingcontroller",
+      "vid": "1368",
+      "pid": null,
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Zhi Yan",
+      "name": "YICO 16",
+      "category": "lightingcontroller",
+      "vid": "2486",
+      "pid": null,
+      "transportHint": "hid",
+      "status": "DETECTED ONLY"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Basilisk",
+      "category": "mouse",
+      "vid": "1532",
+      "pid": "0064",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Basilisk V2",
+      "category": "mouse",
+      "vid": "1532",
+      "pid": "0085",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Basilisk V3",
+      "category": "mouse",
+      "vid": "1532",
+      "pid": "0099",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer BlackWidow",
+      "category": "keyboard",
+      "vid": "1532",
+      "pid": "0203",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer BlackWidow V2",
+      "category": "keyboard",
+      "vid": "1532",
+      "pid": "0221",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer BlackWidow Elite",
+      "category": "keyboard",
+      "vid": "1532",
+      "pid": "0228",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer BlackWidow V3",
+      "category": "keyboard",
+      "vid": "1532",
+      "pid": "024E",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer BlackWidow V3 Tenkeyless",
+      "category": "keyboard",
+      "vid": "1532",
+      "pid": "0A24",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer BlackWidow V4",
+      "category": "keyboard",
+      "vid": "1532",
+      "pid": "0287",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer DeathAdder",
+      "category": "mouse",
+      "vid": "1532",
+      "pid": "0043",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer DeathAdder Elite",
+      "category": "mouse",
+      "vid": "1532",
+      "pid": "005C",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer DeathAdder V2",
+      "category": "mouse",
+      "vid": "1532",
+      "pid": "0084",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Huntsman",
+      "category": "keyboard",
+      "vid": "1532",
+      "pid": "0227",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Huntsman Elite",
+      "category": "keyboard",
+      "vid": "1532",
+      "pid": "0226",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Huntsman Mini",
+      "category": "keyboard",
+      "vid": "1532",
+      "pid": "0257",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Huntsman Tournament Edition",
+      "category": "keyboard",
+      "vid": "1532",
+      "pid": "0243",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Huntsman V2",
+      "category": "keyboard",
+      "vid": "1532",
+      "pid": "026C",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Huntsman V2 Tenkeyless",
+      "category": "keyboard",
+      "vid": "1532",
+      "pid": "026B",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Viper",
+      "category": "mouse",
+      "vid": "1532",
+      "pid": "0078",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Viper Mini",
+      "category": "mouse",
+      "vid": "1532",
+      "pid": "008A",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Viper Ultimate (wired)",
+      "category": "mouse",
+      "vid": "1532",
+      "pid": "007A",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    },
+    {
+      "brand": "Razer",
+      "name": "Razer Viper Ultimate (wireless receiver)",
+      "category": "mouse",
+      "vid": "1532",
+      "pid": "007B",
+      "transportHint": "hid",
+      "status": "PENDING CAPTURE"
+    }
+  ]
+}

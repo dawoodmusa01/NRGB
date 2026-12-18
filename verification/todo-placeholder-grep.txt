@@ -1,6 +1,0 @@
-/home/hatch/workspace/argb-app/docs/stage2-hardware.md:34:- Writing is deliberately not implemented: it writes to EEPROM/profile.
-/home/hatch/workspace/argb-app/docs/HARDWARE-MATRIX.md:61:| Glorious Model O (wired) — mouse | USB HID `258A:0036` | DETECTED ONLY | Config read verified: 520-byte report, effect=1 (rainbow) parsed. Presence is detected. | Writing colours: not implemented (it writes EEPROM). The write test will be done with Musa01 present; until then select is disabled, reason "write test pending". DPI/buttons/profile will never be touched. | 2026-12-12 |
-/home/hatch/workspace/argb-app/docs/KNOWN-LIMITATIONS.md:70:  colours is not implemented because it writes EEPROM. The write
-/home/hatch/workspace/argb-app/STAGE-1-REPORT.md:32:- `cpp/app/ui_main.cpp` — Qt Widgets shell placeholder (not the Stage 6 UI,
-/home/hatch/workspace/argb-app/NRGB-UI-PLAN.md:17:- The Qt6 UI is still a placeholder (`cpp/app/ui_main.cpp`); Qt is not
-/home/hatch/workspace/argb-app/CHANGELOG.md:177:  parse verified; writing is not implemented at all

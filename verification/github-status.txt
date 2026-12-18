@@ -1,2 +1,0 @@
-connector_status=connected
-authenticated=true

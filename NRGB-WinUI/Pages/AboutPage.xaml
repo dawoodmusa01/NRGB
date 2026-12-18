@@ -1,0 +1,364 @@
+<Page x:Class="NrgbWinUI.Pages.AboutPage" NavigationCacheMode="Disabled"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:controls="using:NrgbWinUI.Controls">
+    <!-- Screenshot layout (identity card + Help card side by side);
+         rows and help text are the Electron AboutPanel exactly:
+         Support / Controller, then Publisher / Licence.
+         Version text reads the assembly version in code-behind, so it can never go stale again (Dawood, 2026-12-17). -->
+    <ScrollViewer x:Name="PageScroller" VerticalScrollBarVisibility="Hidden" VerticalScrollMode="Enabled" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
+        <StackPanel Padding="32,0,32,32" VerticalAlignment="Top" Spacing="24" MaxWidth="1152"
+                    HorizontalAlignment="Stretch">
+
+            <!-- Left: identity, support, controller, licence. -->
+            <Border Style="{StaticResource GlowCardStyle}"
+                    Padding="24" VerticalAlignment="Top">
+                <StackPanel Spacing="16">
+                    <controls:LogoWordmark LogoFontSize="48" ShowTagline="True"/>
+
+                    <StackPanel Spacing="8">
+                        <Grid ColumnSpacing="16" MinHeight="32">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="VersionTitleText" Text="Version 2.6" FontSize="24" FontWeight="Bold"
+                                       Foreground="{StaticResource TextBrush}" VerticalAlignment="Center"/>
+                            <Border Grid.Column="1" Style="{StaticResource BadgeBorderStyle}"
+                                    VerticalAlignment="Center" HorizontalAlignment="Right">
+                                <TextBlock x:Name="VersionBadgeText" Text="2.6" Style="{StaticResource BadgeText}"/>
+                            </Border>
+                        </Grid>
+                        <TextBlock FontSize="16" TextWrapping="Wrap" LineHeight="26"
+                                   Foreground="{StaticResource MutedBrush}"
+                                   Text="N/RGB controls the verified ASUS TUF GAMING B850M-E WIFI motherboard controller (USB HID 0B05:19AF) and its ARGB headers from one quiet, fast control surface. Keyboard and mouse are detected only for now (PENDING CAPTURE, no writes are sent), and RAM and GPU stay detected-only. No vendor bloat, no background clutter."/>
+                    </StackPanel>
+
+                    <StackPanel Spacing="0">
+                        <Grid ColumnSpacing="16" Padding="0,8" MinHeight="52">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="140"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Width="36" Height="36" CornerRadius="10"
+                                        Background="{StaticResource SecondaryBrush}"
+                                        BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                        VerticalAlignment="Center">
+                                    <Viewbox Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center"><Canvas Width="24" Height="24">
+                                        <Path Data="{StaticResource IconInfo}" Stroke="#FFFFFF" StrokeThickness="2"
+                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                              StrokeLineJoin="Round" Fill="Transparent"/></Canvas>
+                                    </Viewbox>
+                                </Border>
+                            <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="Version" FontSize="14"
+                                       FontFamily="{StaticResource MonoFont}"
+                                       Foreground="{StaticResource MutedBrush}"/>
+                            <TextBlock x:Name="VersionRowText" Grid.Column="2" Text="2.6"
+                                       FontSize="14"
+                                       FontFamily="{StaticResource MonoFont}"
+                                       Foreground="{StaticResource TextBrush}"
+                                       HorizontalAlignment="Left" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                        </Grid>
+                        <Border Height="1" Margin="52,0,0,0" Background="{StaticResource BorderBrush}"/>
+                        <Grid ColumnSpacing="16" Padding="0,8" MinHeight="52">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="140"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Width="36" Height="36" CornerRadius="10"
+                                        Background="{StaticResource SecondaryBrush}"
+                                        BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                        VerticalAlignment="Center">
+                                    <Viewbox Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center"><Canvas Width="24" Height="24">
+                                        <Path Data="{StaticResource IconShieldCheck}" Stroke="#FFFFFF" StrokeThickness="2"
+                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                              StrokeLineJoin="Round" Fill="Transparent"/></Canvas>
+                                    </Viewbox>
+                                </Border>
+                            <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="Support" FontSize="14"
+                                       FontFamily="{StaticResource MonoFont}"
+                                       Foreground="{StaticResource MutedBrush}"/>
+                            <TextBlock Grid.Column="2" Text="ASUS motherboards only"
+                                       FontSize="14"
+                                       FontFamily="{StaticResource MonoFont}"
+                                       Foreground="{StaticResource TextBrush}"
+                                       HorizontalAlignment="Left" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                        </Grid>
+                        <Border Height="1" Margin="52,0,0,0" Background="{StaticResource BorderBrush}"/>
+                        <Grid ColumnSpacing="16" Padding="0,8" MinHeight="52">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="140"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Width="36" Height="36" CornerRadius="10"
+                                        Background="{StaticResource SecondaryBrush}"
+                                        BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                        VerticalAlignment="Center">
+                                    <Viewbox Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center"><Canvas Width="24" Height="24">
+                                        <Path Data="{StaticResource IconCpu}" Stroke="#FFFFFF" StrokeThickness="2"
+                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                              StrokeLineJoin="Round" Fill="Transparent"/></Canvas>
+                                    </Viewbox>
+                                </Border>
+                            <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="Controller" FontSize="14"
+                                       FontFamily="{StaticResource MonoFont}"
+                                       Foreground="{StaticResource MutedBrush}"/>
+                            <TextBlock x:Name="ControllerText" Grid.Column="2"
+                                       Text="Not detected" FontSize="14"
+                                       FontFamily="{StaticResource MonoFont}"
+                                       Foreground="{StaticResource TextBrush}"
+                                       HorizontalAlignment="Left" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                        </Grid>
+                        <Border Height="1" Margin="52,0,0,0" Background="{StaticResource BorderBrush}"/>
+                        <Grid ColumnSpacing="16" Padding="0,8" MinHeight="52">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="140"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Width="36" Height="36" CornerRadius="10"
+                                        Background="{StaticResource SecondaryBrush}"
+                                        BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                        VerticalAlignment="Center">
+                                    <Viewbox Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center"><Canvas Width="24" Height="24">
+                                        <Path Data="{StaticResource IconHeart}" Stroke="#FFFFFF" StrokeThickness="2"
+                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                              StrokeLineJoin="Round" Fill="Transparent"/></Canvas>
+                                    </Viewbox>
+                                </Border>
+                            <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="Publisher" FontSize="14"
+                                       FontFamily="{StaticResource MonoFont}"
+                                       Foreground="{StaticResource MutedBrush}"/>
+                            <TextBlock Grid.Column="2" Text="Musa01" FontSize="14"
+                                       FontFamily="{StaticResource MonoFont}"
+                                       Foreground="{StaticResource TextBrush}"
+                                       HorizontalAlignment="Left" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                        </Grid>
+                        <Border Height="1" Margin="52,0,0,0" Background="{StaticResource BorderBrush}"/>
+                        <Grid ColumnSpacing="16" Padding="0,8" MinHeight="52">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="140"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Width="36" Height="36" CornerRadius="10"
+                                        Background="{StaticResource SecondaryBrush}"
+                                        BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                        VerticalAlignment="Center">
+                                    <Viewbox Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center"><Canvas Width="24" Height="24">
+                                        <Path Data="{StaticResource IconBookmark}" Stroke="#FFFFFF" StrokeThickness="2"
+                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                              StrokeLineJoin="Round" Fill="Transparent"/></Canvas>
+                                    </Viewbox>
+                                </Border>
+                            <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="Licence" FontSize="14"
+                                       FontFamily="{StaticResource MonoFont}"
+                                       Foreground="{StaticResource MutedBrush}"/>
+                            <TextBlock Grid.Column="2" Text="GPL-3.0 · © Dawood Musa"
+                                       FontSize="14"
+                                       FontFamily="{StaticResource MonoFont}"
+                                       Foreground="{StaticResource TextBrush}"
+                                       HorizontalAlignment="Left" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                        </Grid>
+                    </StackPanel>
+
+                    <Button x:Name="CheckUpdatesButton" AutomationProperties.Name="Check for updates" Content="Check for updates"
+                            Style="{StaticResource SecondaryButtonStyle}" Height="40" MinWidth="180"
+                            HorizontalAlignment="Left" VerticalAlignment="Center"
+                            HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                            FocusVisualPrimaryBrush="{StaticResource PrimaryBrush}"
+                            Click="CheckUpdates_Click"/>
+                    <TextBlock x:Name="UpdateMessage" AutomationProperties.LiveSetting="Polite" FontSize="14" LineHeight="21"
+                               Foreground="{StaticResource MutedBrush}"
+                               TextWrapping="Wrap" Visibility="Collapsed"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Right: Help & troubleshooting (Electron items, exact). -->
+            <Border x:Name="HelpCard"
+                    Style="{StaticResource GlowCardStyle}"
+                    Padding="24" VerticalAlignment="Top">
+                <StackPanel Spacing="0">
+                    <TextBlock Text="Help &amp; troubleshooting" Margin="0,0,0,8"
+                               Style="{StaticResource CardTitle}"/>
+
+                    <Grid ColumnSpacing="16" Padding="0,16" MinHeight="72">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Width="40" Height="40" CornerRadius="11"
+                                        Background="{StaticResource SecondaryBrush}"
+                                        BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                        VerticalAlignment="Top">
+                                    <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center"><Canvas Width="24" Height="24">
+                                        <Path Data="{StaticResource IconCable}" Stroke="#FFFFFF" StrokeThickness="2"
+                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                              StrokeLineJoin="Round" Fill="Transparent"/></Canvas>
+                                    </Viewbox>
+                                </Border>
+                        <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Top">
+                        <TextBlock Text="Controller not detected" FontSize="16" LineHeight="21"
+                                   FontWeight="Medium"
+                                   Foreground="{StaticResource TextBrush}"/>
+                        <TextBlock FontSize="14" TextWrapping="Wrap" LineHeight="22"
+                                   Foreground="{StaticResource MutedBrush}"
+                                   Text="N/RGB drives ASUS motherboard ARGB (5V, 3-pin) headers only. Check the strip is on a 5V ARGB header — not a 12V RGB (4-pin) header — then use Retry detection on the dashboard banner."/>
+                    </StackPanel>
+                    </Grid>
+                    <Border Height="1" Margin="56,0,0,0" Background="{StaticResource BorderBrush}"/>
+
+                    <Grid ColumnSpacing="16" Padding="0,16" MinHeight="72">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Width="40" Height="40" CornerRadius="11"
+                                        Background="{StaticResource SecondaryBrush}"
+                                        BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                        VerticalAlignment="Top">
+                                    <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center"><Canvas Width="24" Height="24">
+                                        <Path Data="{StaticResource IconShieldAlert}" Stroke="#FFFFFF" StrokeThickness="2"
+                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                              StrokeLineJoin="Round" Fill="Transparent"/></Canvas>
+                                    </Viewbox>
+                                </Border>
+                        <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Top">
+                        <TextBlock Text="Safe mode / vendor app conflict" FontSize="16" LineHeight="21"
+                                   FontWeight="Medium"
+                                   Foreground="{StaticResource TextBrush}"/>
+                        <TextBlock FontSize="14" TextWrapping="Wrap" LineHeight="22"
+                                   Foreground="{StaticResource MutedBrush}"
+                                   Text="Another lighting app or vendor service can claim the controller first. N/RGB never closes another program for you. If you choose to close it yourself, then use Check again on the Compatibility page to re-detect and see the conflict state the Neuro Engine reports."/>
+                    </StackPanel>
+                    </Grid>
+                    <Border Height="1" Margin="56,0,0,0" Background="{StaticResource BorderBrush}"/>
+
+                    <Grid ColumnSpacing="16" Padding="0,16" MinHeight="72">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Width="40" Height="40" CornerRadius="11"
+                                        Background="{StaticResource SecondaryBrush}"
+                                        BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                        VerticalAlignment="Top">
+                                    <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center"><Canvas Width="24" Height="24">
+                                        <Path Data="{StaticResource IconPalette}" Stroke="#FFFFFF" StrokeThickness="2"
+                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                              StrokeLineJoin="Round" Fill="Transparent"/></Canvas>
+                                    </Viewbox>
+                                </Border>
+                        <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Top">
+                        <TextBlock Text="Preview changed but lights did not" FontSize="16" LineHeight="21"
+                                   FontWeight="Medium"
+                                   Foreground="{StaticResource TextBrush}"/>
+                        <TextBlock FontSize="14" TextWrapping="Wrap" LineHeight="22"
+                                   Foreground="{StaticResource MutedBrush}"
+                                   Text="The preview shows your draft. Selecting a zone applies the current settings to it right away; other changes reach the hardware when you press Apply and the Neuro Engine confirms the channels — the caption says Synced only then."/>
+                    </StackPanel>
+                    </Grid>
+                    <Border Height="1" Margin="56,0,0,0" Background="{StaticResource BorderBrush}"/>
+
+                    <Grid ColumnSpacing="16" Padding="0,16" MinHeight="72">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Width="40" Height="40" CornerRadius="11"
+                                        Background="{StaticResource SecondaryBrush}"
+                                        BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                        VerticalAlignment="Top">
+                                    <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center"><Canvas Width="24" Height="24">
+                                        <Path Data="{StaticResource IconHistory}" Stroke="#FFFFFF" StrokeThickness="2"
+                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                              StrokeLineJoin="Round" Fill="Transparent"/></Canvas>
+                                    </Viewbox>
+                                </Border>
+                        <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Top">
+                        <TextBlock Text="Lights reset after restart or sleep" FontSize="16" LineHeight="21"
+                                   FontWeight="Medium"
+                                   Foreground="{StaticResource TextBrush}"/>
+                        <TextBlock FontSize="14" TextWrapping="Wrap" LineHeight="22"
+                                   Foreground="{StaticResource MutedBrush}"
+                                   Text="Turn on Restore last effect in Settings to re-apply your last confirmed lighting when N/RGB opens, and Lights off on sleep if you want synced zones dark while the PC sleeps."/>
+                    </StackPanel>
+                    </Grid>
+                    <Border Height="1" Margin="56,0,0,0" Background="{StaticResource BorderBrush}"/>
+
+                    <Grid ColumnSpacing="16" Padding="0,16" MinHeight="72">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Width="40" Height="40" CornerRadius="11"
+                                        Background="{StaticResource SecondaryBrush}"
+                                        BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                        VerticalAlignment="Top">
+                                    <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center"><Canvas Width="24" Height="24">
+                                        <Path Data="{StaticResource IconMemoryStick}" Stroke="#FFFFFF" StrokeThickness="2"
+                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                              StrokeLineJoin="Round" Fill="Transparent"/></Canvas>
+                                    </Viewbox>
+                                </Border>
+                        <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Top">
+                        <TextBlock Text="RAM, keyboard and mouse are detected only" FontSize="16" LineHeight="21"
+                                   FontWeight="Medium"
+                                   Foreground="{StaticResource TextBrush}"/>
+                        <TextBlock FontSize="14" TextWrapping="Wrap" LineHeight="22"
+                                   Foreground="{StaticResource MutedBrush}"
+                                   Text="RAM is detected-only and stays grey: there is no safe documented direct path, and no SMBus/SPD writes are sent. Keyboard and mouse (MS68 / Model O class) are PENDING CAPTURE: detected only, with zero writes, until a hardware capture verifies an exact device."/>
+                    </StackPanel>
+                    </Grid>
+                    <Border Height="1" Margin="56,0,0,0" Background="{StaticResource BorderBrush}"/>
+
+                    <Grid ColumnSpacing="16" Padding="0,16" MinHeight="72">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Width="40" Height="40" CornerRadius="11"
+                                        Background="{StaticResource SecondaryBrush}"
+                                        BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                        VerticalAlignment="Top">
+                                    <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center"><Canvas Width="24" Height="24">
+                                        <Path Data="{StaticResource IconBookmark}" Stroke="#FFFFFF" StrokeThickness="2"
+                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                              StrokeLineJoin="Round" Fill="Transparent"/></Canvas>
+                                    </Viewbox>
+                                </Border>
+                        <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Top">
+                        <TextBlock Text="Save a look you like" FontSize="16" LineHeight="21"
+                                   FontWeight="Medium"
+                                   Foreground="{StaticResource TextBrush}"/>
+                        <TextBlock FontSize="14" TextWrapping="Wrap" LineHeight="22"
+                                   Foreground="{StaticResource MutedBrush}"
+                                   Text="Set the effect in Lighting Studio, select your devices, then save it under Lighting profiles in Settings. Applying a profile reports exactly which channels the Neuro Engine confirmed."/>
+                    </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Cross-brand sync & zone plan (moved from Sync
+                 Center at Dawood's request, 2026-12-16). -->
+            <Border Style="{StaticResource GlowCardStyle}" Padding="24">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="Cross-brand sync &amp; zone plan"
+                               Style="{StaticResource CardTitle}"/>
+                    <TextBlock x:Name="CrossBrandSyncSummary"
+                               FontSize="14" LineHeight="21"
+                               Foreground="{StaticResource MutedBrush}"
+                               TextWrapping="Wrap"/>
+                    <TextBlock x:Name="ZoneSyncSummary"
+                               FontSize="13" LineHeight="20"
+                               Foreground="{StaticResource MutedBrush}"
+                               TextWrapping="Wrap"/>
+                </StackPanel>
+            </Border>
+
+        </StackPanel>
+    </ScrollViewer>
+</Page>
+

@@ -1,0 +1,8 @@
+[package]
+name = "nrg-security"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nrg-core = { path = "../nrg-core" }

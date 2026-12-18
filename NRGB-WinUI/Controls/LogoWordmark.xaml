@@ -1,0 +1,6 @@
+<UserControl x:Class="NrgbWinUI.Controls.LogoWordmark"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Image x:Name="LogoImage" Stretch="Uniform" HorizontalAlignment="Left"
+           AutomationProperties.Name="N/RGB - Unified Lighting Control"/>
+</UserControl>

@@ -1,4 +1,0 @@
-09c27d0ea206f65b947c2ba852bb0289dc36d3160fdd8734906dfd348e688ccf  your_files/NRGB-project.zip
-d6deaba69182ba521a6be4ee91f2864cb373f8453d899768d83691cca5c540ac  dist/NRGB-Setup.exe
-782fc049d01e6d2353c698532de4f00986c6986d8f063f7e342cd3b8154b3ad4  your_files/NRGB-portable.zip
-NRGB-project.zip sha256 above; root SHA256SUMS.txt covers Setup/EXEs/portable to avoid self-reference

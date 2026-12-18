@@ -1,0 +1,357 @@
+<Page x:Class="NrgbWinUI.Pages.SettingsPage" NavigationCacheMode="Disabled"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Electron SettingsPanel order: Preferences,
+         Mouse &amp; Keyboard. The screenshot's Device setup and
+         Diagnostics cards sit beside Preferences (layout favours the
+         screenshot, completeness favours the Electron code). -->
+    <ScrollViewer VerticalScrollBarVisibility="Hidden" VerticalScrollMode="Enabled" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
+        <StackPanel x:Name="RootStack" Padding="32,0,32,32" VerticalAlignment="Top" Spacing="24" MaxWidth="1152"
+                    HorizontalAlignment="Stretch">
+
+            <!-- Preferences (Electron labels + hints, plus Minimise
+                 to tray / Auto-profile rows, real wired settings). -->
+            <Border Style="{StaticResource GlowCardStyle}"
+                        Padding="24" VerticalAlignment="Top">
+                    <StackPanel Spacing="0">
+                        <TextBlock Text="Preferences" Style="{StaticResource CardTitle}" Margin="0,0,0,8"/>
+
+                        <Grid Padding="0,14" ColumnSpacing="16" MinHeight="68">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="64"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Width="40" Height="40" CornerRadius="11"
+                                        Background="{StaticResource SecondaryBrush}"
+                                        BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                        VerticalAlignment="Center">
+                                    <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center"><Canvas Width="24" Height="24">
+                                        <Path Data="{StaticResource IconZap}"
+                                              Stroke="#FFFFFF" StrokeThickness="2"
+                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                              StrokeLineJoin="Round" Fill="Transparent"/></Canvas>
+                                    </Viewbox>
+                                </Border>
+                            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                <TextBlock Text="Launch at startup" FontSize="16" LineHeight="21"
+                                           FontWeight="Medium"
+                                           Foreground="{StaticResource TextBrush}"/>
+                                <TextBlock Text="Start N/RGB minimised when Windows boots."
+                                           FontSize="13" LineHeight="20" TextWrapping="Wrap"
+                                           Foreground="{StaticResource MutedBrush}"/>
+                            </StackPanel>
+                            <ToggleSwitch x:Name="StartupToggle" Grid.Column="2"
+                                          OnContent="" OffContent=""
+                                          HorizontalAlignment="Right" VerticalAlignment="Center"
+                                          AutomationProperties.Name="Launch at startup"
+                                          Toggled="Startup_Toggled"/>
+                        </Grid>
+                        <Border Height="1" Margin="56,0,0,0" Background="{StaticResource BorderBrush}"/>
+
+                        <Grid Padding="0,14" ColumnSpacing="16" MinHeight="68">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="64"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Width="40" Height="40" CornerRadius="11"
+                                        Background="{StaticResource SecondaryBrush}"
+                                        BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                        VerticalAlignment="Center">
+                                    <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center"><Canvas Width="24" Height="24">
+                                        <Path Data="{StaticResource IconLayers}"
+                                              Stroke="#FFFFFF" StrokeThickness="2"
+                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                              StrokeLineJoin="Round" Fill="Transparent"/></Canvas>
+                                    </Viewbox>
+                                </Border>
+                            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                <TextBlock Text="Minimise to tray" FontSize="16" LineHeight="21"
+                                           FontWeight="Medium"
+                                           Foreground="{StaticResource TextBrush}"/>
+                                <TextBlock Text="Minimising the window hides N/RGB in the system tray. Closing the window exits."
+                                           FontSize="13" LineHeight="20" TextWrapping="Wrap"
+                                           Foreground="{StaticResource MutedBrush}"/>
+                            </StackPanel>
+                            <ToggleSwitch x:Name="MinimiseToggle" Grid.Column="2"
+                                          OnContent="" OffContent=""
+                                          HorizontalAlignment="Right" VerticalAlignment="Center"
+                                          AutomationProperties.Name="Minimise to tray"
+                                          Toggled="Minimise_Toggled"/>
+                        </Grid>
+                        <Border Height="1" Margin="56,0,0,0" Background="{StaticResource BorderBrush}"/>
+
+                        <Grid Padding="0,14" ColumnSpacing="16" MinHeight="68">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="64"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Width="40" Height="40" CornerRadius="11"
+                                        Background="{StaticResource SecondaryBrush}"
+                                        BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                        VerticalAlignment="Center">
+                                    <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center"><Canvas Width="24" Height="24">
+                                        <Path Data="{StaticResource IconHistory}"
+                                              Stroke="#FFFFFF" StrokeThickness="2"
+                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                              StrokeLineJoin="Round" Fill="Transparent"/></Canvas>
+                                    </Viewbox>
+                                </Border>
+                            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                <TextBlock Text="Restore last effect" FontSize="16" LineHeight="21"
+                                           FontWeight="Medium"
+                                           Foreground="{StaticResource TextBrush}"/>
+                                <TextBlock Text="Re-apply your last lighting when N/RGB opens."
+                                           FontSize="13" LineHeight="20" TextWrapping="Wrap"
+                                           Foreground="{StaticResource MutedBrush}"/>
+                            </StackPanel>
+                            <ToggleSwitch x:Name="RestoreToggle" Grid.Column="2"
+                                          OnContent="" OffContent=""
+                                          HorizontalAlignment="Right" VerticalAlignment="Center"
+                                          AutomationProperties.Name="Restore last effect"
+                                          Toggled="Restore_Toggled"/>
+                        </Grid>
+                        <Border Height="1" Margin="56,0,0,0" Background="{StaticResource BorderBrush}"/>
+
+                        <Grid Padding="0,14" ColumnSpacing="16" MinHeight="68">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="64"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Width="40" Height="40" CornerRadius="11"
+                                        Background="{StaticResource SecondaryBrush}"
+                                        BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                        VerticalAlignment="Center">
+                                    <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center"><Canvas Width="24" Height="24">
+                                        <Path Data="{StaticResource IconGauge}"
+                                              Stroke="#FFFFFF" StrokeThickness="2"
+                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                              StrokeLineJoin="Round" Fill="Transparent"/></Canvas>
+                                    </Viewbox>
+                                </Border>
+                            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                <TextBlock Text="Low CPU mode" FontSize="16" LineHeight="21"
+                                           FontWeight="Medium"
+                                           Foreground="{StaticResource TextBrush}"/>
+                                <TextBlock Text="Step the preview animation at 15fps instead of smoothly at the display rate, to save power."
+                                           FontSize="13" LineHeight="20" TextWrapping="Wrap"
+                                           Foreground="{StaticResource MutedBrush}"/>
+                            </StackPanel>
+                            <ToggleSwitch x:Name="LowCpuToggle" Grid.Column="2"
+                                          OnContent="" OffContent=""
+                                          HorizontalAlignment="Right" VerticalAlignment="Center"
+                                          AutomationProperties.Name="Low CPU mode"
+                                          Toggled="LowCpu_Toggled"/>
+                        </Grid>
+                        <Border Height="1" Margin="56,0,0,0" Background="{StaticResource BorderBrush}"/>
+
+                        <Grid Padding="0,14" ColumnSpacing="16" MinHeight="68">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="64"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Width="40" Height="40" CornerRadius="11"
+                                        Background="{StaticResource SecondaryBrush}"
+                                        BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                        VerticalAlignment="Center">
+                                    <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center"><Canvas Width="24" Height="24">
+                                        <Path Data="{StaticResource IconPower}"
+                                              Stroke="#FFFFFF" StrokeThickness="2"
+                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                              StrokeLineJoin="Round" Fill="Transparent"/></Canvas>
+                                    </Viewbox>
+                                </Border>
+                            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                <TextBlock Text="Lights off on sleep" FontSize="16" LineHeight="21"
+                                           FontWeight="Medium"
+                                           Foreground="{StaticResource TextBrush}"/>
+                                <TextBlock Text="Turn synced zones off when the PC sleeps. On wake, devices are re-detected; nothing is reapplied automatically."
+                                           FontSize="13" LineHeight="20" TextWrapping="Wrap"
+                                           Foreground="{StaticResource MutedBrush}"/>
+                            </StackPanel>
+                            <ToggleSwitch x:Name="SleepOffToggle" Grid.Column="2"
+                                          OnContent="" OffContent=""
+                                          HorizontalAlignment="Right" VerticalAlignment="Center"
+                                          AutomationProperties.Name="Lights off on sleep"
+                                          Toggled="SleepOff_Toggled"/>
+                        </Grid>
+                        <Border Height="1" Margin="56,0,0,0" Background="{StaticResource BorderBrush}"/>
+
+                        <Grid Padding="0,14" ColumnSpacing="16" MinHeight="68">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="64"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Width="40" Height="40" CornerRadius="11"
+                                        Background="{StaticResource SecondaryBrush}"
+                                        BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                        VerticalAlignment="Center">
+                                    <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center"><Canvas Width="24" Height="24">
+                                        <Path Data="{StaticResource IconBookmark}"
+                                              Stroke="#FFFFFF" StrokeThickness="2"
+                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                              StrokeLineJoin="Round" Fill="Transparent"/></Canvas>
+                                    </Viewbox>
+                                </Border>
+                            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                <TextBlock Text="Auto-profile switching" FontSize="16" LineHeight="21"
+                                           FontWeight="Medium"
+                                           Foreground="{StaticResource TextBrush}"/>
+                                <TextBlock Text="When an app whose name matches a saved profile stays in front, apply that profile to the selected zones."
+                                           FontSize="13" LineHeight="20" TextWrapping="Wrap"
+                                           Foreground="{StaticResource MutedBrush}"/>
+                            </StackPanel>
+                            <ToggleSwitch x:Name="AutoProfileToggle" Grid.Column="2"
+                                          OnContent="" OffContent=""
+                                          HorizontalAlignment="Right" VerticalAlignment="Center"
+                                          AutomationProperties.Name="Auto-profile switching"
+                                          Toggled="AutoProfile_Toggled"/>
+                        </Grid>
+
+                        <TextBlock x:Name="PreferencesMessage" AutomationProperties.LiveSetting="Polite" FontSize="14" LineHeight="21"
+                                   Foreground="{StaticResource MutedBrush}"
+                                   TextWrapping="Wrap" Visibility="Collapsed"
+                                   Margin="56,12,0,0"/>
+                    </StackPanel>
+            </Border>
+
+            <!-- Mouse &amp; Keyboard (Electron card, exact labels).
+                 Present devices only; a switch appears only when the
+                 engine verified control. PENDING CAPTURE devices get
+                 an amber badge and no switch - zero writes. -->
+            <Border Style="{StaticResource GlowCardStyle}" Padding="24">
+                <StackPanel Spacing="16">
+                    <TextBlock Text="Mouse &amp; Keyboard"
+                               Style="{StaticResource CardTitle}"/>
+                    <TextBlock x:Name="PeripheralsEmptyText" FontSize="14"
+                               Foreground="{StaticResource MutedBrush}"
+                               TextWrapping="Wrap"
+                               Text="No mouse or keyboard detected by the Neuro Engine yet."/>
+                    <StackPanel x:Name="PeripheralListPanel" Spacing="0"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Extra Native cards, below the Electron sections
+                 (Preferences, Mouse & Keyboard). -->
+            <Grid x:Name="ExtraCardsGrid" ColumnSpacing="24" RowSpacing="24">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <Border Style="{StaticResource GlowCardStyle}" Padding="24">
+                    <StackPanel Spacing="12">
+                        <TextBlock Text="Device setup"
+                                   Style="{StaticResource CardTitle}"/>
+                        <Grid ColumnSpacing="16" MinHeight="40">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="140"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="LEDs per header" FontSize="16" LineHeight="21"
+                                       Foreground="{StaticResource TextBrush}"
+                                       VerticalAlignment="Center"/>
+                            <NumberBox x:Name="LedsBox" Grid.Column="1" Width="140" Height="40" MinHeight="40"
+                                       HorizontalAlignment="Right" VerticalAlignment="Center" HorizontalContentAlignment="Center"
+                                       VerticalContentAlignment="Center"
+                                       Value="60" Minimum="1" Maximum="120"
+                                       SpinButtonPlacementMode="Compact"
+                                       CornerRadius="12"
+                                       AutomationProperties.Name="LEDs per header"/>
+                        </Grid>
+                        <TextBlock Text="Maximum 120 per header. One global value, stored locally only — not sent to the hardware; used on the next experimental driver apply." FontSize="13" LineHeight="20" TextWrapping="Wrap"
+                                   Foreground="{StaticResource MutedBrush}"/>
+                        <Button x:Name="SaveSetupButton" Content="Save setup"
+                                Style="{StaticResource ApplyButtonStyle}" Height="44"
+                                HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                                VerticalContentAlignment="Center"
+                                FocusVisualPrimaryBrush="{StaticResource PrimaryBrush}"
+                                Click="SaveSetup_Click"/>
+                        <TextBlock x:Name="SetupMessage" AutomationProperties.LiveSetting="Polite" FontSize="14" LineHeight="21"
+                                   Foreground="{StaticResource MutedBrush}"
+                                   TextWrapping="Wrap" Visibility="Collapsed"/>
+                    </StackPanel>
+                </Border>
+
+                <Border x:Name="SettingsDiagnosticsCard" Style="{StaticResource GlowCardStyle}" Padding="24">
+                    <StackPanel Spacing="12">
+                        <TextBlock Text="Diagnostics"
+                                   Style="{StaticResource CardTitle}"/>
+                        <Grid ColumnSpacing="16" MinHeight="32">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Backend" FontSize="16" LineHeight="21"
+                                       Foreground="{StaticResource TextBrush}"
+                                       VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1" Text="Neuro Engine" FontSize="16" LineHeight="21"
+                                       Foreground="{StaticResource MutedBrush}"
+                                       HorizontalAlignment="Right"
+                                       VerticalAlignment="Center"/>
+                        </Grid>
+                        <Grid ColumnSpacing="16" MinHeight="32">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Status" FontSize="16" LineHeight="21"
+                                       Foreground="{StaticResource TextBrush}"
+                                       VerticalAlignment="Center"/>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                                        HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <Ellipse x:Name="StatusDot" Width="9" Height="9"
+                                         Fill="{StaticResource MutedBrush}"
+                                         VerticalAlignment="Center"/>
+                                <TextBlock x:Name="StatusText" Text="Checking…"
+                                           FontSize="16" LineHeight="21"
+                                           VerticalAlignment="Center"
+                                           Foreground="{StaticResource MutedBrush}"/>
+                            </StackPanel>
+                        </Grid>
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Button x:Name="RunDiagnosticsButton" AutomationProperties.Name="Run diagnostics"
+                                    Content="Run diagnostics"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    Height="40" HorizontalAlignment="Stretch"
+                                    FocusVisualPrimaryBrush="{StaticResource PrimaryBrush}"
+                                    Click="RunDiagnostics_Click"
+                                    VerticalAlignment="Center"
+                                    VerticalContentAlignment="Center"/>
+                            <Button x:Name="CheckAgainButton" AutomationProperties.Name="Check again" Grid.Column="1"
+                                    Content="Check again"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    Height="40" HorizontalAlignment="Stretch"
+                                    FocusVisualPrimaryBrush="{StaticResource PrimaryBrush}"
+                                    Click="CheckAgain_Click"
+                                    VerticalAlignment="Center"
+                                    VerticalContentAlignment="Center"/>
+                        </Grid>
+                        <Button x:Name="ExportDiagnosticsButton" AutomationProperties.Name="Export diagnostics"
+                                Content="Export diagnostics"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Height="40" HorizontalAlignment="Stretch"
+                                FocusVisualPrimaryBrush="{StaticResource PrimaryBrush}"
+                                Click="ExportDiagnostics_Click"
+                                    VerticalAlignment="Center"
+                                    VerticalContentAlignment="Center"/>
+                        <TextBlock x:Name="DiagnosticsMessage" AutomationProperties.LiveSetting="Polite" FontSize="14" LineHeight="21"
+                                   Foreground="{StaticResource MutedBrush}"
+                                   TextWrapping="Wrap" Visibility="Collapsed"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+        </StackPanel>
+    </ScrollViewer>
+</Page>
+

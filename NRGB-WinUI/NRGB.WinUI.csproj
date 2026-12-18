@@ -1,0 +1,109 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- N/RGB WinUI track. Separate from Electron and from Native (D3D11).
+       GPL-3.0 - Copyright Dawood Musa.
+       Working version is 2.6 (Dawood, 2026-12-17); the final
+       version is decided later when perfectly ready. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <RootNamespace>NrgbWinUI</RootNamespace>
+    <AssemblyName>NRGB</AssemblyName>
+    <Platforms>x64</Platforms>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <UseWinUI>true</UseWinUI>
+    <!-- Unpackaged, self-contained: the Windows App SDK support files
+         ship inside our own folder, so the app opens on a PC that does
+         not have them installed. This is why the folder is larger. -->
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SelfContained>true</SelfContained>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>    <!-- EnableMsixTooling=true pulls Microsoft.Windows.SDK.BuildTools.MSIX
+         so PriGen/Appx MSBuild tasks exist without Visual Studio;
+         without it dotnet build fails MSB4062 ExpandPriContent and
+         no NRGB.pri is produced (app crashes on launch). The app
+         itself stays unpackaged (WindowsPackageType=None). -->
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <ApplicationIcon>Assets\icon.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Version>2.6</Version>
+    <FileVersion>2.6.0.0</FileVersion>
+    <AssemblyVersion>2.6.0.0</AssemblyVersion>
+    <Product>N/RGB</Product>
+    <Company>Musa01</Company>
+    <Copyright>Copyright (c) Dawood Musa. GPL-3.0.</Copyright>
+  </PropertyGroup>
+  <!-- Release configuration. Partial trimming is ON after the
+       v1.5 RAM measurement: persisted JSON is source-generated
+       and engine commands are JsonObject, so reflection-based
+       serialization is not needed. Single-file stays OFF: the
+       engine and device database must sit beside NRGB.exe as
+       real files. ReadyToRun was measured and rejected (private
+       memory and publish size both rose). No code signing is
+       configured: release builds are UNSIGNED until a
+       certificate exists and is used. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <Optimize>true</Optimize>
+    <Deterministic>true</Deterministic>
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>partial</TrimMode>
+    <PublishSingleFile>false</PublishSingleFile>
+    <PublishReadyToRun>false</PublishReadyToRun>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Keep the managed heap compact: the owner measured
+         ~100MB+ RAM; conserve-memory trades a little GC CPU
+         for a much smaller working set. -->
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="9" />
+    <RuntimeHostConfigurationOption Include="System.GC.HeapHardLimit" Value="83886080" />
+    <RuntimeHostConfigurationOption Include="System.GC.Server" Value="false" />
+    <RuntimeHostConfigurationOption Include="System.GC.RetainVM" Value="false" />
+    <RuntimeHostConfigurationOption Include="System.Text.Json.JsonSerializer.IsReflectionEnabledByDefault" Value="true" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.6.250205002" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.22621.3233" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Our own Neuro Engine, beside the app. Never a stub. -->
+    <Content Include="backend\neuro-engine.exe" Link="neuro-engine.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="backend\device-database.json" Link="device-database.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="backend\device-target-catalogue.json" Link="device-target-catalogue.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="backend\component-target-catalogue.json" Link="component-target-catalogue.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\nrgb-logo.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\nrgb-wordmark.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\icon.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- Bundled fonts: Inter (UI) + JetBrains Mono (numbers), with licences.
+         Referenced from Styles/Typography.xaml via ms-appx font families. -->
+    <Content Include="Assets\Fonts\InterVariable.ttf" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\Fonts\JetBrainsMono.ttf" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\Fonts\Inter-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\Fonts\JetBrainsMono-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- The Rust safety gateway is required for every hardware
+       write. Copy nrg_ffi.dll beside NRGB.exe and fail the
+       Windows build/publish if it is missing, instead of
+       shipping an app that can only refuse lighting writes. -->
+  <Target Name="CopyRustFfiNativeDll" AfterTargets="Build;Publish">
+    <PropertyGroup>
+      <_RustFfiDll Condition="Exists('rust\target\x86_64-pc-windows-msvc\release\nrg_ffi.dll')">rust\target\x86_64-pc-windows-msvc\release\nrg_ffi.dll</_RustFfiDll>
+      <_RustFfiDll Condition="'$(_RustFfiDll)' == '' AND Exists('rust\target\release\nrg_ffi.dll')">rust\target\release\nrg_ffi.dll</_RustFfiDll>
+    </PropertyGroup>
+    <Error Condition="'$(OS)' == 'Windows_NT' AND '$(_RustFfiDll)' == ''"
+           Text="nrg_ffi.dll is missing. Build it first with: cargo build --release -p nrg-ffi (run in the rust folder), then build/publish again." />
+    <Copy SourceFiles="$(_RustFfiDll)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" Condition="'$(_RustFfiDll)' != '' AND '$(OutDir)' != ''" />
+    <Copy SourceFiles="$(_RustFfiDll)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" Condition="'$(_RustFfiDll)' != '' AND '$(PublishDir)' != ''" />
+    <Error Condition="'$(OS)' == 'Windows_NT' AND '$(OutDir)' != '' AND !Exists('$(OutDir)nrg_ffi.dll')"
+           Text="nrg_ffi.dll was not copied to the build output folder." />
+    <Error Condition="'$(OS)' == 'Windows_NT' AND '$(PublishDir)' != '' AND !Exists('$(PublishDir)nrg_ffi.dll')"
+           Text="nrg_ffi.dll was not copied to the publish folder." />
+  </Target>
+</Project>
+

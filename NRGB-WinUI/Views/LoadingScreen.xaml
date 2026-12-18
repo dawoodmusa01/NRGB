@@ -1,0 +1,93 @@
+<UserControl x:Class="NrgbWinUI.Views.LoadingScreen"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:controls="using:NrgbWinUI.Controls">
+    <!-- Electron splash-screen.tsx exactly: deep violet aurora on
+         #05070F, no box/panel/border, gradient italic logo, tracked
+         tagline with fading side lines, ONE thin rainbow wave line,
+         bold LOADING (no dots) over the real boot status. Entrance
+         rise 1.6s staggered 0 / 0.35 / 0.7s (logo+tagline, wave,
+         loading), minimum 3.5s, then 500ms fade. -->
+    <Grid x:Name="Root" Background="{StaticResource SplashBgBrush}"
+          AutomationProperties.Name="N/RGB is loading">
+        <!-- Base: radial-gradient(ellipse 80% 60% at 50% 44%,
+             #151C42 0%, #0A0F1F 52%, #05070F 100%) -->
+        <Rectangle IsHitTestVisible="False">
+            <Rectangle.Fill>
+                <RadialGradientBrush Center="0.5,0.44" GradientOrigin="0.5,0.44"
+                                     RadiusX="0.8" RadiusY="0.6">
+                    <GradientStop Color="#151C42" Offset="0"/>
+                    <GradientStop Color="#0A0F1F" Offset="0.52"/>
+                    <GradientStop Color="#05070F" Offset="1"/>
+                </RadialGradientBrush>
+            </Rectangle.Fill>
+        </Rectangle>
+        <!-- Aurora: radial-gradient(ellipse 55% 38% at 50% 40%,
+             rgba(109,64,246,0.20) 0%, transparent 70%) -->
+        <Rectangle IsHitTestVisible="False">
+            <Rectangle.Fill>
+                <RadialGradientBrush Center="0.5,0.4" GradientOrigin="0.5,0.4"
+                                     RadiusX="0.55" RadiusY="0.38">
+                    <GradientStop Color="#336D40F6" Offset="0"/>
+                    <GradientStop Color="#006D40F6" Offset="0.7"/>
+                </RadialGradientBrush>
+            </Rectangle.Fill>
+        </Rectangle>
+
+        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+            <!-- Logo + tagline rise together (delay 0) -->
+            <StackPanel x:Name="LogoPanel" Spacing="12"
+                        HorizontalAlignment="Center" Opacity="0">
+                <StackPanel.RenderTransform>
+                    <TranslateTransform x:Name="LogoTransform" Y="14"/>
+                </StackPanel.RenderTransform>
+                <controls:LogoWordmark x:Name="LogoMark" LogoFontSize="108" ShowTagline="True" HorizontalAlignment="Center"/>
+                </StackPanel>
+
+            <!-- Just the wave. No box, no border, no panel.
+                 max-w-2xl (672) x h-36 (144), mt-8 (32), delay 0.35s -->
+            <Canvas x:Name="WaveCanvas" Width="672" Height="144"
+                    HorizontalAlignment="Center" Margin="0,32,0,0"
+                    Opacity="0">
+                <Canvas.RenderTransform>
+                    <TranslateTransform x:Name="WaveTransform" Y="14"/>
+                </Canvas.RenderTransform>
+            </Canvas>
+
+            <!-- Loading / error, mt-10 (40), delay 0.7s. An error is
+                 shown immediately, never held for the stagger. -->
+            <StackPanel x:Name="LoadingPanel" HorizontalAlignment="Center"
+                        Spacing="10" Margin="0,40,0,0" Opacity="0">
+                <StackPanel.RenderTransform>
+                    <TranslateTransform x:Name="LoadingTransform" Y="14"/>
+                </StackPanel.RenderTransform>
+                <!-- 18px extrabold, tracking 0.55em, no dots -->
+                <TextBlock x:Name="LoadingText" Text="LOADING" FontSize="18"
+                           FontWeight="ExtraBold" CharacterSpacing="550"
+                           Foreground="{StaticResource TextBrush}"
+                           HorizontalAlignment="Center" Margin="10,0,0,0"/>
+                <TextBlock x:Name="ErrorTitle" Text="N/RGB could not start"
+                           FontSize="14" FontWeight="Medium"
+                           Foreground="{StaticResource TextBrush}"
+                           HorizontalAlignment="Center"
+                           Visibility="Collapsed"/>
+                <TextBlock x:Name="BootStatus" Text="Initializing Neuro Engine"
+                           AutomationProperties.LiveSetting="Polite"
+                           FontSize="13" LineHeight="20"
+                           Foreground="{StaticResource SplashMutedBrush}"
+                           HorizontalAlignment="Center" TextAlignment="Center"
+                           TextWrapping="Wrap" MaxWidth="448">
+                    <TextBlock.RenderTransform>
+                        <TranslateTransform x:Name="StatusTransform"/>
+                    </TextBlock.RenderTransform>
+                </TextBlock>
+                <Button x:Name="RetryButton" Content="Retry"
+                        Visibility="Collapsed"
+                        Style="{StaticResource ApplyButtonStyle}"
+                        Height="40" Padding="20,0" CornerRadius="12"
+                        HorizontalAlignment="Center" Margin="0,4,0,0"
+                        FocusVisualPrimaryBrush="{StaticResource PrimaryBrush}"
+                        Click="Retry_Click"/>
+            </StackPanel>
+        </StackPanel>
+    </Grid>
+</UserControl>

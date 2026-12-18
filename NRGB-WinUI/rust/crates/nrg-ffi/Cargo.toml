@@ -1,0 +1,18 @@
+[package]
+name = "nrg-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "nrg_ffi"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+nrg-core = { path = "../nrg-core" }
+nrg-hardware = { path = "../nrg-hardware" }
+nrg-driver-intelligence = { path = "../nrg-driver-intelligence" }
+nrg-driver-matching = { path = "../nrg-driver-matching" }
+nrg-rgb-engine = { path = "../nrg-rgb-engine" }
+nrg-security = { path = "../nrg-security" }
+nrg-transport = { path = "../nrg-transport" }

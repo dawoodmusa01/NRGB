@@ -1,3 +1,0 @@
-a04c91705a447b5dad04bc732ed6823eccbae1adce9cdf41b83784e35dbdb526  NRGB-Setup.exe
-af2a849bde5d0b0797e783ef368d1b3c8c337fd870d51d85de9c05a47b2f283c  NRGB-portable.zip
-1e8204e9e6318b3530b056cbc375735c1ef190f3207b92e80f9f10f3e2a99deb  NRGB-project.zip

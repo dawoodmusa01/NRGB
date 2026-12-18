@@ -1,0 +1,19 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/nrg-core",
+    "crates/nrg-hardware",
+    "crates/nrg-driver-intelligence",
+    "crates/nrg-driver-matching",
+    "crates/nrg-rgb-engine",
+    "crates/nrg-security",
+    "crates/nrg-transport",
+    "crates/nrg-ffi",
+    "crates/nrg-backend",
+]
+
+[workspace.package]
+version = "1.9.0"
+edition = "2021"
+license = "GPL-3.0"
+authors = ["Dawood Musa"]

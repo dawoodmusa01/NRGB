@@ -1,34 +1,30 @@
 # Build output
+bin/
+obj/
 build/
 build-*/
 dist/
-*.o
-*.obj
-*.a
-*.lib
+target/
+TestResults/
 *.pdb
 *.ilk
+*.user
+*.log
 CMakeCache.txt
 CMakeFiles/
-cmake_install.cmake
-CTestTestfile.cmake
-Testing/
 
-# User data the app writes beside the EXE (never commit)
+# User data (never commit)
 nrgb-settings.json
 nrgb-settings.json.bak
 profiles/
 logs/
-*.log
-
-# Python
-__pycache__/
-*.pyc
 
 # Editors / OS
+.vs/
 .vscode/
 .idea/
-*.user
+__pycache__/
+*.pyc
 Thumbs.db
 Desktop.ini
 .DS_Store

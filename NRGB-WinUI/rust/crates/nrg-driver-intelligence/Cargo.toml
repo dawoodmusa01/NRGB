@@ -1,0 +1,9 @@
+[package]
+name = "nrg-driver-intelligence"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nrg-core = { path = "../nrg-core" }
+nrg-hardware = { path = "../nrg-hardware" }
